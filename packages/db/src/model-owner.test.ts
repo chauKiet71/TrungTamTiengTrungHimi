@@ -1,0 +1,51 @@
+/**
+ * [VI] Test: mọi model có đúng một chủ, chủ là module có thật, và ModuleDb chỉ để lộ model của chủ đó.
+ * [EN] Tests: every model has exactly one owner, owners are real modules, and ModuleDb exposes only their models.
+ * @req 7, 9
+ * @see ADR-0002
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { Prisma } from "./generated/prisma/client";
+import { DOMAIN_MODULES, modelOwner, type ModelsOf, type ModuleDb } from "./model-owner";
+
+interface TierFile {
+  tiers: string[][];
+}
+
+const tierFile = JSON.parse(
+  readFileSync(new URL("../../domain/module-tiers.json", import.meta.url), "utf8"),
+) as TierFile;
+
+describe("modelOwner", () => {
+  it("covers every Prisma model exactly once", () => {
+    expect(Object.keys(modelOwner).sort()).toEqual(Object.values(Prisma.ModelName).sort());
+  });
+
+  it("lists the same modules as module-tiers.json", () => {
+    expect([...DOMAIN_MODULES].sort()).toEqual(tierFile.tiers.flat().sort());
+  });
+
+  it("only names real modules, kernel or audit", () => {
+    const allowed = new Set<string>([...DOMAIN_MODULES, "kernel", "audit"]);
+    for (const owner of Object.values(modelOwner)) expect(allowed.has(owner)).toBe(true);
+  });
+});
+
+describe("ModuleDb", () => {
+  it("exposes only the owner's models", () => {
+    expectTypeOf<keyof ModuleDb<"students">>().toEqualTypeOf<
+      "student" | "studentStatusChange" | "guardian" | "parentalConsent"
+    >();
+    expectTypeOf<keyof ModuleDb<"kernel">>().toEqualTypeOf<
+      "outbox" | "consumedEvent" | "deadLetter"
+    >();
+    // [VI] tuition chưa có model nào. / [EN] tuition owns no models yet.
+    expectTypeOf<ModelsOf<"tuition">>().toBeNever();
+  });
+
+  it("has no raw SQL escape hatch", () => {
+    expectTypeOf<ModuleDb<"accounts">>().not.toHaveProperty("$queryRaw");
+    expectTypeOf<ModuleDb<"accounts">>().not.toHaveProperty("$executeRawUnsafe");
+  });
+});

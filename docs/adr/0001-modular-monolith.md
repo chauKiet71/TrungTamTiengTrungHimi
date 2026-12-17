@@ -4,6 +4,7 @@
 - Ngày: 17/12/2026
 - Người soạn: ecc:architect
 - Người duyệt: Chủ TT
+- Sửa đổi 17/12/2026 (G1-03): MinIO đã ngừng phát hành Docker image (Docker Hub và quay.io đều từ chối tải). Kho file dùng RustFS 1.0.7 (Apache-2.0, cùng API S3). App chỉ gọi API S3 chuẩn nên đổi sang MinIO hay dịch vụ S3 khác chỉ cần sửa `compose.yaml` và `.env`
 - Liên quan: requirement 1, 9, 9.1, 10, 11, 12; plan 1, 1.1, 1.2, 1.4
 
 ## Bối cảnh
@@ -34,7 +35,7 @@
 |---|---|---|
 | PostgreSQL | Nơi duy nhất giữ dữ liệu nghiệp vụ, kể cả outbox và audit log | Sao lưu hằng ngày, mã hóa, lưu ngoài VPS (9) |
 | Redis | Socket.IO adapter. Pub/sub từ worker sang realtime. Hàng đợi BullMQ. Rate limit (đăng nhập, webhook). Trạng thái online, đang gõ. Bộ đệm ghép 5 tin/10 phút (6.3.4) | **Thêm so với mục 11.** Không giữ dữ liệu nghiệp vụ nào mà Postgres không có. Mất Redis thì chậm lại, không mất dữ liệu. Không sao lưu |
-| MinIO | File chat, tài liệu, ảnh đại diện, scan phiếu đồng ý, hợp đồng GV, file Excel nhập | Chỉ truy cập qua link tạm 5 phút (9) |
+| Kho file S3 (RustFS, thay MinIO) | File chat, tài liệu, ảnh đại diện, scan phiếu đồng ý, hợp đồng GV, file Excel nhập | Chỉ truy cập qua link tạm 5 phút (9) |
 | LiveKit + TURN | Video tự host (4P, 9) | Giới hạn 2 vCPU (9.1) |
 | Caddy | HTTPS, `X-Robots-Tag: noindex`, robots.txt chặn toàn site (9) | Chỉ mở ra ngoài: web, realtime, LiveKit, TURN |
 | GlitchTip | Theo dõi lỗi tự host, lọc dữ liệu cá nhân trước khi gửi (9.1, 11) | Dùng Postgres và Redis chung, nhưng database và user riêng |

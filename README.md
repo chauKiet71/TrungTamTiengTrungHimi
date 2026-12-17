@@ -11,6 +11,21 @@ Monorepo pnpm + Turborepo. Tài liệu chính:
 
 - Node.js 24 (xem `.nvmrc`)
 - pnpm 10 (`corepack enable` hoặc cài riêng)
+- Docker Desktop (Postgres, Redis, kho file S3, Caddy)
+
+## Chạy lần đầu
+
+```bash
+cp .env.example .env      # mật khẩu trong file mẫu chỉ dùng cho máy dev
+pnpm install
+pnpm infra:up             # Postgres 54329, Redis 63799, kho file 59000 (console 59001), Caddy 8088
+pnpm db:migrate           # tạo bảng
+pnpm db:seed              # 5 tài khoản mẫu đủ 4 vai trò, mật khẩu là SEED_PASSWORD trong .env
+pnpm dev
+```
+
+Tài khoản mẫu: `chutt` (Chủ TT), `giaovu` (Giáo vụ), `gv.lan` (GV), `hv.minh` (HV), `hv.an` (HV 15 tuổi, chờ phụ huynh đồng ý).
+Cổng máy dev khác cổng mặc định để không đụng dự án khác. Đổi trong `.env` nếu cần.
 
 ## Lệnh thường dùng
 
@@ -23,6 +38,11 @@ Monorepo pnpm + Turborepo. Tài liệu chính:
 | `pnpm check:deps`                                           | Kiểm ranh giới gói và module, tầng, vòng phụ thuộc (ADR 0002)          |
 | `pnpm test` / `pnpm lint` / `pnpm typecheck` / `pnpm build` | Từng bước riêng                                                        |
 | `pnpm format`                                               | Định dạng lại mã bằng Prettier                                         |
+| `pnpm infra:up` / `pnpm infra:down`                         | Bật / tắt hạ tầng Docker (`compose.yaml`)                              |
+| `pnpm db:migrate`                                           | Tạo migration mới khi sửa schema và áp vào DB dev                      |
+| `pnpm db:deploy`                                            | Chỉ áp migration có sẵn (CI, VPS)                                      |
+| `pnpm db:seed`                                              | Nạp dữ liệu mẫu, chạy lại không tạo trùng                              |
+| `pnpm test:int`                                             | Test tích hợp với Postgres thật (cần `infra:up`)                       |
 
 ## Cấu trúc
 
@@ -38,10 +58,11 @@ packages/
   audit/      Audit log chỉ ghi thêm                        (G1-05)
   crypto/     Mã hóa bản gốc tin nhắn                       (G3-04)
   domain/     Các module nghiệp vụ                          (G2 trở đi)
-  db/         Prisma schema, migration, seed                (G1-04)
+  db/         Prisma schema, migration, seed, ModuleDb<M>   (G1-04)
   ui/         Design system hướng A                         (G1-12)
 tooling/
   check-comments/  Công cụ kiểm chú thích song ngữ
+infra/        Cấu hình Caddy (compose.yaml ở gốc)           (G1-03)
 prototypes/   Bản mẫu, đứng ngoài workspace
 ```
 

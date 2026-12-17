@@ -1,8 +1,20 @@
 /**
- * [VI] Prisma schema, migration, seed, trigger chặn sửa audit log.
- * [EN] Prisma schema, migrations, seed, and the trigger that blocks audit log edits.
+ * [VI] Cổng duy nhất vào cơ sở dữ liệu: tạo client, kiểu `ModuleDb<M>` giới hạn model theo module,
+ *      enum và kiểu model sinh từ Prisma. Chỉ `packages/domain` (repo, kernel) và `packages/audit` được import gói này.
+ * [EN] The single entry to the database: client factory, `ModuleDb<M>` scoping models per module,
+ *      and Prisma-generated enums and model types. Only `packages/domain` (repos, kernel) and `packages/audit` may import it.
  * @req 2, 3A, 3M
+ * @see ADR-0002
  */
-
-// [VI] Gói còn trống, nội dung thêm ở task G1-04. / [EN] Empty for now; filled in task G1-04.
-export {};
+export { createDbClient, type DbClient, type DbClientOptions } from "./client";
+export {
+  DOMAIN_MODULES,
+  modelOwner,
+  type DomainModule,
+  type ModelOwner,
+  type ModelsOf,
+  type ModuleDb,
+} from "./model-owner";
+export { Prisma } from "./generated/prisma/client";
+export * from "./generated/prisma/enums";
+export type * from "./generated/prisma/models";

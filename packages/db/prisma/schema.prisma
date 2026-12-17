@@ -1,0 +1,308 @@
+// [VI] Schema lõi (G1-04): tài khoản, vai trò, cơ sở, học viên, phụ huynh, đồng ý của phụ huynh,
+//      giáo viên, audit log, outbox sự kiện. Mỗi model thuộc đúng một module, xem src/model-owner.ts (ADR-0002).
+//      Thời điểm lưu UTC (timestamptz). Ngày sinh lưu kiểu date. Khóa chính UUIDv7 để sắp theo thời gian.
+// [EN] Core schema (G1-04): accounts, roles, branches, students, guardians, parental consent,
+//      teachers, audit log, event outbox. Every model has exactly one owning module, see src/model-owner.ts (ADR-0002).
+//      Instants are stored as UTC timestamptz. Birth dates use date. UUIDv7 primary keys sort by time.
+// @req 2, 3A, 3B, 3C, 3M, 8.1 — ADR-0002, ADR-0003
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Enum ─────────────
+
+/// [VI] Bốn vai trò (mục 2). Khớp với ROLES ở @ttt/shared. / [EN] The four roles (section 2). Mirrors ROLES in @ttt/shared.
+enum Role {
+  OWNER
+  STAFF
+  TEACHER
+  STUDENT
+}
+
+/// [VI] PENDING_CONSENT: HV dưới 18 tuổi chưa có đồng ý của phụ huynh nên chưa đăng nhập được (3A).
+/// [EN] PENDING_CONSENT: a minor without parental consent cannot sign in yet (3A).
+enum AccountStatus {
+  PENDING_CONSENT
+  ACTIVE
+  LOCKED
+  DEACTIVATED
+}
+
+/// [VI] Đang học, bảo lưu, đã nghỉ, đã hoàn thành (3B). / [EN] Studying, reserved, dropped, completed (3B).
+enum StudentStatus {
+  STUDYING
+  RESERVED
+  DROPPED
+  COMPLETED
+}
+
+/// [VI] Trình độ: HSK1–6 hoặc giao tiếp (3B). / [EN] Level: HSK1–6 or conversation (3B).
+enum ChineseLevel {
+  HSK1
+  HSK2
+  HSK3
+  HSK4
+  HSK5
+  HSK6
+  CONVERSATION
+}
+
+enum TeacherStatus {
+  ACTIVE
+  LEFT
+}
+
+/// [VI] Cách 1: phiếu giấy có scan. Cách 2: OTP tới SĐT phụ huynh (3A).
+/// [EN] Method 1: scanned paper form. Method 2: OTP to the guardian's phone (3A).
+enum ConsentMethod {
+  PAPER_SCAN
+  GUARDIAN_OTP
+}
+
+/// [VI] Ai gây ra hành động: người dùng hay tác vụ hệ thống. / [EN] Who acted: a user or a system job.
+enum ActorKind {
+  user
+  system
+}
+
+// ───────────── accounts ─────────────
+
+/// [VI] Cơ sở. Hiện chỉ có một, nhưng lớp, phòng, nhân sự đều có branchId để mở thêm sau (plan 1.4).
+/// [EN] Branch. Only one today; classes, rooms and staff carry branchId so more can be added later (plan 1.4).
+model Branch {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  roleGrants RoleGrant[]
+  teachers   Teacher[]
+}
+
+/// [VI] Tài khoản đăng nhập. Không có trang đăng ký: admin tạo (3A). username luôn viết thường.
+/// [EN] Sign-in account. No public sign-up: admins create accounts (3A). username is always lower case.
+model User {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  username           String        @unique
+  displayName        String
+  passwordHash       String
+  mustChangePassword Boolean       @default(true)
+  status             AccountStatus @default(ACTIVE)
+  lastLoginAt        DateTime?     @db.Timestamptz(3)
+  deactivatedAt      DateTime?     @db.Timestamptz(3)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+
+  roleGrants RoleGrant[]
+  student    Student?
+  teacher    Teacher?
+}
+
+/// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
+/// [EN] Role held by an account. Null branchId means every branch (owner). Each role is granted once per account.
+model RoleGrant {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @db.Uuid
+  role        Role
+  branchId    String?  @db.Uuid
+  grantedById String?  @db.Uuid
+  grantedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, role])
+  @@index([branchId])
+}
+
+// ───────────── students ─────────────
+
+/// [VI] Hồ sơ HV (3B). SĐT, email, địa chỉ chỉ Chủ TT và Giáo vụ xem, mỗi lần xem ghi audit (3M).
+///      endedAt là mốc tính 12 tháng để ẩn danh hóa (8.1).
+/// [EN] Student profile (3B). Phone, email and address are admin-only and every view is audited (3M).
+///      endedAt starts the 12-month anonymisation clock (8.1).
+model Student {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  userId          String?       @unique @db.Uuid
+  code            String        @unique
+  fullName        String
+  dateOfBirth     DateTime      @db.Date
+  phone           String?
+  email           String?
+  address         String?
+  level           ChineseLevel?
+  note            String?
+  status          StudentStatus @default(STUDYING)
+  statusChangedAt DateTime      @default(now()) @db.Timestamptz(3)
+  endedAt         DateTime?     @db.Timestamptz(3)
+  anonymizedAt    DateTime?     @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+
+  user          User?                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guardians     Guardian[]
+  consents      ParentalConsent[]
+  statusChanges StudentStatusChange[]
+
+  @@index([status])
+}
+
+/// [VI] Lịch sử đổi trạng thái HV (3B). Chỉ thêm, không sửa. / [EN] Student status history (3B). Append-only.
+model StudentStatusChange {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  studentId   String         @db.Uuid
+  fromStatus  StudentStatus?
+  toStatus    StudentStatus
+  changedById String?        @db.Uuid
+  changedAt   DateTime       @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, changedAt])
+}
+
+/// [VI] Phụ huynh của HV (3B). Chỉ Chủ TT và Giáo vụ xem. / [EN] Student guardian (3B). Admin-only.
+model Guardian {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  studentId    String   @db.Uuid
+  fullName     String
+  phone        String
+  relationship String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  student  Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  consents ParentalConsent[]
+
+  @@index([studentId])
+}
+
+/// [VI] Đồng ý của phụ huynh cho HV dưới 18 tuổi (3A, 8.2). scanFileKey là khóa file trong kho S3.
+///      HV từ 7 tuổi phải tự bấm đồng ý (studentAgreedAt). revokedAt: phụ huynh rút lại đồng ý.
+/// [EN] Parental consent for a minor (3A, 8.2). scanFileKey is the object key in the S3 store.
+///      Students aged 7+ must also agree (studentAgreedAt). revokedAt: the guardian withdrew consent.
+model ParentalConsent {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  studentId       String        @db.Uuid
+  guardianId      String        @db.Uuid
+  method          ConsentMethod
+  scanFileKey     String?
+  otpVerifiedAt   DateTime?     @db.Timestamptz(3)
+  studentAgreedAt DateTime?     @db.Timestamptz(3)
+  givenAt         DateTime      @db.Timestamptz(3)
+  recordedById    String?       @db.Uuid
+  revokedAt       DateTime?     @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian Guardian @relation(fields: [guardianId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+}
+
+// ───────────── teachers ─────────────
+
+/// [VI] Hồ sơ GV (3C). Bằng cấp, hợp đồng, mức lương thêm ở G2. leftAt là mốc 12 tháng ẩn danh hóa (8.1).
+/// [EN] Teacher profile (3C). Qualifications, contracts and pay rates arrive in G2. leftAt starts the 12-month clock (8.1).
+model Teacher {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  userId         String        @unique @db.Uuid
+  branchId       String        @db.Uuid
+  fullName       String
+  phone          String?
+  email          String?
+  specialization String?
+  status         TeacherStatus @default(ACTIVE)
+  leftAt         DateTime?     @db.Timestamptz(3)
+  anonymizedAt   DateTime?     @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([branchId])
+}
+
+// ───────────── audit ─────────────
+
+/// [VI] Nhật ký ai xem, sửa, xuất gì (3M). Chỉ thêm. Khóa chính gồm occurredAt để G1-05 chia partition theo tháng,
+///      thêm trigger chặn UPDATE/DELETE và thu quyền. Không có khóa ngoại: log phải sống lâu hơn bản ghi nó nhắc tới.
+/// [EN] Who viewed, changed or exported what (3M). Append-only. The key includes occurredAt so G1-05 can partition
+///      by month, add the UPDATE/DELETE trigger and revoke grants. No foreign keys: the log outlives what it mentions.
+model AuditLog {
+  id            String    @default(uuid(7)) @db.Uuid
+  occurredAt    DateTime  @default(now()) @db.Timestamptz(3)
+  actorKind     ActorKind
+  actorId       String?   @db.Uuid
+  actorRole     Role?
+  action        String
+  resourceType  String
+  resourceId    String?
+  branchId      String?   @db.Uuid
+  ip            String?
+  correlationId String?
+  metadata      Json?
+
+  @@id([id, occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([resourceType, resourceId, occurredAt])
+}
+
+// ───────────── kernel: sự kiện / events (ADR-0003) ─────────────
+
+/// [VI] Outbox: ghi cùng transaction với thay đổi nghiệp vụ. Dispatcher đọc theo seq. Payload chỉ có ID, enum, số tiền.
+/// [EN] Outbox: written in the same transaction as the business change. The dispatcher reads by seq. Payload holds IDs, enums, amounts only.
+model Outbox {
+  seq           BigInt    @id @default(autoincrement())
+  eventId       String    @unique @db.Uuid
+  type          String
+  version       Int
+  aggregateId   String    @db.Uuid
+  payload       Json
+  actorKind     ActorKind
+  actorId       String
+  correlationId String
+  occurredAt    DateTime  @db.Timestamptz(3)
+  dispatchedAt  DateTime? @db.Timestamptz(3)
+
+  @@index([dispatchedAt, seq])
+  @@index([occurredAt])
+}
+
+/// [VI] Khóa idempotent của consumer: eventId + tên consumer (ADR-0003 mục 3).
+/// [EN] Consumer idempotency key: eventId + consumer name (ADR-0003 section 3).
+model ConsumedEvent {
+  eventId    String   @db.Uuid
+  consumer   String
+  consumedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([eventId, consumer])
+}
+
+/// [VI] Sự kiện xử lý hỏng sau 8 lần thử. errorMessage đã lọc dữ liệu cá nhân (9.1).
+/// [EN] Events that failed after 8 attempts. errorMessage is scrubbed of personal data (9.1).
+model DeadLetter {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  eventId       String    @db.Uuid
+  consumer      String
+  attempts      Int
+  errorCode     String
+  errorMessage  String
+  firstFailedAt DateTime  @db.Timestamptz(3)
+  lastFailedAt  DateTime  @db.Timestamptz(3)
+  resolvedAt    DateTime? @db.Timestamptz(3)
+  resolvedById  String?   @db.Uuid
+
+  @@unique([eventId, consumer])
+  @@index([resolvedAt])
+}

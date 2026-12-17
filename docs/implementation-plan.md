@@ -25,7 +25,7 @@
                  └──────┬──────────────────┘
                         │  dùng chung packages/*
         ┌───────────────┼──────────────────┬──────────────┐
-   PostgreSQL        Redis               MinIO        apps/worker (BullMQ)
+   PostgreSQL        Redis               Kho file S3  apps/worker (BullMQ)
    (Prisma)    (pub/sub, hàng đợi,     (file, ảnh)    quét OCR/QR, push, outbox,
                rate limit, presence)                   xóa theo hạn lưu,
                                                        nhắc học phí, đối soát SePay ──API──▶ SePay
@@ -213,8 +213,8 @@ Cột "Làm / Duyệt": người viết code / người duyệt. `gp` = `general
 | G1-00 | Hai hướng giao diện chạy được cho trang chủ 4 vai trò, Chủ TT chọn một (mục 2A.5) | 2A, 10 | gp + `ui-ux-pro-max` / react, a11y | — | Chủ TT đã chọn hướng, ghi thành design token. **Xong 17/12/2026: Chủ TT chọn hướng A "Mực & Son".** Bản mẫu: [prototypes/g1-00-giao-dien](../prototypes/g1-00-giao-dien/README.md) |
 | G1-01 | Ghi ADR kiến trúc, ranh giới module, danh sách sự kiện | 11 | arch / — | — | ADR được duyệt. **Xong 17/12/2026:** Chủ TT duyệt 4 ADR ở [docs/adr](adr/README.md). 4 câu hỏi còn mở ghi ở đó |
 | G1-02 | Monorepo pnpm + Turborepo, TS strict, ESLint, Prettier, Vitest, script `check:comments` | 11 | gp / ts | G1-01 | `pnpm build test lint` xanh. **Xong 17/12/2026:** thêm `check:deps` (dependency-cruiser) theo ADR-0002, `pnpm verify` chạy toàn bộ cổng, CI ở `.github/workflows/ci.yml` |
-| G1-03 | Docker Compose: Postgres, Redis, MinIO, Caddy (`X-Robots-Tag`, robots.txt) | 9, 10 | gp / sec | G1-02 | `docker compose up` chạy, có header noindex |
-| G1-04 | Schema Prisma lõi: User, Role, Student, Teacher, Guardian, Consent, AuditLog, Outbox, `branchId` | 2, 3A, 3M | gp / db | G1-02 | Migration chạy, seed có 4 vai trò |
+| G1-03 | Docker Compose: Postgres, Redis, MinIO, Caddy (`X-Robots-Tag`, robots.txt) | 9, 10 | gp / sec | G1-02 | `docker compose up` chạy, có header noindex **Xong 17/12/2026:** `compose.yaml` + `infra/caddy/Caddyfile`, mọi phản hồi qua Caddy (cả lỗi 502) có `X-Robots-Tag: noindex`, bucket riêng tư (truy cập ẩn danh bị 403), giới hạn CPU/RAM từng container. MinIO ngừng phát hành image nên dùng RustFS (ghi ở ADR-0001) |
+| G1-04 | Schema Prisma lõi: User, Role, Student, Teacher, Guardian, Consent, AuditLog, Outbox, `branchId` | 2, 3A, 3M | gp / db | G1-02 | Migration chạy, seed có 4 vai trò **Xong 17/12/2026:** Prisma 7.10, 12 bảng, migration `init` kèm CHECK và trigger `NOTIFY outbox_new` viết tay, seed 5 tài khoản (1 HV dưới 18 tuổi chờ đồng ý), `ModuleDb<M>` chặn module gọi bảng của module khác lúc biên dịch, `pnpm test:int` + job CI `integration` |
 | G1-05 | Audit log chỉ insert: partition theo tháng, trigger chặn UPDATE/DELETE, REVOKE quyền, tài khoản DB `retention_owner` riêng chỉ để drop partition (mục 1.3), package `audit` | 3M, 8.1 | gp / db, sec | G1-04 | Test: không sửa/xóa được, kể cả bằng tài khoản DB của app |
 | G1-06 | Lớp policy `can(actor, action, resource)` + khung test ma trận mục 7 (ô chưa có module để `todo`) | 7, 9 | tdd → gp / sec | G1-04 | Mỗi ô có ca được phép và bị cấm |
 | G1-07 | Đăng nhập Auth.js Credentials, argon2, khóa 5 lần/15 phút, hết phiên 30/15 phút | 3A | gp / sec | G1-04 | Test khóa tài khoản và hết phiên |

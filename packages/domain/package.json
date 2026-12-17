@@ -17,5 +17,9 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@ttt/db": "workspace:*",
+    "@ttt/shared": "workspace:*"
   }
 }

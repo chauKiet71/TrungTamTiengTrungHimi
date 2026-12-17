@@ -8,3 +8,4 @@ pnpm-lock.yaml
 **/.turbo/
 **/coverage/
 **/next-env.d.ts
+**/src/generated/

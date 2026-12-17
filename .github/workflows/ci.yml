@@ -33,3 +33,37 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # [VI] Test tích hợp với Postgres thật: chạy migration rồi test seed, ràng buộc CHECK, trigger NOTIFY.
+  # [EN] Integration tests on a real Postgres: apply migrations, then test seed, CHECK constraints, NOTIFY trigger.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: ttt
+          POSTGRES_PASSWORD: ci-only-postgres-pw
+          POSTGRES_DB: ttt
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ttt -d ttt"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ttt:ci-only-postgres-pw@127.0.0.1:5432/ttt
+      SEED_PASSWORD: ci-only-Seed#2026
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:deploy
+      - run: pnpm test:int

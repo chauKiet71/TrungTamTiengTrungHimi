@@ -112,7 +112,8 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "(^|/)(\\.next|dist|\\.turbo|coverage)/" },
+    // [VI] Bỏ qua code sinh tự động (Prisma client có vòng import nội bộ). / [EN] Skip generated code (the Prisma client has internal import cycles).
+    exclude: { path: "(^|/)(\\.next|dist|\\.turbo|coverage|src/generated)/" },
     tsPreCompilationDeps: true,
     combinedDependencies: true,
     enhancedResolveOptions: {

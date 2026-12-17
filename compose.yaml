@@ -1,0 +1,144 @@
+# [VI] Hạ tầng chạy kèm cho máy dev và VPS thử nghiệm: Postgres, Redis, kho file S3, Caddy.
+#      Ba app (web, realtime, worker) chạy trên máy qua `pnpm dev`. Bản VPS thêm 3 container app ở G1-13.
+#      Mọi cổng chỉ mở ở 127.0.0.1, trừ Caddy. Mật khẩu lấy từ .env (chép từ .env.example).
+# [EN] Supporting infrastructure for dev and the test VPS: Postgres, Redis, S3 file store, Caddy.
+#      The three apps (web, realtime, worker) run on the host via `pnpm dev`. G1-13 adds app containers.
+#      Every port binds to 127.0.0.1 except Caddy. Secrets come from .env (copy .env.example).
+# @req 9, 10, 11 — ADR-0001
+#
+# [VI] Giới hạn tài nguyên tính cho VPS 4 vCPU / 8 GB (mục 10). Phần còn lại để cho 3 app và LiveKit (≤ 2 vCPU).
+#      G1-15 đo lại và chỉnh.
+# [EN] Resource limits budget a 4 vCPU / 8 GB VPS (section 10), leaving room for 3 apps and LiveKit (≤ 2 vCPU).
+#      G1-15 measures and tunes them.
+name: ttt
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ttt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-ttt}
+      # [VI] Lưu thời điểm theo UTC (ADR-0001). / [EN] Store instants in UTC (ADR-0001).
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54329}:5432"
+    volumes:
+      # [VI] Postgres 18 giữ dữ liệu dưới /var/lib/postgresql/<bản>/docker. / [EN] Postgres 18 keeps data under /var/lib/postgresql/<major>/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 1.5
+    mem_limit: 2g
+
+  redis:
+    image: redis:8.12.2-alpine
+    restart: unless-stopped
+    # [VI] noeviction: BullMQ cần Redis không tự xóa khóa. Không lưu đĩa: Redis không giữ dữ liệu nghiệp vụ (ADR-0001).
+    # [EN] noeviction: BullMQ requires keys never be evicted. No persistence: Redis holds no business data (ADR-0001).
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      - --maxmemory
+      - 384mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-63799}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 0.5
+    mem_limit: 512m
+
+  # [VI] Kho file theo chuẩn S3. Requirement mục 11 ghi MinIO, nhưng MinIO đã ngừng phát hành image.
+  #      Dùng RustFS (Apache-2.0, cùng API S3). App chỉ nói chuyện qua API S3 nên đổi lại được.
+  # [EN] S3-compatible file store. Requirement 11 names MinIO, but MinIO no longer publishes images.
+  #      RustFS (Apache-2.0, same S3 API) stands in. Apps speak plain S3, so it stays swappable.
+  storage:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      # [VI] Console chỉ nhận request từ cổng của chính nó. / [EN] The console only accepts its own origin.
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: http://127.0.0.1:${S3_CONSOLE_PORT:-59001}
+    ports:
+      - "127.0.0.1:${S3_PORT:-59000}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-59001}:9001"
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 0.5
+    mem_limit: 512m
+
+  # [VI] Chạy một lần: tạo bucket riêng tư. File chỉ đọc qua link tạm 5 phút (mục 9).
+  # [EN] One-shot: create the private bucket. Files are only read through 5-minute presigned links (section 9).
+  storage-init:
+    image: amazon/aws-cli:2.44.2
+    depends_on:
+      storage:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-ttt-files}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        aws --endpoint-url http://storage:9000 s3api head-bucket --bucket "$$S3_BUCKET" 2>/dev/null
+        || aws --endpoint-url http://storage:9000 s3api create-bucket --bucket "$$S3_BUCKET";
+        aws --endpoint-url http://storage:9000 s3api head-bucket --bucket "$$S3_BUCKET"
+        && echo "bucket $$S3_BUCKET ok"
+    restart: "no"
+
+  # [VI] Cổng duy nhất ra ngoài: HTTPS, X-Robots-Tag noindex, robots.txt chặn toàn site (mục 9).
+  # [EN] The only public entry: HTTPS, X-Robots-Tag noindex, site-wide robots.txt block (section 9).
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      WEB_UPSTREAM: ${WEB_UPSTREAM:-host.docker.internal:3000}
+      REALTIME_UPSTREAM: ${REALTIME_UPSTREAM:-host.docker.internal:3001}
+    ports:
+      - "${CADDY_HTTP_PORT:-8088}:80"
+      - "${CADDY_HTTPS_PORT:-8443}:443"
+    extra_hosts:
+      # [VI] Cho Caddy gọi app chạy trên máy (Linux cần dòng này). / [EN] Lets Caddy reach host apps (Linux needs this).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cpus: 0.5
+    mem_limit: 256m
+
+volumes:
+  pgdata:
+  s3data:
+  caddy_data:
+  caddy_config:

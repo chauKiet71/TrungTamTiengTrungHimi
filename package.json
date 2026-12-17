@@ -17,7 +17,14 @@
     "format:check": "prettier --check .",
     "verify": "pnpm check:comments && pnpm check:deps && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "prepare": "simple-git-hooks",
-    "check:deps": "depcruise apps packages tooling --config .dependency-cruiser.cjs"
+    "check:deps": "depcruise apps packages tooling --config .dependency-cruiser.cjs",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "db:generate": "pnpm --filter @ttt/db generate",
+    "db:migrate": "pnpm --filter @ttt/db db:migrate",
+    "db:deploy": "pnpm --filter @ttt/db db:deploy",
+    "db:seed": "pnpm --filter @ttt/db db:seed",
+    "test:int": "pnpm --filter @ttt/db test:int"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm check:comments && pnpm check:deps"

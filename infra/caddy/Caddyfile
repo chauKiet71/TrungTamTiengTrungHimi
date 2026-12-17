@@ -1,0 +1,46 @@
+# [VI] Caddy: cổng ra ngoài duy nhất. Dev nghe :80 trong container (máy: 8088). VPS đặt SITE_ADDRESS là tên miền để Caddy tự lấy HTTPS.
+#      Mọi phản hồi, kể cả lỗi 502, đều có X-Robots-Tag noindex. /robots.txt chặn toàn site (mục 9).
+# [EN] Caddy: the only public entry. Dev listens on :80 in the container (host: 8088). On the VPS, SITE_ADDRESS is the domain so Caddy gets HTTPS.
+#      Every response, errors included, carries X-Robots-Tag noindex. /robots.txt blocks the whole site (section 9).
+# @req 9, 10 — ADR-0001
+
+{
+	admin off
+}
+
+(noindex_headers) {
+	header {
+		# [VI] defer: ghi đè cả header do app trả về. / [EN] defer: also override headers set by the app.
+		defer
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+		-X-Powered-By
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	import noindex_headers
+	encode zstd gzip
+
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+
+	# [VI] Socket.IO đi tới apps/realtime. / [EN] Socket.IO goes to apps/realtime.
+	handle /socket.io/* {
+		reverse_proxy {$REALTIME_UPSTREAM}
+	}
+
+	handle {
+		reverse_proxy {$WEB_UPSTREAM}
+	}
+
+	handle_errors {
+		import noindex_headers
+		respond "{err.status_code} {err.status_text}"
+	}
+}
