@@ -8,7 +8,7 @@
  * @req 3A
  */
 import { hash } from "@node-rs/argon2";
-import { hashPassword, passwordNeedsRehash } from "@ttt/crypto";
+import { hashPassword, passwordNeedsRehash, totpCode, totpStep } from "@ttt/crypto";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,13 +17,17 @@ import { getDb, getRedis, transactionRunner, type DbClient } from "../kernel/run
 import {
   acceptTerms,
   changePassword,
+  confirmTwoFactorSetup,
   createMemoryLoginThrottle,
   createRedisLoginThrottle,
   resolveSession,
   revokeAllSessions,
   signIn,
   signOut,
+  startTwoFactorSetup,
   TERMS_VERSION,
+  toActor,
+  verifyTwoFactor,
   type AccountsDeps,
   type SignInResult,
 } from "./index";
@@ -52,7 +56,12 @@ describe.skipIf(!hasInfra)("accounts sign-in (integration)", () => {
   async function makeUser(
     name: string,
     roles: Role[],
-    options: { status?: "ACTIVE" | "PENDING_CONSENT" | "LOCKED"; passwordHash?: string } = {},
+    options: {
+      status?: "ACTIVE" | "PENDING_CONSENT" | "LOCKED";
+      passwordHash?: string;
+      /** [VI] Đã đổi mật khẩu và đồng ý điều khoản. / [EN] Password changed and terms accepted. */
+      onboarded?: boolean;
+    } = {},
   ): Promise<string> {
     const username = `t${run}.${name}`;
     const user = await db.user.create({
@@ -62,6 +71,10 @@ describe.skipIf(!hasInfra)("accounts sign-in (integration)", () => {
         passwordHash: options.passwordHash ?? (await hashPassword(PASSWORD)),
         status: options.status ?? "ACTIVE",
         roleGrants: { create: roles.map((role) => ({ role })) },
+        ...(options.onboarded && {
+          mustChangePassword: false,
+          termsAcceptances: { create: { termsVersion: TERMS_VERSION, acceptedAt: new Date() } },
+        }),
       },
     });
     created.push(user.id);
@@ -83,6 +96,7 @@ describe.skipIf(!hasInfra)("accounts sign-in (integration)", () => {
       db,
       transact: transactionRunner(db),
       throttle: createMemoryLoginThrottle(() => clock),
+      twoFactorKey: randomBytes(32),
       now: () => clock,
     };
   });
@@ -415,6 +429,168 @@ describe.skipIf(!hasInfra)("accounts sign-in (integration)", () => {
           data: { acceptedAt: new Date("2020-01-01T00:00:00Z") },
         }),
       ).rejects.toThrow();
+    });
+  });
+
+  describe("two-factor sign-in for owner and staff (G1-09)", () => {
+    async function readyAdmin(name: string, role: Role = "OWNER") {
+      const username = await makeUser(name, [role], { onboarded: true });
+      const tok = token(await signIn(deps, { username, password: PASSWORD }));
+      return { username, tok };
+    }
+
+    async function enable(tok: string) {
+      const setup = await startTwoFactorSetup(deps, tok);
+      if (!setup.ok) throw new Error(`setup failed: ${setup.reason}`);
+      const confirmed = await confirmTwoFactorSetup(deps, tok, {
+        code: totpCode(setup.secret, totpStep(clock)),
+      });
+      if (!confirmed.ok) throw new Error(`confirm failed: ${confirmed.reason}`);
+      return { secret: setup.secret, recoveryCodes: confirmed.recoveryCodes };
+    }
+
+    async function stepsOf(tok: string) {
+      const lookup = await resolveSession(deps, tok, { touch: false });
+      return lookup.status === "active" ? lookup.session.user.pendingSteps : lookup.status;
+    }
+
+    it("keeps an admin out until 2FA is set up, after the password and terms", async () => {
+      const fresh = await makeUser("newowner", ["OWNER"]);
+      const freshTok = token(await signIn(deps, { username: fresh, password: PASSWORD }));
+      expect(await stepsOf(freshTok)).toEqual([
+        "change_password",
+        "accept_terms",
+        "setup_two_factor",
+      ]);
+      expect(await startTwoFactorSetup(deps, freshTok)).toEqual({
+        ok: false,
+        reason: "finish_previous_steps",
+      });
+
+      const { username, tok } = await readyAdmin("owner2fa");
+      expect(await stepsOf(tok)).toEqual(["setup_two_factor"]);
+      const first = await startTwoFactorSetup(deps, tok);
+      const again = await startTwoFactorSetup(deps, tok);
+      expect(first.ok && again.ok && first.secret === again.secret).toBe(true);
+      if (!first.ok) return;
+      expect(first.uri).toContain(`secret=${first.secret}`);
+      const user = await db.user.findUniqueOrThrow({
+        where: { username },
+        include: { totpSecret: true },
+      });
+      expect(user.totpSecret?.secretBox).not.toContain(first.secret);
+
+      expect(await confirmTwoFactorSetup(deps, tok, { code: "000000" })).toEqual({
+        ok: false,
+        reason: "wrong_code",
+        failuresLeft: 4,
+      });
+      const code = totpCode(first.secret, totpStep(clock));
+      const confirmed = await confirmTwoFactorSetup(deps, tok, {
+        code: `${code.slice(0, 3)} ${code.slice(3)}`,
+      });
+      expect(confirmed.ok && confirmed.recoveryCodes).toHaveLength(10);
+      expect(await stepsOf(tok)).toEqual([]);
+      expect(await confirmTwoFactorSetup(deps, tok, { code })).toEqual({
+        ok: false,
+        reason: "already_enabled",
+      });
+
+      const codes = await db.totpRecoveryCode.findMany({ where: { userId: user.id } });
+      expect(codes).toHaveLength(10);
+      if (confirmed.ok)
+        expect(codes.map((row) => row.codeHash)).not.toContain(confirmed.recoveryCodes[0]);
+      const audit = await db.auditLog.findMany({
+        where: { resourceId: user.id },
+        select: { action: true, metadata: true },
+      });
+      expect(audit.map((row) => row.action)).toContain("account.twoFactorEnabled");
+      expect(JSON.stringify(audit)).not.toContain(first.secret);
+    });
+
+    it("asks every new session for a code, and never accepts the same code twice", async () => {
+      const { username, tok } = await readyAdmin("staff2fa", "STAFF");
+      const { secret } = await enable(tok);
+      const used = totpCode(secret, totpStep(clock));
+
+      const second = token(await signIn(deps, { username, password: PASSWORD }));
+      expect(await stepsOf(second)).toEqual(["verify_two_factor"]);
+      expect(await verifyTwoFactor(deps, second, { code: used })).toMatchObject({
+        reason: "wrong_code",
+      });
+
+      advance(30_000);
+      const next = totpCode(secret, totpStep(clock));
+      const third = token(await signIn(deps, { username, password: PASSWORD }));
+      const raced = await Promise.all([
+        verifyTwoFactor(deps, second, { code: next }),
+        verifyTwoFactor(deps, third, { code: next }),
+      ]);
+      expect(raced.filter((result) => result.ok)).toHaveLength(1);
+      expect(raced.filter((result) => !result.ok)).toMatchObject([{ reason: "wrong_code" }]);
+    });
+
+    it("spends each recovery code once and audits its use", async () => {
+      const { username, tok } = await readyAdmin("recover");
+      const { recoveryCodes } = await enable(tok);
+      const spare = recoveryCodes[0] ?? "";
+
+      const lost = token(await signIn(deps, { username, password: PASSWORD }));
+      expect(await verifyTwoFactor(deps, lost, { code: ` ${spare.toUpperCase()} ` })).toEqual({
+        ok: true,
+        method: "recovery_code",
+        recoveryCodesLeft: 9,
+      });
+      expect(await stepsOf(lost)).toEqual([]);
+
+      const again = token(await signIn(deps, { username, password: PASSWORD }));
+      expect(await verifyTwoFactor(deps, again, { code: spare })).toMatchObject({
+        reason: "wrong_code",
+      });
+
+      const user = await db.user.findUniqueOrThrow({ where: { username } });
+      const audit = await db.auditLog.findMany({
+        where: { resourceId: user.id },
+        select: { action: true, metadata: true },
+      });
+      expect(audit.filter((row) => row.action === "account.recoveryCodeUsed")).toHaveLength(1);
+      expect(JSON.stringify(audit)).not.toContain(spare);
+    });
+
+    it("locks the code after 5 wrong tries without locking the password", async () => {
+      const { username, tok } = await readyAdmin("codelock");
+      const { secret } = await enable(tok);
+      const second = token(await signIn(deps, { username, password: PASSWORD }));
+      for (let i = 0; i < 4; i++) await verifyTwoFactor(deps, second, { code: "000000" });
+      expect(await verifyTwoFactor(deps, second, { code: "000000" })).toEqual({
+        ok: false,
+        reason: "locked_out",
+        retryAfterSeconds: 900,
+      });
+      advance(30_000);
+      expect(
+        await verifyTwoFactor(deps, second, { code: totpCode(secret, totpStep(clock)) }),
+      ).toMatchObject({ reason: "locked_out" });
+      expect((await signIn(deps, { username, password: PASSWORD })).ok).toBe(true);
+    });
+
+    it("does not ask teachers or students for 2FA, and marks 2FA as recent for 10 minutes", async () => {
+      const teacher = await makeUser("no2fa", ["TEACHER"], { onboarded: true });
+      const teacherTok = token(await signIn(deps, { username: teacher, password: PASSWORD }));
+      expect(await stepsOf(teacherTok)).toEqual([]);
+      expect(await startTwoFactorSetup(deps, teacherTok)).toEqual({
+        ok: false,
+        reason: "not_required",
+      });
+
+      const { tok } = await readyAdmin("stepup");
+      await enable(tok);
+      const lookup = await resolveSession(deps, tok, { touch: false });
+      if (lookup.status !== "active") throw new Error("session ended");
+      expect(toActor(lookup.session, clock).recentTwoFactor).toBe(true);
+      expect(toActor(lookup.session, new Date(clock.getTime() + 11 * MIN)).recentTwoFactor).toBe(
+        false,
+      );
     });
   });
 

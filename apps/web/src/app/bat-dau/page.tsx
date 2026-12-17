@@ -1,17 +1,20 @@
 /**
- * [VI] Trang "Bắt đầu" ở lần đăng nhập đầu (3A, G1-08): hai bước bắt buộc, đặt mật khẩu mới rồi đồng ý điều khoản.
- *      Chưa xong thì mọi trang khác trong app đều đưa về đây (`requireSession`). Có thanh tiến trình 2 bước, nút đăng
+ * [VI] Trang "Bắt đầu" (3A): các bước bắt buộc trước khi vào app. Lần đầu đăng nhập: đặt mật khẩu mới, đồng ý điều
+ *      khoản (G1-08), rồi Chủ TT/Giáo vụ bật xác thực hai lớp (G1-09). Đã bật 2FA thì mỗi lần đăng nhập nhập mã ở đây.
+ *      Chưa xong thì mọi trang khác trong app đều đưa về đây (`requireSession`). Có thanh tiến trình 2-3 bước, nút đăng
  *      xuất, và hộp "Bạn còn ở đây không?" như mọi trang đã đăng nhập. Khi điều khoản có bản mới, người đã đổi mật khẩu
  *      chỉ thấy bước đồng ý, với tiêu đề "Điều khoản đã cập nhật".
- * [EN] The "Get started" page on first sign-in (3A, G1-08): two mandatory steps, set a new password then accept the
- *      terms. Until both are done every other page sends the user here (`requireSession`). It has a 2-step progress
+ * [EN] The "Get started" page (3A): mandatory steps before using the app. First sign-in: set a new password, accept the
+ *      terms (G1-08), then owner/staff set up two-factor sign-in (G1-09). With 2FA on, every sign-in enters the code here.
+ *      Until done, every other page sends the user here (`requireSession`). It has a 2-3 step progress
  *      bar, a sign-out button and the "Are you still there?" dialog like every signed-in page. When the terms get a new
  *      version, users who already changed their password only see the acceptance step, titled "Terms updated".
  * @req 3A, 10
  */
-import { TERMS } from "@ttt/domain/accounts";
+import { requiresTwoFactor, TERMS } from "@ttt/domain/accounts";
 import { Check, LogOut } from "lucide-react";
 import type { Metadata } from "next";
+import QRCode from "qrcode";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { IdleGuard } from "@/components/idle-guard";
@@ -19,9 +22,11 @@ import { TermsKeyPoints, TermsSections, termsVersionLabel } from "@/components/t
 import { BrandSeal, Button, cx } from "@/components/ui";
 import { signOutAction } from "@/lib/auth-actions";
 import { safeNextPath } from "@/lib/auth-messages";
-import { requireOnboardingSession } from "@/lib/session";
+import { loadTwoFactorSetup, requireOnboardingSession } from "@/lib/session";
 import { PasswordStep } from "./password-step";
 import { TermsStep } from "./terms-step";
+import { TwoFactorSetupStep } from "./two-factor-setup-step";
+import { TwoFactorVerifyStep } from "./two-factor-verify-step";
 
 export const metadata: Metadata = { title: "Bắt đầu" };
 
@@ -69,30 +74,91 @@ async function Onboarding({ searchParams }: Pick<PageProps<"/bat-dau">, "searchP
   const step = user.pendingSteps[0];
   if (!step) redirect(next);
 
-  // [VI] Hai bước khi mới tạo tài khoản, hoặc vừa xong bước 1. Chỉ còn điều khoản mà không vừa đổi mật khẩu nghĩa là
-  //      điều khoản có bản mới. / [EN] Two steps for a new account or right after step 1. Terms alone without a just-made
-  //      password change means the terms have a new version.
-  const twoSteps = user.pendingSteps.length === 2 || first(params.buoc) === "2";
-  const termsUpdated = step === "accept_terms" && !twoSteps;
+  if (step === "verify_two_factor") {
+    return (
+      <div className="rise">
+        <h1 className="font-heading text-[1.75rem] leading-tight sm:text-[2rem]">
+          Nhập mã xác thực
+        </h1>
+        <p className="mt-2 text-muted">
+          Tài khoản <span className="font-semibold text-ink">{user.username}</span> có bật xác thực
+          hai lớp.
+        </p>
+        <section
+          aria-label="Mã xác thực"
+          className="mt-6 rounded-card border border-line bg-surface p-5 shadow-card sm:p-7"
+        >
+          <TwoFactorVerifyStep next={next} />
+        </section>
+        <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
+      </div>
+    );
+  }
+
+  // [VI] Chuỗi bước đầy đủ: HV/GV hai bước, Chủ TT/Giáo vụ thêm bước 2FA. Thanh tiến trình hiện khi đang làm cả chuỗi
+  //      (tài khoản mới, hoặc `buoc` báo đang giữa chừng). Chỉ còn điều khoản mà không giữa chuỗi nghĩa là điều khoản
+  //      có bản mới; chỉ còn 2FA nghĩa là admin cũ từ trước khi bắt buộc 2FA.
+  // [EN] The full flow: students/teachers have two steps, owner/staff add the 2FA step. The progress bar shows while
+  //      doing the whole flow (a new account, or `buoc` says mid-flow). Terms alone outside the flow means a new terms
+  //      version; 2FA alone means an admin from before 2FA became mandatory.
+  const flow: FlowStep[] = requiresTwoFactor(user.roles)
+    ? ["change_password", "accept_terms", "setup_two_factor"]
+    : ["change_password", "accept_terms"];
+  const inFlow = user.pendingSteps.length === flow.length || first(params.buoc) === "2";
+  const termsUpdated = step === "accept_terms" && !inFlow;
+  const twoFactorOnly = step === "setup_two_factor" && !inFlow;
+  const twoFactorSetup = step === "setup_two_factor" ? await loadTwoFactorSetup() : null;
+  if (twoFactorSetup && !twoFactorSetup.ok) {
+    if (twoFactorSetup.reason === "no_session") redirect("/dang-nhap");
+    redirect(next);
+  }
 
   return (
     <div className="rise">
       <h1 className="font-heading text-[1.75rem] leading-tight sm:text-[2rem]">
-        {termsUpdated ? "Điều khoản sử dụng đã cập nhật" : `Chào ${user.displayName}!`}
+        {termsUpdated
+          ? "Điều khoản sử dụng đã cập nhật"
+          : twoFactorOnly
+            ? "Bật xác thực hai lớp"
+            : `Chào ${user.displayName}!`}
       </h1>
       <p className="mt-2 text-muted">
         {termsUpdated
           ? "Đọc bản mới và đồng ý để tiếp tục dùng ứng dụng."
-          : "Trước khi vào học, hãy thiết lập tài khoản. Chỉ hai bước, khoảng hai phút."}
+          : twoFactorOnly
+            ? "Tài khoản quản trị nay bắt buộc có xác thực hai lớp. Làm một lần, khoảng hai phút."
+            : flow.length === 3
+              ? "Trước khi vào làm việc, hãy thiết lập tài khoản. Ba bước, khoảng năm phút."
+              : "Trước khi vào học, hãy thiết lập tài khoản. Chỉ hai bước, khoảng hai phút."}
       </p>
 
-      {twoSteps ? <Stepper current={step} /> : null}
+      {inFlow ? <Stepper flow={flow} pending={user.pendingSteps} /> : null}
 
       <section
         aria-labelledby="buoc-hien-tai"
         className="mt-6 rounded-card border border-line bg-surface p-5 shadow-card sm:p-7"
       >
-        {step === "change_password" ? (
+        {twoFactorSetup?.ok ? (
+          <>
+            <h2 id="buoc-hien-tai" className="font-heading text-xl">
+              Bật xác thực hai lớp
+            </h2>
+            <p className="mt-1 mb-6 text-sm text-muted">
+              Tài khoản quản trị xem được học phí và lương, nên ngoài mật khẩu cần thêm mã 6 số từ
+              điện thoại của bạn. Lộ mật khẩu, người khác vẫn không vào được.
+            </p>
+            <TwoFactorSetupStep
+              qrSvg={await QRCode.toString(twoFactorSetup.uri, {
+                type: "svg",
+                margin: 0,
+                errorCorrectionLevel: "M",
+              })}
+              secret={twoFactorSetup.secret}
+              account={twoFactorSetup.account}
+              next={next}
+            />
+          </>
+        ) : step === "change_password" ? (
           <>
             <h2 id="buoc-hien-tai" className="font-heading text-xl">
               Đặt mật khẩu của riêng bạn
@@ -116,6 +182,7 @@ async function Onboarding({ searchParams }: Pick<PageProps<"/bat-dau">, "searchP
               version={TERMS.version}
               versionLabel={termsVersionLabel()}
               keyPoints={<TermsKeyPoints layout="stack" />}
+              moreSteps={user.pendingSteps.includes("setup_two_factor")}
             >
               <TermsSections headingLevel={3} />
             </TermsStep>
@@ -128,19 +195,29 @@ async function Onboarding({ searchParams }: Pick<PageProps<"/bat-dau">, "searchP
   );
 }
 
+type FlowStep = "change_password" | "accept_terms" | "setup_two_factor";
+
+const STEP_LABEL: Record<FlowStep, string> = {
+  change_password: "Đặt mật khẩu mới",
+  accept_terms: "Đồng ý điều khoản",
+  setup_two_factor: "Bật xác thực hai lớp",
+};
+
 /**
- * [VI] Thanh tiến trình 2 bước. Bước đã xong có dấu tích, bước hiện tại có `aria-current`.
- * [EN] Two-step progress bar. Done steps get a tick; the current one gets `aria-current`.
+ * [VI] Thanh tiến trình 2 hoặc 3 bước. Bước không còn trong danh sách chờ là đã xong (dấu tích); bước chờ đầu tiên là
+ *      bước hiện tại (`aria-current`).
+ * [EN] Two- or three-step progress bar. Steps no longer pending are done (tick); the first pending one is current
+ *      (`aria-current`).
  */
-function Stepper({ current }: { current: "change_password" | "accept_terms" }) {
-  const steps = [
-    { key: "change_password", label: "Đặt mật khẩu mới" },
-    { key: "accept_terms", label: "Đồng ý điều khoản" },
-  ] as const;
-  const currentIndex = steps.findIndex((item) => item.key === current);
+function Stepper({ flow, pending }: { flow: FlowStep[]; pending: readonly string[] }) {
+  const currentIndex = flow.findIndex((key) => pending.includes(key));
   return (
-    <ol className="mt-6 grid grid-cols-2 gap-3" aria-label="Các bước thiết lập">
-      {steps.map((item, index) => {
+    <ol
+      className={cx("mt-6 grid gap-3", flow.length === 3 ? "sm:grid-cols-3" : "grid-cols-2")}
+      aria-label="Các bước thiết lập"
+    >
+      {flow.map((key, index) => {
+        const item = { key, label: STEP_LABEL[key] };
         const done = index < currentIndex;
         const active = index === currentIndex;
         return (
@@ -163,7 +240,9 @@ function Stepper({ current }: { current: "change_password" | "accept_terms" }) {
               {done ? <Check className="size-4" aria-hidden /> : index + 1}
             </span>
             <span className="min-w-0 text-sm leading-tight">
-              <span className="block text-xs text-muted">Bước {index + 1}/2</span>
+              <span className="block text-xs text-muted">
+                Bước {index + 1}/{flow.length}
+              </span>
               <span className={cx("font-semibold", !active && !done && "text-muted")}>
                 {item.label}
               </span>

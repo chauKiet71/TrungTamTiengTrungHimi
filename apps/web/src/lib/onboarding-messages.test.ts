@@ -10,8 +10,11 @@ import {
   PASSWORD_RULE_LABEL,
   noticeForPasswordFailure,
   noticeForTermsFailure,
+  noticeForTwoFactorFailure,
+  groupSecret,
   type PasswordStepFailure,
   type TermsStepFailure,
+  type TwoFactorFailure,
 } from "./onboarding-messages";
 
 describe("noticeForPasswordFailure", () => {
@@ -65,5 +68,39 @@ describe("noticeForTermsFailure", () => {
     for (const reason of reasons) {
       expect(noticeForTermsFailure({ reason }).title.length).toBeGreaterThan(5);
     }
+  });
+});
+
+describe("noticeForTwoFactorFailure", () => {
+  it("warns about the lock only when two tries or fewer are left", () => {
+    expect(noticeForTwoFactorFailure({ reason: "wrong_code", failuresLeft: 4 }).body).not.toContain(
+      "Còn",
+    );
+    expect(noticeForTwoFactorFailure({ reason: "wrong_code", failuresLeft: 2 }).body).toContain(
+      "Còn 2 lần thử",
+    );
+  });
+
+  it("speaks about recovery codes when the user is typing one", () => {
+    const failure: TwoFactorFailure = { reason: "wrong_code", failuresLeft: 4 };
+    expect(noticeForTwoFactorFailure(failure, true).title).toContain("Mã dự phòng");
+    expect(noticeForTwoFactorFailure({ reason: "invalid_input" }, true).title).toContain(
+      "xxxx-xxxx-xxxx",
+    );
+  });
+
+  it("rounds the lock up to whole minutes", () => {
+    expect(
+      noticeForTwoFactorFailure({ reason: "locked_out", retryAfterSeconds: 61 }).body,
+    ).toContain("2 phút");
+  });
+});
+
+describe("groupSecret", () => {
+  it("splits the secret into groups of four", () => {
+    expect(groupSecret("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")).toBe(
+      "ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567",
+    );
+    expect(groupSecret("ABCDEF")).toBe("ABCD EF");
   });
 });

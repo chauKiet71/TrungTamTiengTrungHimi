@@ -12,6 +12,8 @@ import "server-only";
 import {
   accountsRuntime,
   resolveSession,
+  startTwoFactorSetup,
+  type StartTwoFactorSetupResult,
   type SessionLookup,
   type SessionView,
 } from "@ttt/domain/accounts";
@@ -69,9 +71,9 @@ async function requireLiveSession(): Promise<SessionView> {
 }
 
 /**
- * [VI] Bắt buộc đã đăng nhập và đã xong hai bước lần đầu (đổi mật khẩu, đồng ý điều khoản; 3A). Chưa xong thì chuyển
+ * [VI] Bắt buộc đã đăng nhập và đã xong các bước bắt buộc (đổi mật khẩu, đồng ý điều khoản, 2FA cho admin; 3A). Chưa xong thì chuyển
  *      sang /bat-dau. Mọi trang trong app gọi hàm này.
- * [EN] Requires a signed-in user who has finished both first-sign-in steps (password change, terms; 3A). Otherwise it
+ * [EN] Requires a signed-in user who has finished the mandatory steps (password change, terms, 2FA for admins; 3A). Otherwise it
  *      redirects to /bat-dau. Every page inside the app calls this.
  * @req 3A
  */
@@ -88,4 +90,15 @@ export async function requireSession(): Promise<SessionView> {
  */
 export function requireOnboardingSession(): Promise<SessionView> {
   return requireLiveSession();
+}
+
+/**
+ * [VI] Bí mật TOTP để vẽ QR ở bước bật 2FA (G1-09). Tải lại trang thì nhận lại đúng bí mật đang chờ.
+ * [EN] The TOTP secret for the QR code at the 2FA setup step (G1-09). Reloading returns the same pending secret.
+ * @req 3A
+ */
+export async function loadTwoFactorSetup(): Promise<StartTwoFactorSetupResult> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  await io();
+  return startTwoFactorSetup(await accountsRuntime(), token);
 }

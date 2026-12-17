@@ -40,3 +40,31 @@ export const AcceptTermsInput = z.object({
 
 /** [VI] Kiểu dữ liệu đồng ý điều khoản. / [EN] Terms acceptance input type. */
 export type AcceptTermsInput = z.input<typeof AcceptTermsInput>;
+
+/**
+ * [VI] Mã 6 số từ ứng dụng xác thực, dùng khi bật 2FA. Cho phép khoảng trắng giữa các số (người dùng hay gõ "123 456").
+ * [EN] A 6-digit authenticator code, used when turning 2FA on. Spaces are allowed ("123 456" is a common way to type it).
+ */
+export const ConfirmTwoFactorInput = z.object({
+  code: z
+    .string()
+    .max(16)
+    .transform((code) => code.replace(/\s/g, ""))
+    .pipe(z.string().regex(/^\d{6}$/)),
+  ipAddress: z.string().max(45).optional(),
+});
+
+/** [VI] Kiểu dữ liệu bật 2FA. / [EN] 2FA confirmation input type. */
+export type ConfirmTwoFactorInput = z.input<typeof ConfirmTwoFactorInput>;
+
+/**
+ * [VI] Mã khi đăng nhập hoặc xác nhận lại: mã 6 số, hoặc mã dự phòng `xxxx-xxxx-xxxx`.
+ * [EN] Code at sign-in or re-verification: a 6-digit code or an `xxxx-xxxx-xxxx` recovery code.
+ */
+export const VerifyTwoFactorInput = z.object({
+  code: z.string().trim().min(1).max(32),
+  ipAddress: z.string().max(45).optional(),
+});
+
+/** [VI] Kiểu dữ liệu nhập mã 2FA. / [EN] 2FA verification input type. */
+export type VerifyTwoFactorInput = z.input<typeof VerifyTwoFactorInput>;

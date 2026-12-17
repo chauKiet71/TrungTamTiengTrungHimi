@@ -1,9 +1,10 @@
 /**
  * [VI] Truy cập DB của module tài khoản qua `ModuleDb<"accounts">`: chỉ chạm User, RoleGrant, AuthSession,
- *      TermsAcceptance.
+ *      TermsAcceptance, TotpSecret, TotpRecoveryCode.
  *      Chỉ service.ts được gọi file này (ADR-0002 mục 4).
  * [EN] Database access for the accounts module through `ModuleDb<"accounts">`: touches only User, RoleGrant,
- *      AuthSession and TermsAcceptance. Only service.ts may call this file (ADR-0002 section 4).
+ *      AuthSession, TermsAcceptance, TotpSecret and TotpRecoveryCode. Only service.ts may call this file (ADR-0002
+ *      section 4).
  * @req 3A
  * @see ADR-0002
  */
@@ -24,6 +25,7 @@ const SESSION_USER_SELECT = {
   roleGrants: { select: { role: true, branchId: true } },
   // [VI] Chỉ cần biết đã đồng ý bản hiện hành chưa. / [EN] Only whether the current version was accepted.
   termsAcceptances: { where: { termsVersion: TERMS_VERSION }, select: { id: true }, take: 1 },
+  totpSecret: { select: { confirmedAt: true } },
 } as const;
 
 /**
@@ -65,7 +67,13 @@ export function insertSession(
       ipAddress: data.ipAddress ?? null,
       userAgent: data.userAgent?.slice(0, 512) ?? null,
     },
-    select: { id: true, idleTimeoutSeconds: true, lastSeenAt: true, expiresAt: true },
+    select: {
+      id: true,
+      idleTimeoutSeconds: true,
+      lastSeenAt: true,
+      expiresAt: true,
+      twoFactorVerifiedAt: true,
+    },
   });
 }
 
@@ -102,6 +110,7 @@ export async function findLiveSession(
       idleTimeoutSeconds: true,
       lastSeenAt: true,
       expiresAt: true,
+      twoFactorVerifiedAt: true,
       user: { select: { ...SESSION_USER_SELECT, status: true } },
     },
   });
@@ -236,4 +245,129 @@ export async function insertTermsAcceptance(
     skipDuplicates: true,
   });
   return result.count === 1;
+}
+
+/**
+ * [VI] Bí mật TOTP (đã mã hóa) của một tài khoản. / [EN] An account's (sealed) TOTP secret.
+ * @req 3A
+ */
+export function findTotp(db: AccountsDb, userId: string) {
+  return db.totpSecret.findUnique({
+    where: { userId },
+    select: { secretBox: true, createdAt: true, confirmedAt: true, lastUsedStep: true },
+  });
+}
+
+/**
+ * [VI] Lưu bí mật TOTP mới đang chờ xác nhận. Chỉ ghi khi chưa có bí mật đã xác nhận.
+ * [EN] Stores a new TOTP secret awaiting confirmation. Only writes when no confirmed secret exists.
+ * @req 3A
+ */
+export async function savePendingTotp(
+  db: AccountsDb,
+  userId: string,
+  secretBox: string,
+  now: Date,
+): Promise<void> {
+  await db.totpSecret.upsert({
+    where: { userId },
+    create: { userId, secretBox, createdAt: now },
+    update: { secretBox, createdAt: now, lastUsedStep: null },
+  });
+}
+
+/**
+ * [VI] Xác nhận bí mật đang chờ, ghi chu kỳ mã vừa dùng. Trả false nếu đã bị xác nhận trước (bấm hai lần).
+ * [EN] Confirms the pending secret and records the step just used. Returns false if it was already confirmed.
+ * @req 3A
+ */
+export async function confirmTotp(
+  db: AccountsDb,
+  userId: string,
+  step: number,
+  now: Date,
+): Promise<boolean> {
+  const result = await db.totpSecret.updateMany({
+    where: { userId, confirmedAt: null },
+    data: { confirmedAt: now, lastUsedStep: step },
+  });
+  return result.count === 1;
+}
+
+/**
+ * [VI] Ghi chu kỳ mã vừa dùng, chỉ khi lớn hơn chu kỳ đã ghi: hai yêu cầu cùng một mã thì chỉ một cái thắng.
+ * [EN] Records the step just used, only if newer than the stored one: two requests with the same code, one wins.
+ * @req 3A, 9
+ */
+export async function recordTotpUse(
+  db: AccountsDb,
+  userId: string,
+  step: number,
+): Promise<boolean> {
+  const result = await db.totpSecret.updateMany({
+    where: {
+      userId,
+      confirmedAt: { not: null },
+      OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }],
+    },
+    data: { lastUsedStep: step },
+  });
+  return result.count === 1;
+}
+
+/**
+ * [VI] Thay toàn bộ mã dự phòng bằng bộ mới (chỉ lưu hash). / [EN] Replaces all recovery codes with a new set (hashes only).
+ * @req 3A
+ */
+export async function replaceRecoveryCodes(
+  db: AccountsDb,
+  userId: string,
+  codeHashes: readonly string[],
+  now: Date,
+): Promise<void> {
+  await db.totpRecoveryCode.deleteMany({ where: { userId } });
+  await db.totpRecoveryCode.createMany({
+    data: codeHashes.map((codeHash) => ({ userId, codeHash, createdAt: now })),
+  });
+}
+
+/**
+ * [VI] Dùng một mã dự phòng: đánh dấu đã dùng nếu còn hiệu lực. Trả true khi thành công.
+ * [EN] Spends a recovery code: marks it used if still valid. Returns true on success.
+ * @req 3A
+ */
+export async function spendRecoveryCode(
+  db: AccountsDb,
+  userId: string,
+  codeHash: string,
+  now: Date,
+): Promise<boolean> {
+  const result = await db.totpRecoveryCode.updateMany({
+    where: { userId, codeHash, usedAt: null },
+    data: { usedAt: now },
+  });
+  return result.count === 1;
+}
+
+/**
+ * [VI] Số mã dự phòng chưa dùng. / [EN] Number of unused recovery codes.
+ * @req 3A
+ */
+export function countUnusedRecoveryCodes(db: AccountsDb, userId: string): Promise<number> {
+  return db.totpRecoveryCode.count({ where: { userId, usedAt: null } });
+}
+
+/**
+ * [VI] Đánh dấu phiên vừa xác minh 2FA. / [EN] Marks a session as just 2FA-verified.
+ * @req 3A
+ */
+export async function markSessionTwoFactor(
+  db: AccountsDb,
+  sessionId: string,
+  now: Date,
+): Promise<void> {
+  await db.authSession.updateMany({
+    where: { id: sessionId, revokedAt: null },
+    data: { twoFactorVerifiedAt: now },
+  });
 }

@@ -1,13 +1,16 @@
 /**
  * [VI] Tài nguyên dùng chung của một tiến trình (web, realtime, worker): một Prisma client và một Redis client,
  *      tạo khi dùng lần đầu. Giữ trên globalThis để chế độ dev của Next (nạp lại module) không mở thêm pool.
- *      Cấu hình đọc từ biến môi trường DATABASE_URL, REDIS_URL. App tự nạp .env trước khi gọi tới đây.
+ *      Cấu hình đọc từ biến môi trường DATABASE_URL, REDIS_URL, TWO_FACTOR_ENCRYPTION_KEY. App tự nạp .env trước khi
+ *      gọi tới đây.
  * [EN] Per-process shared resources (web, realtime, worker): one Prisma client and one Redis client, created on
  *      first use. Kept on globalThis so Next dev mode (module reloads) does not open extra pools.
- *      Config comes from DATABASE_URL and REDIS_URL. Apps load .env themselves before calling in here.
+ *      Config comes from DATABASE_URL, REDIS_URL and TWO_FACTOR_ENCRYPTION_KEY. Apps load .env themselves before
+ *      calling in here.
  * @req 11
  * @see ADR-0001, ADR-0002
  */
+import { parseEncryptionKey } from "@ttt/crypto";
 import { createDbClient, type DbClient, type ModuleDb, type Prisma } from "@ttt/db";
 import { createClient } from "redis";
 
@@ -42,6 +45,15 @@ function requireEnv(name: string): string {
 export function getDb(): DbClient {
   cache.db ??= createDbClient({ connectionString: requireEnv("DATABASE_URL") });
   return cache.db;
+}
+
+/**
+ * [VI] Khóa mã hóa bí mật 2FA từ TWO_FACTOR_ENCRYPTION_KEY (base64, 32 byte). Sai dạng thì báo lỗi ngay khi dùng.
+ * [EN] The 2FA secret encryption key from TWO_FACTOR_ENCRYPTION_KEY (base64, 32 bytes). Malformed keys fail on use.
+ * @req 9
+ */
+export function getTwoFactorKey(): Buffer {
+  return parseEncryptionKey(requireEnv("TWO_FACTOR_ENCRYPTION_KEY"));
 }
 
 /** [VI] Client bên trong một transaction. / [EN] The client inside a transaction. */

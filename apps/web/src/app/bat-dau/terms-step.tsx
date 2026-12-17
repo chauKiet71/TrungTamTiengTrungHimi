@@ -25,12 +25,15 @@ export function TermsStep({
   versionLabel,
   keyPoints,
   children,
+  moreSteps = false,
 }: {
   next: string;
   version: string;
   versionLabel: string;
   keyPoints: ReactNode;
   children: ReactNode;
+  /** [VI] Còn bước sau (admin bật 2FA). / [EN] Another step follows (admins set up 2FA). */
+  moreSteps?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(acceptTermsAction, INITIAL);
   const ids = { box: useId(), agree: useId(), error: useId() };
@@ -97,7 +100,7 @@ export function TermsStep({
           </>
         ) : (
           <>
-            Đồng ý và bắt đầu
+            {moreSteps ? "Đồng ý và tiếp tục" : "Đồng ý và bắt đầu"}
             <ArrowRight className="size-5" aria-hidden />
           </>
         )}

@@ -57,6 +57,8 @@ export const modelOwner = {
   RoleGrant: "accounts",
   AuthSession: "accounts",
   TermsAcceptance: "accounts",
+  TotpSecret: "accounts",
+  TotpRecoveryCode: "accounts",
   Student: "students",
   StudentStatusChange: "students",
   Guardian: "students",

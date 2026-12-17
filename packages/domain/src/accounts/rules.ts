@@ -49,6 +49,26 @@ export const TOUCH_INTERVAL_SECONDS = 60;
 const ADMIN_ROLES: readonly Role[] = ["OWNER", "STAFF"];
 
 /**
+ * [VI] 2FA vừa xác minh trong chừng này giây thì coi là "mới", đủ cho thao tác nhạy cảm (sửa tài khoản ngân hàng...,
+ *      policy `recentTwoFactor`). Quá thì hỏi lại mã. Yêu cầu không nêu số này; chọn 10 phút.
+ * [EN] A 2FA check within this many seconds counts as "recent", enough for sensitive operations (bank account edits...,
+ *      policy `recentTwoFactor`). Older means asking for a code again. Not in the requirements; 10 minutes chosen.
+ */
+export const RECENT_TWO_FACTOR_SECONDS = 10 * 60;
+
+/** [VI] Tên hiện trong ứng dụng xác thực. / [EN] Name shown in authenticator apps. */
+export const TOTP_ISSUER = "Trung tâm tiếng Trung";
+
+/**
+ * [VI] Tài khoản có bắt buộc 2FA không: có vai trò Chủ TT hoặc Giáo vụ (3A).
+ * [EN] Whether an account must use 2FA: it holds the owner or staff role (3A).
+ * @req 3A
+ */
+export function requiresTwoFactor(roles: readonly Role[]): boolean {
+  return roles.some((role) => ADMIN_ROLES.includes(role));
+}
+
+/**
  * [VI] Thời gian chờ của phiên theo vai trò. Có bất kỳ vai trò admin nào thì dùng mức chặt hơn (15 phút).
  * [EN] Idle timeout for a set of roles. Any admin role means the stricter 15-minute limit.
  * @req 3A

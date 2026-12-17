@@ -40,6 +40,7 @@
   - Chỉ sau khi mật khẩu đúng mới nói tài khoản đang chờ phụ huynh, bị khóa hay đã nghỉ.
 - Mật khẩu băm argon2id (19 MiB, 2 vòng, 1 luồng). Hash cũ khác tham số thì băm lại sau khi đăng nhập đúng.
 - G1-09 (TOTP) thêm cột "đã xác minh 2FA lúc" vào `AuthSession`, không đổi cách trên.
+  Đã làm (17/12/2026): `AuthSession.twoFactorVerifiedAt`; phiên của tài khoản đã bật 2FA mà cột này rỗng thì chỉ vào được `/bat-dau` để nhập mã. Bí mật TOTP nằm ở bảng `TotpSecret`, mã hóa AES-256-GCM bằng khóa `TWO_FACTOR_ENCRYPTION_KEY`.
 
 ## Phương án đã cân nhắc
 ### A. Auth.js (Credentials) như mục 11

@@ -104,3 +104,63 @@ export function noticeForTermsFailure(failure: TermsStepFailure): Notice {
       return { tone: "warning", title: "Hệ thống đang bận.", body: "Thử lại sau ít phút." };
   }
 }
+
+/** [VI] Lỗi khi bật 2FA hoặc nhập mã 2FA. / [EN] Failure while setting up or entering 2FA. */
+export type TwoFactorFailure =
+  | { reason: "invalid_input" | "not_started" | "unavailable" }
+  | { reason: "wrong_code"; failuresLeft: number }
+  | { reason: "locked_out" | "too_many_attempts"; retryAfterSeconds: number };
+
+/**
+ * [VI] Lỗi 2FA → lời nhắn. `recovery` khi người dùng đang nhập mã dự phòng.
+ * [EN] 2FA failure → notice. `recovery` when the user is typing a recovery code.
+ * @req 3A
+ */
+export function noticeForTwoFactorFailure(failure: TwoFactorFailure, recovery = false): Notice {
+  switch (failure.reason) {
+    case "invalid_input":
+      return recovery
+        ? { tone: "warning", title: "Mã dự phòng có dạng xxxx-xxxx-xxxx." }
+        : { tone: "warning", title: "Nhập đủ 6 chữ số trong ứng dụng xác thực." };
+    case "wrong_code":
+      return {
+        tone: "danger",
+        title: recovery ? "Mã dự phòng không đúng hoặc đã dùng rồi." : "Mã không đúng.",
+        body:
+          failure.failuresLeft <= 2
+            ? `Còn ${String(failure.failuresLeft)} lần thử, sai tiếp sẽ bị tạm khóa 15 phút.`
+            : recovery
+              ? "Mỗi mã dự phòng chỉ dùng được một lần."
+              : "Dùng mã đang hiện trong ứng dụng; mã đổi sau mỗi 30 giây. Kiểm tra giờ trên điện thoại có đúng không.",
+      };
+    case "not_started":
+      return {
+        tone: "warning",
+        title: "Phiên bật xác thực đã hết.",
+        body: "Tải lại trang để lấy mã QR mới.",
+      };
+    case "locked_out":
+      return {
+        tone: "danger",
+        title: "Tạm khóa do nhập sai mã nhiều lần.",
+        body: `Thử lại sau ${minutes(failure.retryAfterSeconds)} phút.`,
+      };
+    case "too_many_attempts":
+      return {
+        tone: "danger",
+        title: "Có quá nhiều lần nhập sai từ mạng này.",
+        body: `Thử lại sau ${minutes(failure.retryAfterSeconds)} phút.`,
+      };
+    case "unavailable":
+      return { tone: "warning", title: "Hệ thống đang bận.", body: "Thử lại sau ít phút." };
+  }
+}
+
+/**
+ * [VI] Chia khóa bí mật thành nhóm 4 ký tự cho dễ gõ tay vào ứng dụng. / [EN] Splits the secret into groups of 4 for
+ *      typing it into an app by hand.
+ * @req 3A
+ */
+export function groupSecret(secret: string): string {
+  return (secret.match(/.{1,4}/g) ?? []).join(" ");
+}

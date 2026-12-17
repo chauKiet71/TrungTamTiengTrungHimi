@@ -12,18 +12,30 @@
  *      nhận userId từ ngoài), nên không cần luật policy riêng; mỗi việc ghi audit log trong cùng transaction.
  * [EN] Password change and terms acceptance (G1-08) only touch the signed-in account (taken from the session, never a
  *      userId from outside), so they need no policy rule; each is audited in the same transaction.
+ *      2FA (G1-09) cũng vậy: bật, nhập mã, dùng mã dự phòng đều cho chính tài khoản trong phiên. Bí mật TOTP được mã hóa
+ *      AES-GCM bằng khóa trong biến môi trường trước khi vào DB; mã dự phòng chỉ lưu hash.
+ * [EN] 2FA (G1-09) likewise: setup, code entry and recovery codes all act on the session's own account. The TOTP secret
+ *      is AES-GCM encrypted with a key from the environment before it reaches the DB; recovery codes are stored hashed.
  * @req 3A
  * @see ADR-0002, ADR-0005
  */
 import { recordAudit } from "@ttt/audit";
 import type { Role } from "@ttt/shared";
 import {
+  generateRecoveryCodes,
   generateSessionToken,
+  generateTotpSecret,
   hashPassword,
+  hashRecoveryCode,
   hashSessionToken,
   isWellFormedSessionToken,
+  normalizeRecoveryCode,
+  openSecret,
   passwordNeedsRehash,
+  sealSecret,
+  totpUri,
   verifyPassword,
+  verifyTotp,
 } from "@ttt/crypto";
 import type { Transact } from "../kernel/runtime";
 import { checkNewPassword, type PasswordIssue } from "./password-policy";
@@ -35,10 +47,18 @@ import {
   ABSOLUTE_SESSION_SECONDS,
   idleTimeoutSecondsFor,
   normalizeUsername,
+  requiresTwoFactor,
   sessionClockState,
   shouldTouch,
+  TOTP_ISSUER,
 } from "./rules";
-import { AcceptTermsInput, ChangePasswordInput, SignInInput } from "./schema";
+import {
+  AcceptTermsInput,
+  ChangePasswordInput,
+  ConfirmTwoFactorInput,
+  SignInInput,
+  VerifyTwoFactorInput,
+} from "./schema";
 import { TERMS_VERSION } from "./terms";
 import type { LoginThrottle } from "./throttle";
 import { toSessionView, type SessionView } from "./views";
@@ -49,6 +69,8 @@ export interface AccountsDeps {
   /** [VI] Mở transaction cho việc ghi nhiều bảng kèm audit. / [EN] Opens a transaction for multi-table writes plus audit. */
   transact: Transact;
   throttle: LoginThrottle;
+  /** [VI] Khóa 32 byte mã hóa bí mật TOTP. / [EN] 32-byte key that encrypts TOTP secrets. */
+  twoFactorKey: Buffer;
   now: () => Date;
 }
 
@@ -341,6 +363,219 @@ export async function acceptTerms(
     });
   });
   return { ok: true };
+}
+
+/** [VI] Kết quả mở màn hình bật 2FA. / [EN] Outcome of opening the 2FA setup screen. */
+export type StartTwoFactorSetupResult =
+  | { ok: true; secret: string; uri: string; account: string }
+  | {
+      ok: false;
+      reason: "no_session" | "already_enabled" | "not_required" | "finish_previous_steps";
+    };
+
+/**
+ * [VI] Bắt đầu bật 2FA: tạo bí mật TOTP (hoặc dùng lại bí mật đang chờ, để tải lại trang không làm hỏng mã đã quét),
+ *      trả về để vẽ QR. Chỉ cho tài khoản bắt buộc 2FA, sau khi đã đổi mật khẩu và đồng ý điều khoản.
+ * [EN] Starts 2FA setup: creates a TOTP secret (or reuses the pending one, so a reload does not break a code already
+ *      scanned) and returns it for the QR code. Only for accounts that require 2FA, after the password change and terms.
+ * @req 3A
+ */
+export async function startTwoFactorSetup(
+  deps: AccountsDeps,
+  token: string | undefined,
+): Promise<StartTwoFactorSetupResult> {
+  const lookup = await resolveSession(deps, token, { touch: true });
+  if (lookup.status !== "active") return { ok: false, reason: "no_session" };
+  const { user } = lookup.session;
+  if (user.twoFactorEnabled) return { ok: false, reason: "already_enabled" };
+  if (!requiresTwoFactor(user.roles)) return { ok: false, reason: "not_required" };
+  if (user.pendingSteps[0] !== "setup_two_factor") {
+    return { ok: false, reason: "finish_previous_steps" };
+  }
+
+  const aad = totpAad(user.id);
+  const existing = await repo.findTotp(deps.db, user.id);
+  let secret: string;
+  if (existing && !existing.confirmedAt) {
+    secret = openSecret(existing.secretBox, deps.twoFactorKey, aad);
+  } else {
+    secret = generateTotpSecret();
+    const sealed = sealSecret(secret, deps.twoFactorKey, aad);
+    await repo.savePendingTotp(deps.db, user.id, sealed, deps.now());
+  }
+  return {
+    ok: true,
+    secret,
+    uri: totpUri({ secret, account: user.username, issuer: TOTP_ISSUER }),
+    account: user.username,
+  };
+}
+
+/** [VI] Kết quả bật 2FA. / [EN] Outcome of turning 2FA on. */
+export type ConfirmTwoFactorResult =
+  | { ok: true; recoveryCodes: string[] }
+  | { ok: false; reason: "no_session" }
+  | { ok: false; reason: "already_enabled" }
+  | { ok: false; reason: "invalid_input" | "not_started" }
+  | { ok: false; reason: "wrong_code"; failuresLeft: number }
+  | { ok: false; reason: "locked_out" | "too_many_attempts"; retryAfterSeconds: number };
+
+/**
+ * [VI] Bật 2FA: người dùng nhập mã đầu tiên từ ứng dụng để chứng minh đã quét đúng. Đúng thì bật, tạo 10 mã dự phòng
+ *      (trả về đúng một lần, DB chỉ giữ hash), và phiên hiện tại tính là đã xác minh. Các phiên khác của tài khoản từ
+ *      giờ phải nhập mã. Sai 5 lần thì khóa 15 phút như đăng nhập.
+ * [EN] Turns 2FA on: the user enters the first code from the app to prove the scan worked. On success 2FA is enabled,
+ *      10 recovery codes are created (returned exactly once, the DB keeps only hashes) and the current session counts as
+ *      verified. Other sessions of the account must now enter a code. 5 wrong codes lock for 15 minutes, as at sign-in.
+ * @req 3A, 9
+ */
+export async function confirmTwoFactorSetup(
+  deps: AccountsDeps,
+  token: string | undefined,
+  rawInput: ConfirmTwoFactorInput,
+): Promise<ConfirmTwoFactorResult> {
+  const parsed = ConfirmTwoFactorInput.safeParse(rawInput);
+  if (!parsed.success) return { ok: false, reason: "invalid_input" };
+  const input = parsed.data;
+
+  const lookup = await resolveSession(deps, token, { touch: true });
+  if (lookup.status !== "active") return { ok: false, reason: "no_session" };
+  const { user, sessionId } = lookup.session;
+  if (user.twoFactorEnabled) return { ok: false, reason: "already_enabled" };
+  const pending = await repo.findTotp(deps.db, user.id);
+  if (!pending || pending.confirmedAt) return { ok: false, reason: "not_started" };
+
+  const throttleKey = twoFactorThrottleKey(user.username);
+  const gate = await deps.throttle.reserve(throttleKey, input.ipAddress);
+  if (!gate.allowed) return throttled(gate);
+  const secret = openSecret(pending.secretBox, deps.twoFactorKey, totpAad(user.id));
+  const now = deps.now();
+  const step = verifyTotp(secret, input.code, now);
+  if (step === null) return wrongCode(deps, throttleKey, gate.attempt);
+  await deps.throttle.succeeded(throttleKey, input.ipAddress);
+
+  const recoveryCodes = generateRecoveryCodes();
+  const hashes = recoveryCodes.map((code) => hashRecoveryCode(normalizeRecoveryCode(code) ?? code));
+  const enabled = await deps.transact(async (tx) => {
+    // [VI] Hai tab bấm cùng lúc: chỉ một tab bật được, tab kia báo "đã bật". / [EN] Two tabs at once: only one wins.
+    if (!(await repo.confirmTotp(tx, user.id, step, now))) return false;
+    await repo.replaceRecoveryCodes(tx, user.id, hashes, now);
+    await repo.markSessionTwoFactor(tx, sessionId, now);
+    await recordAudit(tx, {
+      actor: { kind: "user", userId: user.id, role: primaryRole(user.roles) },
+      action: "account.twoFactorEnabled",
+      resource: { type: "User", id: user.id },
+      ip: input.ipAddress,
+      metadata: { recoveryCodesIssued: recoveryCodes.length },
+    });
+    return true;
+  });
+  return enabled ? { ok: true, recoveryCodes } : { ok: false, reason: "already_enabled" };
+}
+
+/** [VI] Kết quả nhập mã 2FA. / [EN] Outcome of entering a 2FA code. */
+export type VerifyTwoFactorResult =
+  | { ok: true; method: "totp" }
+  | { ok: true; method: "recovery_code"; recoveryCodesLeft: number }
+  | { ok: false; reason: "no_session" }
+  | { ok: false; reason: "not_enabled" }
+  | { ok: false; reason: "invalid_input" }
+  | { ok: false; reason: "wrong_code"; failuresLeft: number }
+  | { ok: false; reason: "locked_out" | "too_many_attempts"; retryAfterSeconds: number };
+
+/**
+ * [VI] Nhập mã 2FA cho phiên hiện tại: sau khi đăng nhập, hoặc để xác nhận lại trước thao tác nhạy cảm. Nhận mã 6 số
+ *      (mỗi mã chỉ dùng một lần, kể cả khi hai yêu cầu gửi cùng lúc) hoặc mã dự phòng (dùng xong là hết; ghi audit).
+ *      Sai 5 lần thì khóa 15 phút; bộ đếm riêng với mật khẩu.
+ * [EN] Enters a 2FA code for the current session: after sign-in, or to re-verify before a sensitive operation. Takes a
+ *      6-digit code (each usable once, even when two requests race) or a recovery code (spent on use; audited).
+ *      5 wrong codes lock for 15 minutes; the counter is separate from the password one.
+ * @req 3A, 9
+ */
+export async function verifyTwoFactor(
+  deps: AccountsDeps,
+  token: string | undefined,
+  rawInput: VerifyTwoFactorInput,
+): Promise<VerifyTwoFactorResult> {
+  const parsed = VerifyTwoFactorInput.safeParse(rawInput);
+  if (!parsed.success) return { ok: false, reason: "invalid_input" };
+  const input = parsed.data;
+
+  const lookup = await resolveSession(deps, token, { touch: true });
+  if (lookup.status !== "active") return { ok: false, reason: "no_session" };
+  const { user, sessionId } = lookup.session;
+  const totp = await repo.findTotp(deps.db, user.id);
+  if (!totp?.confirmedAt) return { ok: false, reason: "not_enabled" };
+
+  const throttleKey = twoFactorThrottleKey(user.username);
+  const gate = await deps.throttle.reserve(throttleKey, input.ipAddress);
+  if (!gate.allowed) return throttled(gate);
+
+  const now = deps.now();
+  const digits = input.code.replace(/\s/g, "");
+  let outcome: VerifyTwoFactorResult | null = null;
+  if (/^\d{6}$/.test(digits)) {
+    const secret = openSecret(totp.secretBox, deps.twoFactorKey, totpAad(user.id));
+    const step = verifyTotp(secret, digits, now, { afterStep: totp.lastUsedStep });
+    if (step !== null) {
+      outcome = await deps.transact(async (tx) => {
+        // [VI] Mã vừa dùng ở yêu cầu khác thì thua. / [EN] Loses if another request just used this code.
+        if (!(await repo.recordTotpUse(tx, user.id, step))) return null;
+        await repo.markSessionTwoFactor(tx, sessionId, now);
+        return { ok: true, method: "totp" } as const;
+      });
+    }
+  } else {
+    const normalized = normalizeRecoveryCode(input.code);
+    if (normalized) {
+      const codeHash = hashRecoveryCode(normalized);
+      outcome = await deps.transact(async (tx) => {
+        if (!(await repo.spendRecoveryCode(tx, user.id, codeHash, now))) return null;
+        await repo.markSessionTwoFactor(tx, sessionId, now);
+        const recoveryCodesLeft = await repo.countUnusedRecoveryCodes(tx, user.id);
+        await recordAudit(tx, {
+          actor: { kind: "user", userId: user.id, role: primaryRole(user.roles) },
+          action: "account.recoveryCodeUsed",
+          resource: { type: "User", id: user.id },
+          ip: input.ipAddress,
+          metadata: { recoveryCodesLeft },
+        });
+        return { ok: true, method: "recovery_code", recoveryCodesLeft } as const;
+      });
+    }
+  }
+
+  if (!outcome) return wrongCode(deps, throttleKey, gate.attempt);
+  await deps.throttle.succeeded(throttleKey, input.ipAddress);
+  return outcome;
+}
+
+// [VI] Dữ liệu gắn kèm khi mã hóa: bí mật của người này không giải mã được nếu bị chép sang dòng người khác.
+// [EN] Associated data for encryption: one user's secret will not decrypt if copied onto another user's row.
+function totpAad(userId: string): string {
+  return `totp:${userId}`;
+}
+
+// [VI] Bộ đếm sai mã 2FA tách khỏi bộ đếm mật khẩu. / [EN] The wrong-2FA-code counter is separate from the password one.
+function twoFactorThrottleKey(username: string): string {
+  return `2fa:${username}`;
+}
+
+// [VI] Lỗi khi bộ đếm không cho thử. / [EN] Result when the counter refuses an attempt.
+function throttled(gate: { scope: "username" | "network"; retryAfterSeconds: number }) {
+  return {
+    ok: false,
+    reason: gate.scope === "network" ? "too_many_attempts" : "locked_out",
+    retryAfterSeconds: gate.retryAfterSeconds,
+  } as const;
+}
+
+// [VI] Ghi một lần sai mã, trả lỗi tương ứng. / [EN] Records one wrong code and returns the matching error.
+async function wrongCode(deps: AccountsDeps, throttleKey: string, attempt: number) {
+  const state = await deps.throttle.recordFailure(throttleKey, attempt);
+  return state.locked
+    ? ({ ok: false, reason: "locked_out", retryAfterSeconds: state.retryAfterSeconds } as const)
+    : ({ ok: false, reason: "wrong_code", failuresLeft: state.failuresLeft } as const);
 }
 
 /**
