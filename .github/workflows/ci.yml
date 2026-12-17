@@ -34,8 +34,8 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # [VI] Test tích hợp với Postgres thật: migration, tài khoản DB, seed, ràng buộc, audit log chỉ ghi thêm.
-  # [EN] Integration tests on a real Postgres: migrations, DB roles, seed, constraints, append-only audit log.
+  # [VI] Test tích hợp với Postgres và Redis thật: migration, tài khoản DB, seed, ràng buộc, audit log chỉ ghi thêm, đăng nhập.
+  # [EN] Integration tests on a real Postgres and Redis: migrations, DB roles, seed, constraints, append-only audit log, sign-in.
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -53,7 +53,18 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
+      # [VI] Redis cho bộ đếm sai mật khẩu (G1-07). / [EN] Redis for the failed-password counter (G1-07).
+      redis:
+        image: redis:8.12.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     env:
+      REDIS_URL: redis://127.0.0.1:6379
       MIGRATE_DATABASE_URL: postgresql://ttt:ci-only-postgres-pw@127.0.0.1:5432/ttt
       APP_DB_PASSWORD: ci-only-app-password
       DATABASE_URL: postgresql://ttt_app:ci-only-app-password@127.0.0.1:5432/ttt

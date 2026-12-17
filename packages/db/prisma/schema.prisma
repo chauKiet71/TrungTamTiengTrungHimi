@@ -68,6 +68,16 @@ enum ConsentMethod {
   GUARDIAN_OTP
 }
 
+/// [VI] Lý do phiên kết thúc (3A, G1-07). / [EN] Why a session ended (3A, G1-07).
+enum SessionEndReason {
+  SIGNED_OUT
+  IDLE
+  EXPIRED
+  ACCOUNT_LOCKED
+  ACCOUNT_DEACTIVATED
+  PASSWORD_CHANGED
+}
+
 /// [VI] Ai gây ra hành động: người dùng hay tác vụ hệ thống. / [EN] Who acted: a user or a system job.
 enum ActorKind {
   user
@@ -102,9 +112,10 @@ model User {
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
 
-  roleGrants RoleGrant[]
-  student    Student?
-  teacher    Teacher?
+  roleGrants   RoleGrant[]
+  authSessions AuthSession[]
+  student      Student?
+  teacher      Teacher?
 }
 
 /// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
@@ -122,6 +133,31 @@ model RoleGrant {
 
   @@unique([userId, role])
   @@index([branchId])
+}
+
+/// [VI] Phiên đăng nhập phía máy chủ (3A, ADR-0005). Cookie chỉ giữ token ngẫu nhiên, DB chỉ giữ SHA-256 của nó.
+///      Hết phiên khi quá idleTimeoutSeconds kể từ lastSeenAt (30 phút, Chủ TT và Giáo vụ 15 phút) hoặc tới expiresAt.
+///      Khóa tài khoản thì đặt revokedAt cho mọi phiên trong cùng transaction (ADR-0003, account.locked).
+/// [EN] Server-side sign-in session (3A, ADR-0005). The cookie holds a random token; the DB holds only its SHA-256.
+///      It ends after idleTimeoutSeconds past lastSeenAt (30 min, 15 for owner and staff) or at expiresAt.
+///      Locking an account sets revokedAt on every session in the same transaction (ADR-0003, account.locked).
+model AuthSession {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  tokenHash          String            @unique @db.Char(64)
+  userId             String            @db.Uuid
+  idleTimeoutSeconds Int
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  lastSeenAt         DateTime          @db.Timestamptz(3)
+  expiresAt          DateTime          @db.Timestamptz(3)
+  revokedAt          DateTime?         @db.Timestamptz(3)
+  endReason          SessionEndReason?
+  ipAddress          String?           @db.VarChar(45)
+  userAgent          String?           @db.VarChar(512)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ───────────── students ─────────────
@@ -235,10 +271,10 @@ model Teacher {
 
 // ───────────── audit ─────────────
 
-/// [VI] Nhật ký ai xem, sửa, xuất gì (3M). Chỉ thêm. Khóa chính gồm occurredAt để G1-05 chia partition theo tháng,
+/// [VI] Nhật ký ai xem, sửa, xuất gì (3M). Chỉ thêm. Khóa chính gồm occurredAt để G1-05 chia partition theo ngày,
 ///      thêm trigger chặn UPDATE/DELETE và thu quyền. Không có khóa ngoại: log phải sống lâu hơn bản ghi nó nhắc tới.
 /// [EN] Who viewed, changed or exported what (3M). Append-only. The key includes occurredAt so G1-05 can partition
-///      by month, add the UPDATE/DELETE trigger and revoke grants. No foreign keys: the log outlives what it mentions.
+///      by day, add the UPDATE/DELETE trigger and revoke grants. No foreign keys: the log outlives what it mentions.
 model AuditLog {
   id            String    @default(uuid(7)) @db.Uuid
   occurredAt    DateTime  @default(now()) @db.Timestamptz(3)

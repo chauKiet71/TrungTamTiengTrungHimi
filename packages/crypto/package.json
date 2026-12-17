@@ -17,5 +17,8 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "catalog:"
   }
 }

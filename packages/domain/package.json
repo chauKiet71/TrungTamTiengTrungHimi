@@ -4,14 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./accounts": "./src/accounts/index.ts"
   },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\"",
+    "test:int": "vitest run int.test"
   },
   "devDependencies": {
+    "@node-rs/argon2": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
@@ -19,7 +22,11 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@ttt/crypto": "workspace:*",
     "@ttt/db": "workspace:*",
-    "@ttt/shared": "workspace:*"
+    "@ttt/policy": "workspace:*",
+    "@ttt/shared": "workspace:*",
+    "redis": "catalog:",
+    "zod": "catalog:"
   }
 }

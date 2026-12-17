@@ -1,0 +1,69 @@
+/**
+ * [VI] View của phiên đăng nhập trả ra cho app. Không có passwordHash, tokenHash hay trạng thái nội bộ khác.
+ * [EN] Sign-in session view handed to apps. No passwordHash, tokenHash or other internal state.
+ * @req 3A
+ * @see ADR-0002
+ */
+import type { Grant } from "@ttt/policy";
+import type { Role } from "@ttt/shared";
+
+/** [VI] Người đang đăng nhập. / [EN] The signed-in user. */
+export interface SessionUserView {
+  id: string;
+  username: string;
+  displayName: string;
+  /** [VI] Lần đầu đăng nhập phải đổi mật khẩu (G1-08). / [EN] Must change password on first sign-in (G1-08). */
+  mustChangePassword: boolean;
+  roles: Role[];
+  grants: Grant[];
+}
+
+/** [VI] Phiên còn sống. / [EN] A live session. */
+export interface SessionView {
+  sessionId: string;
+  user: SessionUserView;
+  idleTimeoutSeconds: number;
+  lastSeenAt: Date;
+  expiresAt: Date;
+}
+
+/** [VI] Dữ liệu thô repo trả về cho một phiên. / [EN] Raw session data as the repo returns it. */
+export interface SessionRecord {
+  id: string;
+  idleTimeoutSeconds: number;
+  lastSeenAt: Date;
+  expiresAt: Date;
+  user: {
+    id: string;
+    username: string;
+    displayName: string;
+    mustChangePassword: boolean;
+    roleGrants: { role: Role; branchId: string | null }[];
+  };
+}
+
+/**
+ * [VI] Chiếu bản ghi phiên thành view. Vai trò xếp theo thứ tự cố định để giao diện hiện ổn định.
+ * [EN] Projects a session record into a view. Roles are sorted in a fixed order so the UI stays stable.
+ * @req 3A
+ */
+export function toSessionView(record: SessionRecord, lastSeenAt = record.lastSeenAt): SessionView {
+  const order: Role[] = ["OWNER", "STAFF", "TEACHER", "STUDENT"];
+  const grants = [...record.user.roleGrants].sort(
+    (a, b) => order.indexOf(a.role) - order.indexOf(b.role),
+  );
+  return {
+    sessionId: record.id,
+    user: {
+      id: record.user.id,
+      username: record.user.username,
+      displayName: record.user.displayName,
+      mustChangePassword: record.user.mustChangePassword,
+      roles: grants.map((grant) => grant.role),
+      grants: grants.map((grant) => ({ role: grant.role, branchId: grant.branchId })),
+    },
+    idleTimeoutSeconds: record.idleTimeoutSeconds,
+    lastSeenAt,
+    expiresAt: record.expiresAt,
+  };
+}

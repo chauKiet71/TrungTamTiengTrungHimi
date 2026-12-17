@@ -55,6 +55,7 @@ export const modelOwner = {
   Branch: "accounts",
   User: "accounts",
   RoleGrant: "accounts",
+  AuthSession: "accounts",
   Student: "students",
   StudentStatusChange: "students",
   Guardian: "students",

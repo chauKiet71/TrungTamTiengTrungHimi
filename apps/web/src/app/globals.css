@@ -1,14 +1,154 @@
-/* [VI] Kiểu tạm, thay bằng token hướng A ở G1-12. / [EN] Temporary styles, replaced by direction A tokens in G1-12. */
+/*
+ * [VI] Design token hướng A "Mực & Son" (Chủ TT chọn ở G1-00): nền giấy, tiêu đề có chân, nút màu mực, điểm nhấn đỏ son.
+ *      Chép từ bản mẫu G1-00; G1-12 chuyển nguyên khối này sang packages/ui. Mọi màu đạt tương phản ≥ 4.5:1 trên nền.
+ * [EN] Direction A "Ink & Vermilion" design tokens (chosen by the owner in G1-00): paper background, serif headings,
+ *      ink buttons, vermilion accents. Copied from the G1-00 prototype; G1-12 moves this block into packages/ui.
+ *      Every text colour reaches at least 4.5:1 contrast on its background.
+ * @req 10
+ * @see implementation-plan 2A.3, 2A.5
+ */
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  --bg: #f7f3ec;
+  --surface: #fffdf9;
+  --surface-2: #f1ebe1;
+  --border: #e4dacb;
+  --text: #1f1a17;
+  --muted: #64584e;
+  --primary: #24201c;
+  --primary-fg: #fffdf9;
+  --primary-soft: #ece5da;
+  --brand: #a8322d;
+  --brand-soft: #f6e3df;
+  --success: #2e7d4f;
+  --success-soft: #e3f1e8;
+  --warning: #9a5b00;
+  --warning-soft: #fbf0dc;
+  --danger: #b42318;
+  --danger-soft: #fbe4e1;
+  --info: #285e8e;
+  --info-soft: #e2edf6;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --pad: 1.5rem;
+  --font-heading: var(--font-serif), var(--font-sc), Georgia, serif;
+  --heading-weight: 600;
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.04), 0 8px 24px -12px rgb(60 40 20 / 0.12);
   color-scheme: light;
-  font-family: system-ui, sans-serif;
-  background: #f7f3ec;
-  color: #1f1a17;
 }
 
-.shell {
-  max-width: 40rem;
-  margin: 4rem auto;
-  padding: 0 1.5rem;
-  line-height: 1.6;
+.dark {
+  --bg: #15120f;
+  --surface: #1e1a16;
+  --surface-2: #29241e;
+  --border: #3a332b;
+  --text: #f3ede4;
+  --muted: #b8ac9d;
+  --primary: #f3ede4;
+  --primary-fg: #15120f;
+  --primary-soft: #332d26;
+  --brand: #e8776c;
+  --brand-soft: #3d2422;
+  --success: #6fcf97;
+  --success-soft: #1d3326;
+  --warning: #f2b45a;
+  --warning-soft: #3a2c15;
+  --danger: #f58a80;
+  --danger-soft: #3e1f1c;
+  --info: #8ab8e0;
+  --info-soft: #1c2a38;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --radius-card: var(--radius);
+  --radius-ctl: var(--radius-sm);
+  --font-sans: var(--font-vn), var(--font-sc), system-ui, sans-serif;
+  --font-hanzi: var(--font-sc), "PingFang SC", "Microsoft YaHei", sans-serif;
+  --shadow-card: var(--shadow);
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* [VI] Hiện dần khi vào trang; tắt khi người dùng bật giảm chuyển động.
+   [EN] Gentle entrance; disabled when the user prefers reduced motion. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 220ms ease-out both;
+}
+
+@keyframes shimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.skeleton {
+  background: var(--surface-2);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .skeleton {
+    animation: none;
+  }
+  * {
+    transition-duration: 0ms !important;
+  }
 }

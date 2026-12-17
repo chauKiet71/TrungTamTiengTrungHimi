@@ -1,0 +1,74 @@
+/**
+ * [VI] Tài nguyên dùng chung của một tiến trình (web, realtime, worker): một Prisma client và một Redis client,
+ *      tạo khi dùng lần đầu. Giữ trên globalThis để chế độ dev của Next (nạp lại module) không mở thêm pool.
+ *      Cấu hình đọc từ biến môi trường DATABASE_URL, REDIS_URL. App tự nạp .env trước khi gọi tới đây.
+ * [EN] Per-process shared resources (web, realtime, worker): one Prisma client and one Redis client, created on
+ *      first use. Kept on globalThis so Next dev mode (module reloads) does not open extra pools.
+ *      Config comes from DATABASE_URL and REDIS_URL. Apps load .env themselves before calling in here.
+ * @req 11
+ * @see ADR-0001, ADR-0002
+ */
+import { createDbClient, type DbClient, type ModuleDb } from "@ttt/db";
+import { createClient } from "redis";
+
+export type { DbClient, ModuleDb };
+
+interface RuntimeCache {
+  db?: DbClient;
+  redis?: Promise<RedisClient>;
+}
+
+const cache = ((globalThis as { __tttRuntime?: RuntimeCache }).__tttRuntime ??= {});
+
+/**
+ * [VI] Đọc biến môi trường bắt buộc, thiếu thì báo lỗi rõ ràng thay vì chạy với cấu hình rỗng.
+ * [EN] Reads a required environment variable; fails loudly instead of running half-configured.
+ */
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim() === "") {
+    throw new Error(
+      `[kernel] thiếu biến môi trường ${name} / missing environment variable ${name}`,
+    );
+  }
+  return value;
+}
+
+/**
+ * [VI] Prisma client của tiến trình, tạo một lần.
+ * [EN] The process-wide Prisma client, created once.
+ * @req 11
+ */
+export function getDb(): DbClient {
+  cache.db ??= createDbClient({ connectionString: requireEnv("DATABASE_URL") });
+  return cache.db;
+}
+
+/**
+ * [VI] Mở một kết nối Redis. Lỗi mạng thoáng qua chỉ ghi log, client tự kết nối lại, tiến trình không sập.
+ * [EN] Opens a Redis connection. Transient network errors are only logged; the client reconnects and the process survives.
+ */
+async function connectRedis(url: string) {
+  const client = createClient({ url });
+  client.on("error", (error: unknown) => {
+    console.error("[kernel] redis error", error instanceof Error ? error.message : error);
+  });
+  await client.connect();
+  return client;
+}
+
+/** [VI] Redis client đã kết nối. / [EN] A connected Redis client. */
+export type RedisClient = Awaited<ReturnType<typeof connectRedis>>;
+
+/**
+ * [VI] Redis client của tiến trình, kết nối một lần. Kết nối hỏng thì lần gọi sau thử lại từ đầu.
+ * [EN] The process-wide Redis client, connected once. A failed connect is retried from scratch on the next call.
+ * @req 11
+ */
+export function getRedis(): Promise<RedisClient> {
+  const pending = (cache.redis ??= connectRedis(requireEnv("REDIS_URL")).catch((error: unknown) => {
+    cache.redis = undefined;
+    throw error;
+  }));
+  return pending;
+}

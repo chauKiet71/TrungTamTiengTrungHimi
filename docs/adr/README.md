@@ -11,6 +11,7 @@ ADR đã duyệt thì không sửa nội dung. Muốn đổi quyết định th�
 | [0002](0002-ranh-gioi-module.md) | Ranh giới package và module nghiệp vụ | Đã duyệt | 17/12/2026 |
 | [0003](0003-su-kien-outbox.md) | Sự kiện qua outbox và danh mục sự kiện | Đã duyệt | 17/12/2026 |
 | [0004](0004-chu-thich-song-ngu.md) | Chú thích song ngữ và `pnpm check:comments` | Đã duyệt | 17/12/2026 |
+| [0005](0005-phien-dang-nhap.md) | Phiên đăng nhập phía máy chủ, không dùng Auth.js | Đề xuất | 17/12/2026 |
 
 Trạng thái: `Đề xuất` → `Đã duyệt` → `Bị thay thế bởi ADR-xxxx` hoặc `Hủy`.
 Task G1-01 xong khi cả 4 ADR ở trạng thái `Đã duyệt`.
