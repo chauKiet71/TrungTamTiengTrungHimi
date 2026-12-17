@@ -16,14 +16,14 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
-    "test:int": "vitest run int.test"
+    "test:int": "vitest run int.test",
+    "db:roles": "tsx src/provision-roles.ts"
   },
   "devDependencies": {
     "@node-rs/argon2": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "eslint": "catalog:",
-    "pg": "catalog:",
     "prisma": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
-    "@prisma/client": "catalog:"
+    "@prisma/client": "catalog:",
+    "pg": "catalog:"
   }
 }

@@ -20,12 +20,13 @@ Chủ TT duyệt cả 4 ADR ngày 17/12/2026, kèm 2 mặc định trong ADR-000
 - HV vào nhóm chat của lớp ngay khi được xếp vào lớp, kể cả lớp "Đang tuyển" (`enrollment.added` → `chat.syncClassMembers`).
 - Hết hạn bảo lưu mà HV chưa quay lại thì HV bị rút khỏi lớp (`enrollment.removed`, `reason=reservationExpired`).
 
+Đã chốt thêm: audit log chia partition **theo ngày** (17/12/2026), nên bị xóa đúng sau 12 tháng, trễ tối đa 1 ngày (G1-05).
+
 Còn chờ Chủ TT quyết, không chặn các ADR trên:
 
 | Câu hỏi | Cần trước task |
 |---|---|
 | GV có xem được mức lương của chính mình không? Mục 3C nói chỉ Chủ TT xem, ma trận mục 7 nói GV "Xem của mình" | G1-06, G6-02 |
-| Audit log xóa theo nguyên tháng nên giữ tối đa khoảng 13 tháng, mục 8.1 ghi 12 tháng. Chấp nhận "tối đa 13 tháng" hay chia nhỏ hơn? | G1-05 |
 | Dữ liệu thô từ SePay (có tên người chuyển) giữ 10 năm như chứng từ, hay xóa sau 12 tháng? | G2-16 |
 | Có xuất hóa đơn cho tiền đóng thừa và tiền trừ từ số dư không? (hỏi kế toán) | G2B-07 |
 

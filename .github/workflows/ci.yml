@@ -34,8 +34,8 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # [VI] Test tích hợp với Postgres thật: chạy migration rồi test seed, ràng buộc CHECK, trigger NOTIFY.
-  # [EN] Integration tests on a real Postgres: apply migrations, then test seed, CHECK constraints, NOTIFY trigger.
+  # [VI] Test tích hợp với Postgres thật: migration, tài khoản DB, seed, ràng buộc, audit log chỉ ghi thêm.
+  # [EN] Integration tests on a real Postgres: migrations, DB roles, seed, constraints, append-only audit log.
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -54,7 +54,11 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
-      DATABASE_URL: postgresql://ttt:ci-only-postgres-pw@127.0.0.1:5432/ttt
+      MIGRATE_DATABASE_URL: postgresql://ttt:ci-only-postgres-pw@127.0.0.1:5432/ttt
+      APP_DB_PASSWORD: ci-only-app-password
+      DATABASE_URL: postgresql://ttt_app:ci-only-app-password@127.0.0.1:5432/ttt
+      RETENTION_DB_PASSWORD: ci-only-retention-password
+      RETENTION_DATABASE_URL: postgresql://retention_owner:ci-only-retention-password@127.0.0.1:5432/ttt
       SEED_PASSWORD: ci-only-Seed#2026
     steps:
       - uses: actions/checkout@v5
@@ -66,4 +70,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       - run: pnpm db:deploy
+      - run: pnpm db:roles
       - run: pnpm test:int

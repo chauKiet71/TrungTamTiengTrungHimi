@@ -23,8 +23,9 @@
     "db:generate": "pnpm --filter @ttt/db generate",
     "db:migrate": "pnpm --filter @ttt/db db:migrate",
     "db:deploy": "pnpm --filter @ttt/db db:deploy",
+    "db:roles": "pnpm --filter @ttt/db db:roles",
     "db:seed": "pnpm --filter @ttt/db db:seed",
-    "test:int": "pnpm --filter @ttt/db test:int"
+    "test:int": "turbo run test:int --concurrency=1"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm check:comments && pnpm check:deps"

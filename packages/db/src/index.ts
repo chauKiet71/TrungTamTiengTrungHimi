@@ -7,6 +7,7 @@
  * @see ADR-0002
  */
 export { createDbClient, type DbClient, type DbClientOptions } from "./client";
+export { loadRootEnv } from "./env";
 export {
   DOMAIN_MODULES,
   modelOwner,

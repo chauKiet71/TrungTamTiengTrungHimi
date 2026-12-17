@@ -24,6 +24,10 @@
     "generate": {
       "inputs": ["prisma/schema.prisma", "prisma.config.ts"],
       "outputs": ["src/generated/**"]
+    },
+    "test:int": {
+      "dependsOn": ["^generate", "generate"],
+      "cache": false
     }
   }
 }

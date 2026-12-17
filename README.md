@@ -19,13 +19,16 @@ Monorepo pnpm + Turborepo. Tài liệu chính:
 cp .env.example .env      # mật khẩu trong file mẫu chỉ dùng cho máy dev
 pnpm install
 pnpm infra:up             # Postgres 54329, Redis 63799, kho file 59000 (console 59001), Caddy 8088
-pnpm db:migrate           # tạo bảng
+pnpm db:migrate           # tạo bảng (bằng tài khoản chủ schema)
+pnpm db:roles             # bật đăng nhập cho ttt_app và retention_owner
 pnpm db:seed              # 5 tài khoản mẫu đủ 4 vai trò, mật khẩu là SEED_PASSWORD trong .env
 pnpm dev
 ```
 
 Tài khoản mẫu: `chutt` (Chủ TT), `giaovu` (Giáo vụ), `gv.lan` (GV), `hv.minh` (HV), `hv.an` (HV 15 tuổi, chờ phụ huynh đồng ý).
 Cổng máy dev khác cổng mặc định để không đụng dự án khác. Đổi trong `.env` nếu cần.
+
+Ba tài khoản DB (G1-05): `ttt` chỉ để chạy migration, app dùng `ttt_app` (với audit log chỉ được thêm và đọc), `retention_owner` chỉ gọi được hàm dọn audit log quá 12 tháng.
 
 ## Lệnh thường dùng
 
@@ -41,6 +44,7 @@ Cổng máy dev khác cổng mặc định để không đụng dự án khác. 
 | `pnpm infra:up` / `pnpm infra:down`                         | Bật / tắt hạ tầng Docker (`compose.yaml`)                              |
 | `pnpm db:migrate`                                           | Tạo migration mới khi sửa schema và áp vào DB dev                      |
 | `pnpm db:deploy`                                            | Chỉ áp migration có sẵn (CI, VPS)                                      |
+| `pnpm db:roles`                                             | Đặt mật khẩu cho tài khoản DB `ttt_app` và `retention_owner` (G1-05)   |
 | `pnpm db:seed`                                              | Nạp dữ liệu mẫu, chạy lại không tạo trùng                              |
 | `pnpm test:int`                                             | Test tích hợp với Postgres thật (cần `infra:up`)                       |
 
