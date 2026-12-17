@@ -1,0 +1,37 @@
+{
+  "name": "trung-tam-tieng-trung",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check:comments": "node tooling/check-comments/src/cli.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "pnpm check:comments && pnpm check:deps && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "prepare": "simple-git-hooks",
+    "check:deps": "depcruise apps packages tooling --config .dependency-cruiser.cjs"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm check:comments && pnpm check:deps"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/node": "catalog:",
+    "dependency-cruiser": "catalog:",
+    "eslint": "catalog:",
+    "globals": "catalog:",
+    "prettier": "catalog:",
+    "simple-git-hooks": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
+  }
+}

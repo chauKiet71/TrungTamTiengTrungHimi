@@ -1,0 +1,12 @@
+{
+  "$comment": "[VI] Tầng của module nghiệp vụ (ADR-0002 mục 2): chỉ gọi xuống tầng thấp hơn. Nguồn duy nhất cho .dependency-cruiser.cjs. [EN] Business module tiers (ADR-0002 section 2): calls only go to lower tiers. Single source for .dependency-cruiser.cjs.",
+  "tiers": [
+    ["accounts", "courses", "holidays"],
+    ["students", "teachers", "schedule"],
+    ["classes"],
+    ["notifications", "attendance", "materials", "grades", "friendships"],
+    ["tuition", "moderation", "payroll", "calls", "leads"],
+    ["payments", "academic", "invoicing", "chat", "imports"],
+    ["reports"]
+  ]
+}

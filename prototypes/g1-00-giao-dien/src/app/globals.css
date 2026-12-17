@@ -1,0 +1,230 @@
+/*
+ * [VI] Design token cho 2 hướng giao diện (G1-00). Mọi màu, bo góc, khoảng cách, font đều đọc từ biến CSS ở đây.
+ *      Hướng được chọn sẽ chuyển nguyên khối này sang packages/ui (G1-12).
+ * [EN] Design tokens for the 2 UI directions (G1-00). Every colour, radius, spacing and font is read from the CSS variables here.
+ *      The chosen direction moves as-is into packages/ui (G1-12).
+ * @req 2A.3, 2A.5
+ */
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* [VI] Hướng A "Mực & Son": nền giấy, tiêu đề có chân, nút màu mực, điểm nhấn đỏ son. Thoáng, nhiều khoảng thở.
+   [EN] Direction A "Ink & Vermilion": paper background, serif headings, ink buttons, vermilion accents. Airy. */
+:root,
+[data-dir="a"] {
+  --bg: #f7f3ec;
+  --surface: #fffdf9;
+  --surface-2: #f1ebe1;
+  --border: #e4dacb;
+  --text: #1f1a17;
+  --muted: #64584e;
+  --primary: #24201c;
+  --primary-fg: #fffdf9;
+  --primary-soft: #ece5da;
+  --brand: #a8322d;
+  --brand-soft: #f6e3df;
+  --success: #2e7d4f;
+  --success-soft: #e3f1e8;
+  --warning: #9a5b00;
+  --warning-soft: #fbf0dc;
+  --danger: #b42318;
+  --danger-soft: #fbe4e1;
+  --info: #285e8e;
+  --info-soft: #e2edf6;
+  --sidebar: #fffdf9;
+  --sidebar-fg: #3a302a;
+  --sidebar-muted: #7a6d62;
+  --sidebar-active: #f6e3df;
+  --sidebar-active-fg: #a8322d;
+  --sidebar-border: #e4dacb;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --pad: 1.5rem;
+  --gap: 1.25rem;
+  --font-heading: var(--font-serif), var(--font-sc), Georgia, serif;
+  --heading-weight: 600;
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.04), 0 8px 24px -12px rgb(60 40 20 / 0.12);
+}
+
+.dark[data-dir="a"],
+.dark [data-dir="a"],
+.dark:not([data-dir]) {
+  --bg: #15120f;
+  --surface: #1e1a16;
+  --surface-2: #29241e;
+  --border: #3a332b;
+  --text: #f3ede4;
+  --muted: #b8ac9d;
+  --primary: #f3ede4;
+  --primary-fg: #15120f;
+  --primary-soft: #332d26;
+  --brand: #e8776c;
+  --brand-soft: #3d2422;
+  --success: #6fcf97;
+  --success-soft: #1d3326;
+  --warning: #f2b45a;
+  --warning-soft: #3a2c15;
+  --danger: #f58a80;
+  --danger-soft: #3e1f1c;
+  --info: #8ab8e0;
+  --info-soft: #1c2a38;
+  --sidebar: #1a1713;
+  --sidebar-fg: #e9e1d6;
+  --sidebar-muted: #a3978a;
+  --sidebar-active: #3d2422;
+  --sidebar-active-fg: #f3a79f;
+  --sidebar-border: #2f2923;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+}
+
+/* [VI] Hướng B "Ngọc bích": nền trắng xám, thanh bên tối, màu chính xanh ngọc. Gọn, dày thông tin.
+   [EN] Direction B "Jade": white/slate surfaces, dark sidebar, jade primary. Compact, information-dense. */
+[data-dir="b"] {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #475569;
+  --primary: #0f766e;
+  --primary-fg: #ffffff;
+  --primary-soft: #e0f2ef;
+  --brand: #0f766e;
+  --brand-soft: #e0f2ef;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --info: #1d4ed8;
+  --info-soft: #dbeafe;
+  --sidebar: #0e1d21;
+  --sidebar-fg: #d5dee2;
+  --sidebar-muted: #8fa3aa;
+  --sidebar-active: #134e4a;
+  --sidebar-active-fg: #ffffff;
+  --sidebar-border: #1b2e33;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --pad: 1rem;
+  --gap: 1rem;
+  --font-heading: var(--font-vn), var(--font-sc), system-ui, sans-serif;
+  --heading-weight: 700;
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+}
+
+.dark[data-dir="b"],
+.dark [data-dir="b"] {
+  --bg: #0a1215;
+  --surface: #101b1f;
+  --surface-2: #16242a;
+  --border: #22343b;
+  --text: #e6edf0;
+  --muted: #9aabb2;
+  --primary: #2dd4bf;
+  --primary-fg: #042f2e;
+  --primary-soft: #11332f;
+  --brand: #2dd4bf;
+  --brand-soft: #11332f;
+  --success: #4ade80;
+  --success-soft: #12301d;
+  --warning: #fbbf24;
+  --warning-soft: #33280d;
+  --danger: #f87171;
+  --danger-soft: #3a1616;
+  --info: #93c5fd;
+  --info-soft: #15243d;
+  --sidebar: #061013;
+  --sidebar-fg: #d5dee2;
+  --sidebar-muted: #7f939a;
+  --sidebar-active: #11332f;
+  --sidebar-active-fg: #5eead4;
+  --sidebar-border: #13242a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-fg: var(--sidebar-active-fg);
+  --color-sidebar-line: var(--sidebar-border);
+  --radius-card: var(--radius);
+  --radius-ctl: var(--radius-sm);
+  --font-sans: var(--font-vn), var(--font-sc), system-ui, sans-serif;
+  --font-hanzi: var(--font-sc), "PingFang SC", "Microsoft YaHei", sans-serif;
+  --shadow-card: var(--shadow);
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.01em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* [VI] Khung tải nhấp nháy nhẹ; tắt khi người dùng bật giảm chuyển động.
+   [EN] Gentle skeleton shimmer; disabled when the user prefers reduced motion. */
+@keyframes shimmer {
+  0% { opacity: 0.55; }
+  50% { opacity: 1; }
+  100% { opacity: 0.55; }
+}
+.skeleton {
+  background: var(--surface-2);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .rise { animation: none; }
+  * { transition-duration: 0ms !important; }
+}

@@ -1,0 +1,362 @@
+# Kế hoạch triển khai: Hệ thống quản lý nội bộ trung tâm tiếng Trung
+
+> Phiên bản 1.6, ngày 17/12/2026. Bản 1.6 ghi kết quả G1-01 (ADR) và G1-02 (monorepo), sửa theo ADR: ai phát sự kiện nào, hợp đồng sự kiện ở `packages/shared`, đề xuất dời buổi nghỉ lễ ở `schedule`, hóa đơn chỉ nghe `tuitionPayment.recorded`. Chi tiết ở [docs/adr](adr/README.md).
+> Bản 1.5 thêm mục 2A (giao diện và trải nghiệm cho cả 4 vai trò), task G1-00 chọn hướng giao diện, G2-23 chấm điểm UX, và tiêu chí UX trong cổng chất lượng.
+> Bản 1.4 lấp 8 chỗ hở khi so lại với requirement v1.6: xóa audit log sau 12 tháng mà vẫn "chỉ ghi thêm", cuộc gọi trong ngày nghỉ và buổi học bù, lớp "Đang tuyển" chưa sinh học phí, nhịp chạy cho ô tình trạng, hạn lưu file Excel và nhật ký ứng dụng, nhập lead, thông tin người mua trên hóa đơn, báo cáo tuyển sinh của Giáo vụ.
+> Bản 1.3: Dựa trên [requirements.md](requirements.md) v1.6: học phí và SePay (v1.4); tuyển sinh, học bù/chuyển lớp/bảo lưu/hoàn phí, lịch nghỉ lễ, nhập dữ liệu, bảo vệ HV dưới 16 tuổi, giám sát (v1.5); các quyết định đã chốt ở mục 14.1 (v1.6): hóa đơn điện tử bắt buộc, lưu dữ liệu 12 tháng, không tài khoản phụ huynh, không gửi cảnh báo ra ngoài.
+> Mã task dạng `G1-03` = giai đoạn 1, task 3. Cột "Mục YC" trỏ về mục trong tài liệu yêu cầu.
+
+## 1. Kiến trúc chọn: modular monolith trong monorepo
+
+**Lý do:** dưới 200 HV và 1 VPS thì microservice là quá sức. Nhưng chat realtime, video và quét file có tải khác hẳn web, nên tách thành **tiến trình riêng** dùng chung code qua package. Sau này cần mở rộng (thêm cơ sở, thêm cổng thanh toán, tách LiveKit sang máy khác) thì chỉ thêm module hoặc dời một container, không phải viết lại.
+
+### 1.1 Sơ đồ
+
+```
+   SePay ──webhook (API key)──┐
+                              ▼
+                 ┌──────────── Caddy (HTTPS, noindex, robots) ────────────┐
+                 │                                                         │
+          apps/web (Next.js)        apps/realtime (Socket.IO)     LiveKit + TURN
+          UI + API + Server Actions  chat, đã xem, đang gõ         (video tự host)
+          /api/webhooks/sepay              ▲
+                 │                         │ Redis pub/sub (trạng thái thanh toán,
+                 │                         │ ngắt kết nối khi khóa tài khoản)
+                 └──────┬──────────────────┘
+                        │  dùng chung packages/*
+        ┌───────────────┼──────────────────┬──────────────┐
+   PostgreSQL        Redis               MinIO        apps/worker (BullMQ)
+   (Prisma)    (pub/sub, hàng đợi,     (file, ảnh)    quét OCR/QR, push, outbox,
+               rate limit, presence)                   xóa theo hạn lưu,
+                                                       nhắc học phí, đối soát SePay ──API──▶ SePay
+```
+
+`/api/webhooks/sepay` là đường dẫn duy nhất không cần đăng nhập (requirement mục 9 và I.5).
+
+Thêm GlitchTip (theo dõi lỗi tự host, mục 9.1) chạy chung VPS. Chi tiết quyết định ở [ADR-0001](adr/0001-modular-monolith.md).
+
+Redis là thành phần thêm so với mục 11 của tài liệu yêu cầu: cần cho Socket.IO adapter, hàng đợi BullMQ, rate limit đăng nhập và trạng thái online. Nhẹ, chạy chung VPS.
+
+### 1.2 Cấu trúc thư mục
+
+```
+apps/
+  web/            Next.js App Router: trang + route handler + server action
+  realtime/       Socket.IO, xác thực bằng phiên của web, Redis adapter
+  worker/         BullMQ: scan (G5), push, retention (8.1), outbox dispatcher,
+                  nhắc học phí (I.4), đối soát SePay (I.5). Tác vụ định kỳ chạy theo giờ Asia/Ho_Chi_Minh
+packages/
+  db/             Prisma schema, migration, seed, trigger chặn sửa audit log
+  policy/         Lớp phân quyền dùng chung: can(actor, action, resource)
+  contact-guard/  Bộ che liên lạc, thuần TypeScript, không phụ thuộc DB
+  audit/          Ghi audit log (chỉ insert)
+  crypto/         AES-256-GCM cho bản gốc tin nhắn, quản lý khóa
+  domain/         Các module nghiệp vụ (xem 1.3)
+  shared/         Zod schema, kiểu dữ liệu, hằng số, mã lỗi
+  ui/             Component shadcn/ui dùng chung
+infra/
+  docker-compose.yml, Caddyfile, livekit.yaml, backup/
+tests/
+  policy-matrix/  Ca test cho từng ô mục 7
+  contact-guard/  Ca lách 6.2 + bộ 300 câu không che nhầm 6.4
+  e2e/            Playwright
+```
+
+### 1.3 Quy tắc module (để dễ mở rộng)
+
+Mỗi module nghiệp vụ trong `packages/domain/src/<module>/` có cùng hình dạng (đầy đủ ở [ADR-0002](adr/0002-ranh-gioi-module.md) mục 4, gồm thêm `index.ts`, `views.ts`, `jobs.ts`):
+
+```
+<module>/
+  schema.ts     Zod: dữ liệu vào/ra
+  service.ts    Nghiệp vụ. Mọi hàm nhận `actor` và gọi policy trước tiên
+  repo.ts       Truy cập Prisma. Chỉ service được gọi repo
+  policy.ts     Luật phân quyền của module, đăng ký vào packages/policy
+  events.ts     Hàm phát sự kiện và consumer. Hợp đồng (Zod) của sự kiện nằm ở packages/shared/src/events
+  *.test.ts
+```
+
+Module: `accounts`, `students`, `teachers`, `courses`, `classes`, `schedule`, `holidays`, `attendance`, `academic` (học bù, chuyển lớp, bảo lưu, hoàn phí), `grades`, `materials`, `tuition`, `payments`, `invoicing` (hóa đơn điện tử, bắt buộc), `leads`, `imports`, `payroll`, `notifications`, `reports`, `friendships`, `chat`, `calls`, `moderation`.
+
+`tuition` giữ thêm **sổ số dư học phí** của HV (số buổi và số tiền còn lại). Không module nào khác sửa số dư: `tuition` ghi sổ khi nghe sự kiện `enrollment.transferred`, `enrollment.reserved`, `enrollment.resumed` (do `classes` phát khi `academic` gọi), `reservation.expired` (do `academic` phát), `payment.overpaid` (do `payments` phát). Duyệt và chi hoàn tiền nằm trong `tuition`, phát `refund.paid`. Danh mục đầy đủ ở [ADR-0003](adr/0003-su-kien-outbox.md).
+
+`tuition` giữ khoản thu, đợt, giảm giá, công nợ, nhắc học phí. `payments` giữ giao dịch ngân hàng, mã chuyển khoản, đối chiếu SePay. Hai module nói chuyện qua sự kiện: `payments` phát `payment.matched`, thì `tuition` ghi nhận khoản đóng và hủy nhắc. Sau này thêm cổng thanh toán khác chỉ cần thêm adapter trong `payments`.
+
+Module chia **tầng** (ADR-0002 mục 2, file `packages/domain/module-tiers.json`): chỉ gọi đồng bộ xuống tầng thấp hơn. `pnpm check:deps` (dependency-cruiser) kiểm chiều phụ thuộc gói, tầng, API công khai và vòng phụ thuộc.
+
+Ba luật cứng:
+1. **Module không gọi repo của module khác.** Cần dữ liệu thì gọi service, cần phản ứng thì nghe sự kiện.
+2. **Sự kiện đi qua bảng outbox** (ghi cùng transaction), worker phát lại. Ví dụ: `classes` phát `enrollment.added`, thì `chat` thêm vào nhóm lớp, `tuition` tạo khoản thu. Thêm tính năng mới chỉ cần nghe sự kiện, không sửa module cũ.
+3. **Mọi API trả dữ liệu qua "view" theo vai trò** (ví dụ `StudentViewForTeacher` không có trường liên lạc). Không bao giờ trả thẳng model Prisma.
+
+**Audit log vừa "chỉ ghi thêm" vừa xóa sau 12 tháng** (mục M và 8.1 thoạt nhìn mâu thuẫn): bảng `AuditLog` chia partition theo tháng. Tài khoản DB của app chỉ có `INSERT` và `SELECT`, trigger chặn `UPDATE`/`DELETE`. Việc dọn chỉ chạy bằng một tài khoản DB riêng `retention_owner`, và chỉ được `DROP` nguyên partition cũ hơn 12 tháng. Không có API nào gọi được tài khoản này, và mỗi lần dọn tự ghi một dòng audit mới.
+
+### 1.4 Điểm mở rộng đã chừa sẵn
+
+| Nhu cầu sau này | Đã chừa gì |
+|---|---|
+| Vai trò mới (ví dụ phụ huynh, hiện đã chốt **không làm**) | Policy đọc theo quyền, không theo tên vai trò. Bảng `Guardian` chỉ lưu thông tin phụ huynh và đồng ý cho HV dưới 18, không có tài khoản đăng nhập |
+| Cách thu học phí khác | `tuition` dùng `FeePlan` kiểu chiến lược: theo khóa / tháng / buổi, Chủ TT chọn trong cài đặt. `payments` dùng adapter: SePay là adapter đầu tiên, thêm VNPay/MoMo không sửa `tuition` |
+| Kênh nhắc học phí khác (email, SMS) | Nhắc đi qua `notifications` với kênh là adapter. Bản đầu chỉ có kênh "trong tài khoản" và push |
+| Thêm cơ sở | Cột `branchId` có sẵn trên lớp, phòng, nhân sự. Hiện chỉ một giá trị |
+| Tách LiveKit hoặc worker sang máy khác | Đã là container riêng, chỉ đổi biến môi trường |
+| Bộ lọc mạnh hơn (AI, OCR) | `contact-guard` là pipeline các bước (`normalize → extract → detect → mask`), thêm bước không sửa bước cũ |
+| Gọi 1-1, ghi hình (đã hoãn) | `calls` tách `CallRoom` khỏi `ClassSession`, phòng 1-1 chỉ là một loại phòng mới |
+
+## 2. Quy ước chú thích song ngữ (bắt buộc)
+
+Mỗi tính năng có chú thích **tiếng Việt trước, tiếng Anh sau**, và trỏ về mục yêu cầu bằng `@req`.
+
+**Đầu mỗi file module:**
+```ts
+/**
+ * [VI] Kết bạn: chỉ gửi lời mời khi hai người đang chung ít nhất một lớp. GV↔GV bị cấm.
+ * [EN] Friendships: an invite is allowed only when both users share an active class. Teacher↔teacher is forbidden.
+ * @req 4N, 7
+ */
+```
+
+**Mỗi hàm export và mỗi luật nghiệp vụ không hiển nhiên:**
+```ts
+/**
+ * [VI] Che số điện thoại: giữ 3 số đầu, 8 sao cố định, 2 số cuối.
+ * [EN] Mask a phone number: keep the first 3 digits, 8 fixed stars, the last 2 digits.
+ * @req 6.1
+ */
+export function maskPhone(digits: string): string { ... }
+
+// [VI] Số sao cố định để không lộ độ dài số. / [EN] Fixed star count so the length is not leaked.
+```
+
+**Kiểm tự động:** script `pnpm check:comments` (chạy trong CI và pre-commit, mã ở `tooling/check-comments`) báo lỗi khi một file `.ts`/`.tsx` trong `apps/<tên>/src`, `packages/<tên>/src` hoặc `tooling/<tên>/src` (trừ test, `.d.ts`, thư mục sinh tự động) thiếu khối `[VI]` + `[EN]` ở đầu file, hoặc khi một hàm, lớp, hằng số hàm, component được export thiếu JSDoc `[VI]` + `[EN]` riêng. Khối đầu file không được tính thay JSDoc của hàm. Ca test đặt tên tiếng Anh, `describe` ghi song ngữ.
+
+## 2A. Giao diện và trải nghiệm (cả 4 vai trò)
+
+Mục tiêu: mỗi người mở app ra là thấy ngay **việc của mình hôm nay** và làm xong việc thường gặp trong vài chạm, không cần hướng dẫn.
+
+### 2A.1 Nguyên tắc chung
+- **Trang chủ là danh sách việc cần làm**, không phải menu. Mỗi thẻ trên trang chủ có sẵn nút hành động.
+- **Theo thiết bị của từng vai trò:** GV và HV chủ yếu dùng điện thoại, nên thiết kế cho màn 360px trước, có thanh điều hướng dưới đáy. Chủ TT và Giáo vụ chủ yếu dùng máy tính, nên ưu tiên bảng dữ liệu, lọc và thao tác hàng loạt, nhưng vẫn dùng được trên điện thoại.
+- **Chữ tiếng Việt dễ hiểu**, không dùng từ kỹ thuật. Thông báo lỗi nói cách sửa ("Số điện thoại thiếu 1 số"), không nói mã lỗi.
+- **Luôn có phản hồi:** khung tải (skeleton) thay cho màn trắng, toast sau mỗi thao tác. Chat hiện tin ngay khi bấm gửi, không chờ server. Trạng thái trống có hướng dẫn bước tiếp theo.
+- **An toàn khi bấm nhầm:** việc không đảo ngược được (hoàn tiền, hủy lô nhập, phát hành hóa đơn) phải xác nhận và ghi rõ hậu quả. Việc nhỏ cho hoàn tác ngay trong toast.
+- **Font và chữ Hán:** Be Vietnam Pro cho tiếng Việt, Noto Sans SC cho chữ Hán, để dấu tiếng Việt và chữ Hán hiển thị đẹp, cùng cỡ.
+- **Truy cập:** WCAG 2.2 mức AA, vùng chạm ≥ 44px, dùng được bằng bàn phím, có chế độ tối.
+
+### 2A.2 Trang chủ và việc chính của từng vai trò
+
+| Vai trò | Trang chủ hiện gì | Việc chính phải nhanh |
+|---|---|---|
+| **Chủ trung tâm** | Ô tình trạng hệ thống; doanh thu và công nợ tháng; **việc chờ duyệt** (giảm giá vượt mức, hoàn tiền, xóa khoản thu); tin bị gắn cờ; sĩ số và chuyên cần các lớp | Duyệt một yêu cầu trong 2 chạm, có đủ thông tin ngay trên thẻ. Xem báo cáo bằng biểu đồ, lọc theo tháng |
+| **Giáo vụ** | **Hôm nay:** buổi dạy chờ xác nhận, giao dịch chưa khớp, công nợ quá hạn, lịch hẹn lead, buổi bị dời do nghỉ lễ | Ô tìm kiếm chung (`Ctrl+K`) tìm HV, lớp, lead. Tạo lớp theo từng bước có xem trước. Thao tác hàng loạt trên bảng. Gán giao dịch chưa khớp bằng gợi ý khoản thu khớp nhất |
+| **Giáo viên** | Buổi dạy hôm nay với nút **"Vào lớp"** và **"Điểm danh"**; tin mới trong nhóm lớp; HV học bù/học thử của buổi | Điểm danh cả lớp: mặc định "có mặt", chỉ chạm người vắng. Gửi tài liệu cho lớp bằng kéo thả |
+| **Học viên** | Buổi học tới với nút **"Vào lớp"**; dòng nhắc học phí với nút **"Đóng học phí"**; tỷ lệ chuyên cần; tài liệu mới | Đóng học phí: 2 chạm tới mã QR, tự chuyển "Đã thanh toán" khi tiền về. Vào lớp online: 1 chạm từ trang chủ |
+
+### 2A.3 Hệ thống thiết kế
+- `packages/ui`: shadcn/ui + Tailwind, với **design token** (màu, chữ, khoảng cách, bo góc, đổ bóng) đặt ở một chỗ. Đổi giao diện chỉ cần sửa token.
+- Component dùng chung cho mọi module: bảng dữ liệu (lọc, sắp xếp, phân trang, thao tác hàng loạt, tự chuyển thành thẻ trên điện thoại), form theo bước, thẻ việc cần làm, lịch tuần/tháng, huy hiệu trạng thái (Đã thanh toán, Quá hạn, Đang tuyển...), khung trò chuyện, trạng thái trống, skeleton.
+- Trang `/dev/ui` liệt kê mọi component với dữ liệu mẫu, chỉ bật ở môi trường phát triển.
+- Icon dùng `lucide`, ảnh minh họa cho trạng thái trống. Không dùng emoji làm icon.
+
+### 2A.4 Chỉ tiêu đo được
+
+| Chỉ tiêu | Mức đạt |
+|---|---|
+| GV điểm danh lớp 20 HV | ≤ 30 giây |
+| HV từ trang chủ tới mã QR đóng học phí | ≤ 2 chạm |
+| HV, GV vào phòng học online từ trang chủ | 1 chạm |
+| Giáo vụ tạo lớp, gán GV, thêm 15 HV | ≤ 3 phút |
+| Chủ TT duyệt một yêu cầu hoàn tiền | ≤ 2 chạm, không phải mở trang khác |
+| Tải trang chủ trên điện thoại tầm trung, mạng 4G | LCP ≤ 2,5 giây |
+| Lighthouse (hiệu năng, truy cập) | ≥ 90 |
+| Thử với người thật (mục 2A.5) | Mỗi vai trò làm được 5 việc chính không cần hỏi |
+
+### 2A.5 Quy trình thiết kế
+1. **Chọn hướng giao diện (G1-00):** làm 2 hướng (bảng màu, kiểu chữ, mật độ) bằng code chạy được cho trang chủ của cả 4 vai trò. Chủ TT bấm qua lại giữa hai hướng rồi chọn. Hướng được chọn thành design token. **Đã chọn hướng A "Mực & Son"** (17/12/2026): nền giấy ấm, tiêu đề Noto Serif, nút màu mực, điểm nhấn đỏ son, bo góc 18px. Token nằm ở `prototypes/g1-00-giao-dien/src/app/globals.css`, khối `[data-dir="a"]`.
+2. **Mỗi task giao diện:** người viết code dùng skill `ui-ux-pro-max` khi dựng màn hình. Mỗi màn hình phải có đủ trạng thái đang tải, trống, lỗi, có dữ liệu.
+3. **Chụp màn hình tự động:** `ecc:e2e-runner` chụp mọi màn hình chính ở 3 cỡ (360, 768, 1280px) cho cả 4 vai trò. Ảnh được gom thành một trang để duyệt nhanh.
+4. **Chấm điểm UX:** cuối mỗi giai đoạn, `ecc:gan-evaluator` mở app thật, đóng vai từng vai trò, làm các việc chính và chấm theo bảng 2A.4. Dưới mức đạt thì sửa trước khi qua giai đoạn.
+5. **Thử với người thật:** cuối G2, G3, G4, mỗi vai trò mời 1 người thật làm 5 việc chính trên máy của họ. Ghi lại chỗ họ bị vấp, sửa trong giai đoạn kế tiếp.
+
+## 3. Đội sub-agent
+
+| Sub-agent | Vai trò trong dự án |
+|---|---|
+| `ecc:architect` | Chốt ranh giới module, sự kiện, ADR. Duyệt mọi thay đổi chạm 2 module trở lên |
+| `ecc:planner` | Tách task lớn thành bước nhỏ trước khi code mỗi giai đoạn |
+| `general-purpose` | **Người viết code chính** cho từng task (backend, frontend, infra) |
+| `ecc:tdd-guide` | Viết test trước cho logic có luật: policy, contact-guard, học phí, lương |
+| `ecc:database-reviewer` | Duyệt schema Prisma, index, migration, trigger audit log |
+| `ecc:security-reviewer` | Duyệt mọi task chạm đăng nhập, phân quyền, file, mã hóa, dữ liệu cá nhân |
+| `ecc:typescript-reviewer` | Duyệt mọi thay đổi TypeScript |
+| `ecc:react-reviewer` | Duyệt mọi thay đổi có `.tsx` |
+| `ecc:a11y-architect` | Duyệt giao diện: màn 360px, tương phản, bàn phím |
+| `general-purpose` + skill `ui-ux-pro-max` | Dựng màn hình và design system theo mục 2A |
+| `ecc:gan-evaluator` | Chấm điểm UX trên app thật theo bảng 2A.4, đóng vai từng vai trò, cuối mỗi giai đoạn |
+| `ecc:e2e-runner` | Viết và chạy Playwright cho luồng chính mỗi giai đoạn |
+| `ecc:performance-optimizer` | Đo tải chat, video, hàng đợi quét (G4, G5) |
+| `ecc:build-error-resolver` | Gọi khi build hoặc type check đỏ |
+| `ecc:silent-failure-hunter` | Soát lỗi bị nuốt ở outbox, worker, realtime |
+| `ecc:doc-updater` | Cập nhật README, sơ đồ, hướng dẫn vận hành cuối mỗi giai đoạn |
+
+**Quy trình mỗi task:** `planner` (nếu task lớn) → `tdd-guide` viết test → `general-purpose` viết code có chú thích song ngữ → reviewer theo loại (TS / React / DB / Security) → sửa → `e2e-runner` ở cuối giai đoạn.
+Chạy song song tối đa 3 người viết code, mỗi người một module, không chạm chung file.
+
+## 4. Task theo giai đoạn
+
+Cột "Làm / Duyệt": người viết code / người duyệt. `gp` = `general-purpose`, `tdd` = `ecc:tdd-guide`, `sec` = `ecc:security-reviewer`, `db` = `ecc:database-reviewer`, `ts` = `ecc:typescript-reviewer`, `react` = `ecc:react-reviewer`, `a11y` = `ecc:a11y-architect`, `arch` = `ecc:architect`, `perf` = `ecc:performance-optimizer`, `sfh` = `ecc:silent-failure-hunter`, `e2e` = `ecc:e2e-runner`.
+
+### Giai đoạn 1: Nền tảng
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G1-00 | Hai hướng giao diện chạy được cho trang chủ 4 vai trò, Chủ TT chọn một (mục 2A.5) | 2A, 10 | gp + `ui-ux-pro-max` / react, a11y | — | Chủ TT đã chọn hướng, ghi thành design token. **Xong 17/12/2026: Chủ TT chọn hướng A "Mực & Son".** Bản mẫu: [prototypes/g1-00-giao-dien](../prototypes/g1-00-giao-dien/README.md) |
+| G1-01 | Ghi ADR kiến trúc, ranh giới module, danh sách sự kiện | 11 | arch / — | — | ADR được duyệt. **Xong 17/12/2026:** Chủ TT duyệt 4 ADR ở [docs/adr](adr/README.md). 4 câu hỏi còn mở ghi ở đó |
+| G1-02 | Monorepo pnpm + Turborepo, TS strict, ESLint, Prettier, Vitest, script `check:comments` | 11 | gp / ts | G1-01 | `pnpm build test lint` xanh. **Xong 17/12/2026:** thêm `check:deps` (dependency-cruiser) theo ADR-0002, `pnpm verify` chạy toàn bộ cổng, CI ở `.github/workflows/ci.yml` |
+| G1-03 | Docker Compose: Postgres, Redis, MinIO, Caddy (`X-Robots-Tag`, robots.txt) | 9, 10 | gp / sec | G1-02 | `docker compose up` chạy, có header noindex |
+| G1-04 | Schema Prisma lõi: User, Role, Student, Teacher, Guardian, Consent, AuditLog, Outbox, `branchId` | 2, 3A, 3M | gp / db | G1-02 | Migration chạy, seed có 4 vai trò |
+| G1-05 | Audit log chỉ insert: partition theo tháng, trigger chặn UPDATE/DELETE, REVOKE quyền, tài khoản DB `retention_owner` riêng chỉ để drop partition (mục 1.3), package `audit` | 3M, 8.1 | gp / db, sec | G1-04 | Test: không sửa/xóa được, kể cả bằng tài khoản DB của app |
+| G1-06 | Lớp policy `can(actor, action, resource)` + khung test ma trận mục 7 (ô chưa có module để `todo`) | 7, 9 | tdd → gp / sec | G1-04 | Mỗi ô có ca được phép và bị cấm |
+| G1-07 | Đăng nhập Auth.js Credentials, argon2, khóa 5 lần/15 phút, hết phiên 30/15 phút | 3A | gp / sec | G1-04 | Test khóa tài khoản và hết phiên |
+| G1-08 | Lần đầu đăng nhập: bắt đổi mật khẩu, đồng ý điều khoản | 3A | gp / sec, react | G1-07 | Không vào được app khi chưa xong 2 bước |
+| G1-09 | 2FA TOTP bắt buộc cho Chủ TT và Giáo vụ | 3A | gp / sec | G1-07 | Admin không vào được khi chưa bật 2FA |
+| G1-10 | Đồng ý phụ huynh: tải scan hoặc OTP SMS (adapter, bản đầu dùng nhà cung cấp giả lập) | 3A | gp / sec | G1-07, G1-03 | HV dưới 18 chưa có đồng ý thì không đăng nhập được |
+| G1-11 | Admin tạo, khóa, mở tài khoản, reset mật khẩu | 3A | gp / sec, react | G1-06 | Ô "Tạo/khóa tài khoản" mục 7 xanh |
+| G1-12 | Design system trong `packages/ui` (token theo G1-00, các component chung ở mục 2A.3, trang `/dev/ui`) + khung giao diện theo vai trò: thanh điều hướng dưới đáy cho GV/HV, thanh bên cho admin, ô tìm kiếm `Ctrl+K`, chế độ tối, font Be Vietnam Pro + Noto Sans SC | 2A, 10 | gp + `ui-ux-pro-max` / react, a11y | G1-00, G1-08 | Mọi component có đủ trạng thái tải/trống/lỗi. Lighthouse truy cập ≥ 90 ở 360px |
+| G1-13 | Triển khai VPS thử nghiệm + sao lưu mã hóa sang nhà cung cấp khác | 9, 12 | gp / sec | G1-03 | Có URL thử nghiệm, có 1 bản sao lưu |
+| G1-14 | E2E: đăng nhập, đổi mật khẩu, 2FA, đồng ý phụ huynh | 13 | e2e | G1-08..11 | Playwright xanh |
+| G1-15 | Giám sát cơ bản: tác vụ thu số liệu ổ đĩa/RAM/CPU/hàng đợi/sao lưu/HTTPS, ô "Tình trạng hệ thống" (xanh/vàng/đỏ) chỉ Chủ TT thấy, theo dõi lỗi tự host có lọc dữ liệu cá nhân, giới hạn tài nguyên từng container (LiveKit ≤ 2 vCPU), nhật ký ứng dụng xoay vòng 30 ngày, không ghi mật khẩu/OTP/nội dung tin. Mỗi tác vụ định kỳ ghi "nhịp chạy" vào bảng `JobHeartbeat` để ô tình trạng đọc (các tác vụ ở G2, G2B dùng chung). **Không gửi cảnh báo ra ngoài** (đã chốt) | 9.1, 8.1 | gp / sec, sfh | G1-13 | Sao lưu lỗi thì ô chuyển đỏ sáng hôm sau. Ổ đĩa > 80% thì vàng |
+
+### Giai đoạn 2: Quản lý lõi
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G2-01 | `students`: hồ sơ, trạng thái, lịch sử lớp. View theo vai trò, xem liên lạc thì ghi audit | 3B, 3M | tdd → gp / sec | G1 | API cho GV không có SĐT, email, địa chỉ, phụ huynh |
+| G2-02 | `teachers`: hồ sơ, bằng cấp, hợp đồng (file MinIO), lương chỉ Chủ TT thấy | 3C | gp / sec | G1 | Giáo vụ không đọc được lương |
+| G2-03 | `courses` + `classes`: chỉ admin tạo lớp, gán GV, thêm HV, phát sự kiện outbox. `classes` là module duy nhất phát `enrollment.*`; chuyển lớp/bảo lưu ở đây chỉ là thao tác trên enrollment, phần tiền thuộc G2-21. Lớp có sĩ số tối thiểu và trạng thái "Đang tuyển" → "Đang học" → "Đã kết thúc". Lớp chuyển sang "Đang học" thì phát `class.opened` | 3D, Q | tdd → gp / arch | G2-01, G2-02 | GV gọi API tạo lớp thì 403 |
+| G2-04 | Outbox dispatcher trong `apps/worker` | 1.3 (KH) | gp / sfh | G1-04 | Sự kiện không mất khi worker khởi động lại |
+| G2-05 | `schedule`: thời khóa biểu tuần/tháng, báo nghỉ, dạy bù, cảnh báo trùng GV/phòng | 3E | tdd → gp / db | G2-03 | Có test trùng lịch |
+| G2-06 | `attendance`: GV điểm danh, Giáo vụ xác nhận buổi dạy | 3F | gp / sec | G2-05 | Buổi chưa xác nhận không vào lương |
+| G2-07 | `tuition` lõi: tạo khoản thu và các đợt khi nghe `enrollment.added` có `billing=auto` (giá lấy từ bảng giá; HV nhập kèm công nợ đầu kỳ dùng `billing=none` để không thu trùng). Lớp còn "Đang tuyển" thì chờ `class.opened` mới sinh học phí. Ghi nhận tiền mặt, công nợ, gia hạn, biên nhận. Giảm giá trong mức cho phép; vượt mức, hoàn tiền, xóa khoản thu đi qua luồng Giáo vụ đề xuất → Chủ TT duyệt | I.2, I.3 | tdd → gp / sec | G2-03, G2-04 | HV chỉ thấy phần mình. Giáo vụ không áp được giảm giá vượt mức |
+| G2-08 | `materials`: GV tải lên, link tạm 5 phút, chỉ thành viên lớp tải về | 3H, 9 | gp / sec | G2-03 | Không có link tạm thì không tải được |
+| G2-09 | Duyệt ảnh đại diện mới (trước khi có OCR) | 6.1 | gp / react | G1-12 | Ảnh chưa duyệt không hiện cho người khác |
+| G2-12 | Cài đặt học phí (chỉ Chủ TT): bảng giá, quy tắc và mức giảm tối đa, chia đợt, số ngày nhắc + giờ gửi, bật/tắt phương thức. Sửa tài khoản ngân hàng cần xác nhận lại 2FA, ghi audit, báo mọi Chủ TT. Đổi bảng giá chỉ áp dụng khoản thu mới | I.1 | tdd → gp / sec | G2-07, G1-09 | Giáo vụ gọi API cài đặt thì 403. Sửa tài khoản ngân hàng thiếu 2FA thì bị từ chối |
+| G2-13 | `notifications` bản tối thiểu: thông báo trong tài khoản (chuông, danh sách, đã đọc) và dòng nhắc trên trang chủ HV. Kênh là adapter để G4-06 thêm push | I.4, 3K | gp / react | G1-12 | HV thấy thông báo của mình, không thấy của người khác |
+| G2-14 | Tác vụ nhắc học phí trong worker: chạy định kỳ theo giờ Việt Nam, ngày nhắc = hạn − số ngày cài đặt. Khóa duy nhất theo (đợt, hạn) để mỗi đợt nhắc đúng 1 lần. Bỏ qua đợt đã đóng đủ, HV bảo lưu hoặc bị vô hiệu. Nhắc số còn thiếu khi đóng một phần. Khoản tạo sau ngày nhắc thì nhắc ngay. Gia hạn thì tính lại và nhắc theo hạn mới. Quá hạn thì đánh dấu "Quá hạn", không nhắc thêm. Ghi nhịp chạy (G1-15): cả ngày không chạy thì ô tình trạng đỏ | I.4, 9.1 | tdd → gp / sfh | G2-12, G2-13, G2-04 | Ca hạn 20/12, nhắc trước 3 ngày ra đúng 1 thông báo lúc 8:00 ngày 17/12. Chạy tác vụ 2 lần không sinh thông báo thứ hai |
+| G2-15 | `payments`: sinh mã chuyển khoản ngẫu nhiên theo đợt (không chứa tên HV/lớp), hiện mã VietQR + số tài khoản + nội dung dạng chữ. Trang thanh toán của HV tự cập nhật trạng thái (hỏi lại server mỗi 3 giây khi đang mở; chuyển sang realtime ở G3) | I.5 | tdd → gp / sec, react | G2-07, G2-12 | Mã duy nhất, đúng định dạng. Không có API nào cho HV tự đánh dấu đã trả |
+| G2-16 | Webhook SePay `/api/webhooks/sepay`: kiểm API key, chỉ POST, giới hạn request, lưu dữ liệu thô, bỏ trùng theo mã giao dịch SePay, chỉ xử lý tiền vào. Đối chiếu mã (không phân biệt hoa thường, bỏ ký tự lạ) rồi phát `payment.matched`. Thiếu → ghi một phần; thừa, sai mã, đợt đã đóng → danh sách cần xử lý. **Đối chiếu tên trường và cách xác thực theo tài liệu SePay chính thức trước khi code** | I.5, 9 | tdd → gp / sec | G2-15, G1-03 | Tiêu chí "Thanh toán SePay" mục 13 xanh với webhook giả lập |
+| G2-17 | Tác vụ đối soát SePay mỗi 15 phút qua API để bù webhook bị lỡ. Cảnh báo Chủ TT khi 3 ngày không có webhook mà còn khoản thu mở | I.5 | gp / sfh | G2-16 | Tắt webhook rồi tạo giao dịch, sau ≤ 15 phút được ghi nhận |
+| G2-18 | Trang Giáo vụ: "Giao dịch chưa khớp" (gán tay vào khoản thu, có audit), "Cần xử lý" (tiền thừa: trừ đợt sau hoặc đề xuất hoàn), lịch sử nhắc học phí, bảng giao dịch theo ngày | I.2, I.5 | gp / react, sec | G2-16 | Gán tay ghi audit log |
+| G2-10 | Giao diện admin, GV, HV cho các module trên, kể cả trang cài đặt học phí của Chủ TT và trang học phí/thanh toán của HV. Trang chủ "việc cần làm" của cả 4 vai trò theo bảng 2A.2 | 3B–3I, 2A | gp + `ui-ux-pro-max` / react, a11y | G2-01..08, G2-12..18 | Đạt các chỉ tiêu 2A.4 về điểm danh, đóng học phí, tạo lớp, duyệt yêu cầu |
+| G2-23 | Chấm điểm UX bằng `ecc:gan-evaluator` + thử với 1 người thật mỗi vai trò, sửa chỗ vấp | 2A.5 | gan-evaluator, e2e | G2-10, G2-11 | Mỗi vai trò làm được 5 việc chính không cần hỏi |
+| G2-19 | `holidays`: danh sách ngày lễ cố định, tính Tết và Giỗ Tổ theo âm lịch, ngày nghỉ riêng, phát `holiday.confirmed`. `schedule` nghe sự kiện này để liệt kê buổi bị ảnh hưởng, đề xuất dời nối cuối khóa không trùng GV/phòng, thông báo lớp (chạm 2 module, `arch` duyệt). Lùi hạn học phí rơi vào ngày nghỉ (bật/tắt) | S | tdd → gp / db | G2-05, G2-14 | Tiêu chí "Lịch nghỉ lễ" mục 13 xanh |
+| G2-20 | `academic` học bù: quyền bù theo loại vắng, tối đa N buổi/khóa, xếp vào buổi cùng bài lớp khác còn chỗ, hiện trong lịch HV và danh sách điểm danh lớp kia | R, 5 | tdd → gp / sec | G2-06 | Vượt N buổi thì bị từ chối |
+| G2-21 | Sổ số dư học phí trong `tuition` + chuyển lớp giữa khóa (quy buổi còn lại ra tiền, sinh khoản bổ sung hoặc số dư), bảo lưu (tạm dừng nhắc, nhắc Giáo vụ 14 ngày trước hạn, xử lý hết hạn theo cài đặt), hoàn phí theo công thức + Chủ TT duyệt. Cài đặt quy định học vụ cho Chủ TT | R, I | tdd → gp / sec | G2-07, G2-20 | Mỗi công thức có test với số cụ thể |
+| G2-22 | `imports`: file mẫu Excel (HV, GV, khóa, lớp, xếp lớp, công nợ đầu kỳ; mẫu lead làm ở G2B-01), đọc và kiểm tra từng dòng trước khi ghi, không tạo trùng theo SĐT/email, tài khoản chưa kích hoạt, lô nhập có mã, hủy cả lô trong 7 ngày, file đã nhập xóa sau 30 ngày. Xếp lớp từ file nhập phát `enrollment.added` với `origin=import`, `billing=none` khi có công nợ đầu kỳ | T | tdd → gp / sec, db | G2-01..03, G2-07 | Tiêu chí "Nhập dữ liệu" mục 13 xanh |
+| G2-11 | Lấp các ô ma trận mục 7 của giai đoạn này (kể cả học phí, SePay, học bù, chuyển lớp, nhập dữ liệu) + E2E luồng tạo lớp, đóng học phí bằng webhook giả lập, chuyển lớp, dời buổi nghỉ lễ | 13 | e2e, tdd | G2-10, G2-19..22 | Xanh |
+
+**Hết giai đoạn 2, trung tâm chạy thật được** (requirement mục 12).
+
+### Giai đoạn 2B: Tuyển sinh và hóa đơn điện tử
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G2B-01 | `leads`: hồ sơ lead, nguồn, trạng thái, người phụ trách, ghi nhận đồng ý lưu dữ liệu, xóa sau 12 tháng nếu không đăng ký. Mẫu Excel nhập lead đang tư vấn, dùng lại khung `imports` của G2-22 | Q, T, 8.1 | tdd → gp / sec | G2, G2-22 | Job xóa chạy đúng hạn |
+| G2B-02 | Lịch hẹn gọi lại/học thử + nhắc Giáo vụ trong tài khoản | Q | gp / react | G2B-01, G2-13 | Nhắc đúng giờ hẹn |
+| G2B-03 | Test xếp lớp: điểm theo kỹ năng, trình độ đề xuất, gợi ý lớp phù hợp còn chỗ | Q | gp / ts | G2B-01, G2-03 | Có test gợi ý lớp |
+| G2B-04 | Học thử: gắn lead vào buổi có sẵn, GV thấy tên (không SĐT) và ghi nhận xét | Q, 7 | gp / sec | G2B-01, G2-05 | View cho GV không có SĐT lead |
+| G2B-05 | Chuyển lead thành HV trong một thao tác (hồ sơ, tài khoản, xếp lớp, khoản thu). Danh sách chờ, sĩ số tối thiểu để mở lớp (lớp "Đang tuyển" chưa sinh học phí) | Q, D | tdd → gp / arch | G2B-01, G2-03, G2-07 | Tiêu chí "Tuyển sinh" mục 13 xanh |
+| G2B-06 | Báo cáo tuyển sinh: lead theo nguồn, tỷ lệ chuyển đổi theo nguồn và người phụ trách, lý do không đăng ký. Chủ TT xem toàn bộ, Giáo vụ chỉ xem lead mình phụ trách | Q, 7 | gp / react, sec | G2B-05 | Số liệu khớp dữ liệu mẫu. Giáo vụ không thấy số của người khác |
+| G2B-07 | `invoicing` (bắt buộc): adapter nhà cung cấp hóa đơn điện tử, cài đặt kết nối có 2FA, hóa đơn nháp khi ghi nhận khoản đóng (chỉ nghe `tuitionPayment.recorded`, gồm cả tiền mặt và chuyển khoản, để không phát hành trùng), thông tin người mua (HV, phụ huynh, hoặc công ty với tên, mã số thuế, địa chỉ), phát hành tự động hoặc Giáo vụ bấm khi Chủ TT cho phép, trạng thái "Lỗi phát hành" và phát hành lại không trùng (lỗi quá 24 giờ thì ô tình trạng đỏ), HV tải hóa đơn, hóa đơn điều chỉnh/thay thế khi hoàn phí, lưu 10 năm | U, 8.1 | tdd → gp / sec | G2-16, G2-21 | Tiêu chí "Hóa đơn điện tử" mục 13 xanh trên môi trường thử của nhà cung cấp |
+| G2B-08 | Giao diện và E2E cho tuyển sinh: lead → học thử → đăng ký → HV có tài khoản và khoản thu | Q, 13 | gp / react, a11y, e2e | G2B-01..06 | Playwright xanh |
+
+### Giai đoạn 3: Kết bạn và chat văn bản
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G3-01 | `contact-guard` chuẩn hóa: NFKC, ký tự vô hình, chữ số Unicode, chữ Hán, từ số Việt/Anh/pinyin, chữ giống số | 6.3.1 | tdd → gp / ts | G1-02 | Ca lách 1–12 có test |
+| G3-02 | `contact-guard` trích chuỗi số, nhận diện SĐT, chuỗi đảo ngược, email, ID, link, Base64/hex, cờ SUSPICIOUS | 6.3.2–7 | tdd → gp / sec | G3-01 | Ca lách 1–15, 19–22 che đúng dạng |
+| G3-03 | Bộ 300 câu không che nhầm (HSK1–4, học phí, lịch) + đo tỷ lệ | 6.4 | tdd | G3-02 | Che nhầm ≤ 1% |
+| G3-04 | `crypto`: AES-256-GCM, khóa ngoài DB và ngoài backup | 6.5 | gp / sec | G1-02 | Test mã hóa/giải mã, khóa sai thì lỗi |
+| G3-05 | `friendships`: điều kiện chung lớp, lời mời, hủy, chặn, Chủ TT hủy hộ có audit. Chặn kết bạn và chat 1-1 GV ↔ HV dưới ngưỡng tuổi (mặc định 16, Chủ TT đổi được), tự hết áp dụng khi HV đủ tuổi. HV học bù không mở quyền kết bạn với lớp kia | 4N, 5 | tdd → gp / sec | G2-03 | Tiêu chí kết bạn và "Bảo vệ HV nhỏ tuổi" mục 13 xanh |
+| G3-06 | Schema chat: 1-1, nhóm lớp, hộp thư Trung tâm; tin đã che + bản gốc mã hóa; cờ | 4O, 6.5 | gp / db | G3-04 | Migration được duyệt |
+| G3-07 | `apps/realtime`: Socket.IO + Redis adapter, xác thực phiên, gửi/nhận, đã xem, đang gõ | 4O | gp / sec, perf | G3-06 | Hai trình duyệt chat được với nhau |
+| G3-08 | Ghép nhiều tin (5 tin / 10 phút), che lại tin cũ và đẩy cập nhật | 6.3.4 | tdd → gp / sec | G3-02, G3-07 | Số tách 3 tin bị che lại, có cờ |
+| G3-09 | Nhóm chat lớp đồng bộ theo sự kiện lớp, chỉ đọc khi lớp kết thúc, vòng đời mục 5 | 3D, 5 | gp / arch | G2-04, G3-07 | Mỗi dòng bảng mục 5 có test |
+| G3-10 | Thu hồi tin: người nhận không thấy, bản gốc còn, admin thu hồi hộ cần lý do + audit | 4O | gp / sec | G3-07 | Có test |
+| G3-11 | Che trong hồ sơ, tên nhóm, tên file, mô tả tài liệu | 6.1 | gp / ts | G3-02 | Ca lách 21 xanh |
+| G3-12 | Chủ TT đọc chat (có audit), trang "Tin bị gắn cờ", vi phạm 3 lần/7 ngày thì báo, tạm khóa chat | 6.5 | gp / sec, react | G3-08 | Mỗi lần đọc có bản ghi audit |
+| G3-13 | GV gửi ảnh/file trong nhóm lớp. HV và chat 1-1 chỉ văn bản | 4O | gp / sec | G3-07, G2-08 | HV gửi file thì bị từ chối |
+| G3-14 | Giao diện chat giống Zalo + E2E | 4O | gp / react, a11y, e2e | G3-07..13 | Playwright xanh |
+
+### Giai đoạn 4: Gọi video, push, PWA
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G4-01 | LiveKit + TURN trong Compose, simulcast, tối đa 9 ô video | 4P, 10 | gp / sec, perf | G1-03 | Gọi 10 người ổn định |
+| G4-02 | `calls`: cấp token chỉ trong khung giờ buổi học ±15 phút, chỉ thành viên lớp, HV không mở được. Ngày nghỉ lễ thì không mở được, trừ buổi đã dời sang ngày đó. HV học bù vào được đúng buổi bù của lớp kia. HV bảo lưu không vào được | 4P, S, R, 5 | tdd → gp / sec | G2-05, G2-19, G2-20 | Tiêu chí gọi video mục 13 xanh |
+| G4-03 | Quyền trong phòng: GV tắt mic HV, cho phép chia sẻ màn hình | 4P | gp / react | G4-02 | Có test |
+| G4-04 | Webhook LiveKit ghi log vào/ra, gợi ý điểm danh cho Giáo vụ | 3F, 4P | gp / sfh | G4-02, G2-06 | Log đủ |
+| G4-05 | Chat trong phòng gọi đi qua `contact-guard` | 4P | gp / sec | G3-02 | Có test |
+| G4-06 | Web Push VAPID không kèm nội dung + PWA, cắm làm kênh mới của `notifications` (nhắc học phí cũng tự có push) | 4O, I.4, 10 | gp / sec | G3-07, G2-13 | Push không chứa nội dung tin |
+| G4-08 | Trang thanh toán của HV chuyển từ hỏi lại định kỳ sang cập nhật realtime | I.5 | gp / react | G3-07, G2-15 | Đổi trạng thái ≤ 5 giây sau webhook |
+| G4-07 | Đo tải 2 lớp gọi cùng lúc trên VPS thử nghiệm | 10 | perf | G4-01 | Có số đo CPU, băng thông |
+
+### Giai đoạn 5: Quét ảnh và file
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G5-01 | Hàng đợi quét trong worker, giới hạn CPU | 6.3.6 | gp / perf | G2-04 | Quét không làm chậm chat |
+| G5-02 | OCR Tesseract (`chi_sim`, `vie`, `eng`) + đọc QR, ẩn ảnh chờ duyệt | 6.3.6 | gp / sec | G5-01 | Ca lách 16 xanh |
+| G5-03 | Trích văn bản PDF/Word/Excel rồi chạy `contact-guard` | 6.3.6 | gp / sec | G5-01 | Ca lách 18 xanh |
+| G5-04 | OCR ảnh đại diện thay cho duyệt tay, mở gửi ảnh/file cho mọi người | 4O, 6.1 | gp / sec | G5-02 | Có test |
+
+### Giai đoạn 6: Hoàn thiện
+
+| Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
+|---|---|---|---|---|---|
+| G6-01 | `grades`: điểm, thi thử HSK, nhận xét | 3G | gp / sec | G2 | Ô ma trận xanh |
+| G6-02 | `payroll`: buổi đã xác nhận × đơn giá, Chủ TT chốt | 3J | tdd → gp / sec | G2-06 | Có test tính lương |
+| G6-03 | `reports`: dashboard, doanh thu chỉ Chủ TT xem | 3L | gp / react, sec | G2-07 | Giáo vụ không thấy doanh thu |
+| G6-04 | Xuất Excel có audit | 3M, 7 | gp / sec | G6-03 | Mỗi lần xuất có bản ghi |
+| G6-05 | `notifications` bản đầy đủ: admin gửi thông báo cho toàn trung tâm, lớp, cá nhân (xây trên G2-13) | 3K | gp / react | G4-06, G2-13 | Có test |
+| G6-06 | Yêu cầu dữ liệu cá nhân + job xóa/ẩn danh theo bảng 8.1: tin nhắn, ảnh/file chat, audit log, lead quá 12 tháng thì xóa; hồ sơ HV/GV nghỉ quá 12 tháng thì ẩn danh; audit log dọn bằng cách drop partition qua `retention_owner` (mục 1.3); **không đụng** học phí, hóa đơn, lương (giữ 10 năm). Phải chạy trước tháng thứ 12 kể từ khi đưa vào dùng | 8 | tdd → gp / sec | G2-04 | Tiêu chí "Thời hạn lưu" mục 13 xanh |
+| G6-07 | Thử khôi phục backup trên máy khác, chuyển sang VPS chính thức | 9, 13 | gp / sec | G1-13 | Khôi phục thành công |
+| G6-08 | Rà toàn bộ tiêu chí mục 13 + security review cuối | 13 | sec, e2e | tất cả | Mọi tiêu chí xanh |
+
+## 5. Chạy song song
+
+| Giai đoạn | Làn A | Làn B | Làn C |
+|---|---|---|---|
+| G1 | G1-04 → 05 → 06 | G1-00 (chạy ngay, chờ Chủ TT chọn) → G1-07 → 08 → 09 → 10 → 12 | G1-03 → 13 |
+| G1 (thêm) | — | — | G1-13 → 15 |
+| G2 | G2-01, 02 → 03 → 05 → 06 → 20 → 19 → 08 | G2-04 → 07 → 12 → 15 → 16 → 17 → 18 → 21 | G2-13 → 14 → 09 → 22 |
+| G2B | G2B-01 → 02 → 04 | G2B-03 → 05 → 06 | G2B-07 → 08 |
+| G3 | G3-01 → 02 → 03 | G3-04 → 06 → 07 | G3-05 |
+| G4 | G4-01 → 07 | G4-02 → 03, 04 | G4-06 |
+
+**Nên làm `contact-guard` (G3-01..03) ngay từ G1**, song song với nền tảng: đây là thư viện thuần không cần DB, và là phần rủi ro cao nhất (che nhầm ≤ 1%, 22 cách lách).
+
+## 6. Cổng chất lượng mỗi giai đoạn
+
+1. `pnpm build`, `lint`, `typecheck`, `test`, `check:comments` xanh.
+2. Các ô ma trận mục 7 thuộc giai đoạn có test cả được phép và bị cấm.
+3. `ecc:security-reviewer` không còn lỗi CRITICAL/HIGH.
+4. Playwright cho luồng chính xanh.
+5. **UX:** ảnh chụp mọi màn hình mới ở 360/768/1280px cho đủ vai trò liên quan. `ecc:gan-evaluator` chấm đạt bảng 2A.4. Lighthouse hiệu năng và truy cập ≥ 90. Không còn màn hình thiếu trạng thái tải/trống/lỗi.
+6. Triển khai lên VPS thử nghiệm, `ecc:doc-updater` cập nhật tài liệu.
+
+## 7. Việc trung tâm cần trả lời trước giai đoạn liên quan
+
+**Đã chốt** (requirement mục 14.1): không có tài khoản phụ huynh; thanh toán VietQR + SePay; đã có tài khoản ngân hàng riêng; chạy trên VPS; lưu dữ liệu 12 tháng (trừ chứng từ tài chính); cần hóa đơn điện tử; dùng quy định học vụ mặc định (2 buổi bù/khóa, bảo lưu 6 tháng, phí hủy 0%); không gửi cảnh báo kỹ thuật ra ngoài.
+
+**Còn cần trước giai đoạn liên quan:**
+
+| Câu hỏi | Cần trước | Nếu chưa có thì |
+|---|---|---|
+| Gói SePay (14.2.2) | G2-16 chạy thật | Phát triển và kiểm thử bằng webhook giả lập |
+| Nhà cung cấp VPS, tên miền, nơi đặt backup ngoài VPS (14.2.1) | G1-13 | Dùng VPS thử nghiệm tạm. Chưa chọn nơi backup thì G1-13 chưa xong |
+| Nhà cung cấp hóa đơn điện tử, mẫu, ký hiệu, thuế suất (14.2.3) | G2B-07 | Viết adapter theo một nhà cung cấp dự kiến, kiểm thử trên môi trường thử của họ |
+| Rà pháp lý thời hạn lưu và căn cứ pháp lý (14.2.4) | G6-06 | Dùng 12 tháng như đã chốt |
+| Nhà cung cấp SMS cho OTP phụ huynh (mới) | G1-10 | Dùng phiếu giấy scan trước, OTP chạy adapter giả lập |
+| Danh sách lead và học viên cũ trên Excel | G2-22 chạy thật | Phát triển bằng file mẫu tự tạo |

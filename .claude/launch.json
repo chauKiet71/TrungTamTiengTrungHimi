@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "g1-00-giao-dien",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "prototypes/g1-00-giao-dien", "dev", "--port", "3100"],
+      "port": 3100
+    }
+  ]
+}

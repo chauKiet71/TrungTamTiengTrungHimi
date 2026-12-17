@@ -1,0 +1,38 @@
+# [VI] Các gói trong monorepo. Thư mục prototypes/ đứng ngoài (bản mẫu, có workspace riêng).
+# [EN] Workspace packages. prototypes/ stays outside (throwaway mockups with their own workspace).
+packages:
+  - apps/*
+  - packages/*
+  - tooling/*
+
+# [VI] Một chỗ duy nhất ghi phiên bản thư viện dùng chung. Gói con khai báo "catalog:".
+# [EN] Single source of truth for shared dependency versions. Packages declare "catalog:".
+catalog:
+  "@eslint/js": ^10.0.1
+  "@types/node": ^24.19.5
+  "@types/react": ^19.3.4
+  "@types/react-dom": ^19.2.0
+  dependency-cruiser: ^18.9.1
+  eslint: ^10.17.0
+  eslint-config-next: 16.5.3
+  globals: ^17.15.0
+  next: 16.5.3
+  prettier: ^3.10.3
+  react: 19.3.1
+  react-dom: 19.3.1
+  simple-git-hooks: ^2.14.0
+  tsup: ^9.0.0
+  tsx: ^4.23.16
+  turbo: ^2.11.17
+  # [VI] Ghim 6.0: typescript-eslint chưa hỗ trợ TypeScript 7. / [EN] Pinned to 6.0: typescript-eslint does not support TypeScript 7 yet.
+  typescript: ~6.0.3
+  typescript-eslint: ^8.76.0
+  vite: ^8.0.0
+  vitest: ^5.1.2
+
+onlyBuiltDependencies:
+  - esbuild
+  - simple-git-hooks
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver

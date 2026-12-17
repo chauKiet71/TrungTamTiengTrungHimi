@@ -1,0 +1,14 @@
+/* [VI] Kiểu tạm, thay bằng token hướng A ở G1-12. / [EN] Temporary styles, replaced by direction A tokens in G1-12. */
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  background: #f7f3ec;
+  color: #1f1a17;
+}
+
+.shell {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+  line-height: 1.6;
+}

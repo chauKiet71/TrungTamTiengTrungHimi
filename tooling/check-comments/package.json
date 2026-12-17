@@ -1,0 +1,23 @@
+{
+  "name": "@ttt/check-comments",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "check-comments": "./src/cli.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "typescript": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

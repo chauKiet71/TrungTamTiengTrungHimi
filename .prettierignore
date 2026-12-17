@@ -1,0 +1,10 @@
+# [VI] Không định dạng lại tài liệu yêu cầu do trung tâm viết, bản mẫu và file sinh tự động.
+# [EN] Do not reformat center-written docs, prototypes or generated files.
+docs/
+prototypes/
+pnpm-lock.yaml
+**/.next/
+**/dist/
+**/.turbo/
+**/coverage/
+**/next-env.d.ts
