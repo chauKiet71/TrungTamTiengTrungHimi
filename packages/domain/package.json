@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./accounts": "./src/accounts/index.ts",
-    "./accounts/client": "./src/accounts/client.ts"
+    "./accounts/client": "./src/accounts/client.ts",
+    "./students": "./src/students/index.ts",
+    "./students/client": "./src/students/client.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -23,6 +25,8 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
     "@ttt/audit": "workspace:*",
     "@ttt/crypto": "workspace:*",
     "@ttt/db": "workspace:*",

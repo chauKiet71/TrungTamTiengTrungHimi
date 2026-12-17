@@ -1,0 +1,67 @@
+/**
+ * [VI] API công khai của module students (ADR-0002). G1-10: đồng ý của phụ huynh cho HV dưới 18 tuổi (hàng chờ, phiếu
+ *      giấy, mã SMS, xem scan) và `studentsRuntime()` nối sẵn DB, Redis, kho file, SMS cho app. Hồ sơ HV đầy đủ ở G2-01.
+ * [EN] Public API of the students module (ADR-0002). G1-10: parental consent for under-18 students (queue, paper form,
+ *      SMS code, scan viewing) and `studentsRuntime()` wiring the DB, Redis, file store and SMS for apps. Full student
+ *      profiles arrive in G2-01.
+ * @req 3A, 3B
+ * @see ADR-0002
+ */
+import { getDb, getFileStore, getRedis, getSmsSender, transactionRunner } from "../kernel/runtime";
+import { readFakeSmsInbox, type FakeSms } from "../kernel/sms";
+import { createRedisConsentOtpStore } from "./otp-store";
+import type { StudentsDeps } from "./service";
+
+export {
+  ADULT_AGE,
+  CONSENT_CODE_SECONDS,
+  CONSENT_RESEND_SECONDS,
+  MAX_SCAN_BYTES,
+  maskPhone,
+} from "./rules";
+export type { FakeSms } from "../kernel/sms";
+export { createRedisConsentOtpStore, type ConsentOtpStore } from "./otp-store";
+export {
+  confirmConsentCode,
+  consentQueue,
+  consentScanLink,
+  recordPaperConsent,
+  sendConsentCode,
+  type AwaitingConsentView,
+  type ConfirmCodeResult,
+  type ConsentQueueResult,
+  type GuardianView,
+  type PaperConsentResult,
+  type RecentConsentView,
+  type ScanLinkResult,
+  type SendCodeResult,
+  type StudentsDeps,
+} from "./service";
+
+/**
+ * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.
+ * @req 3A
+ */
+export async function studentsRuntime(): Promise<StudentsDeps> {
+  const db = getDb();
+  const redis = await getRedis();
+  return {
+    db,
+    transact: transactionRunner(db),
+    files: getFileStore(),
+    sms: await getSmsSender(),
+    otp: createRedisConsentOtpStore(redis),
+    appUrl: process.env.PUBLIC_APP_URL ?? "http://localhost:3000",
+    now: () => new Date(),
+  };
+}
+
+/**
+ * [VI] Hộp thư SMS giả lập cho trang /dev/sms (chỉ ngoài production). / [EN] The fake SMS inbox for /dev/sms (outside
+ *      production only).
+ * @req 3A
+ */
+export async function devSmsInbox(): Promise<FakeSms[]> {
+  if (process.env.NODE_ENV === "production") return [];
+  return readFakeSmsInbox(await getRedis());
+}

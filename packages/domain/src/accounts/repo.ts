@@ -371,3 +371,27 @@ export async function markSessionTwoFactor(
     data: { twoFactorVerifiedAt: now },
   });
 }
+
+/**
+ * [VI] Kích hoạt tài khoản đang chờ phụ huynh đồng ý. Tài khoản ở trạng thái khác giữ nguyên (khóa vẫn khóa).
+ * [EN] Activates an account awaiting parental consent. Accounts in any other state stay as they are (locked stays locked).
+ * @req 3A
+ */
+export async function activatePendingConsent(db: AccountsDb, userId: string): Promise<boolean> {
+  const result = await db.user.updateMany({
+    where: { id: userId, status: "PENDING_CONSENT" },
+    data: { status: "ACTIVE" },
+  });
+  return result.count === 1;
+}
+
+/**
+ * [VI] Trạng thái của nhiều tài khoản. / [EN] Status of several accounts.
+ * @req 3A
+ */
+export function findAccountStatuses(db: AccountsDb, userIds: readonly string[]) {
+  return db.user.findMany({
+    where: { id: { in: [...userIds] } },
+    select: { id: true, username: true, status: true },
+  });
+}

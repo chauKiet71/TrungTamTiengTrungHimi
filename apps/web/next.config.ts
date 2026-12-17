@@ -15,6 +15,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // [VI] Thư viện native/driver chạy thẳng trong Node, không đóng gói. / [EN] Native libs and drivers run in Node unbundled.
   serverExternalPackages: ["@node-rs/argon2", "pg", "redis"],
+  experimental: {
+    // [VI] Scan phiếu đồng ý tối đa 10 MB (G1-10), cộng phần đầu form. Máy chủ vẫn kiểm lại 10 MB.
+    // [EN] Consent scans up to 10 MB (G1-10), plus form overhead. The server still enforces 10 MB.
+    serverActions: { bodySizeLimit: "11mb" },
+    proxyClientMaxBodySize: "11mb",
+  },
   // [VI] Không cho máy tìm kiếm lập chỉ mục (mục 9), chặn nhúng trang vào iframe của trang khác.
   // [EN] Keep search engines out (section 9) and refuse to be framed by other sites.
   async headers() {

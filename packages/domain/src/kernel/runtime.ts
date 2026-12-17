@@ -13,11 +13,14 @@
 import { parseEncryptionKey } from "@ttt/crypto";
 import { createDbClient, type DbClient, type ModuleDb, type Prisma } from "@ttt/db";
 import { createClient } from "redis";
+import { createS3FileStore, type FileStore } from "./file-store";
+import { createFakeSmsSender, NO_SMS_PROVIDER, type SmsSender } from "./sms";
 
 export type { DbClient, ModuleDb };
 
 interface RuntimeCache {
   db?: DbClient;
+  files?: FileStore;
   redis?: Promise<RedisClient>;
 }
 
@@ -54,6 +57,37 @@ export function getDb(): DbClient {
  */
 export function getTwoFactorKey(): Buffer {
   return parseEncryptionKey(requireEnv("TWO_FACTOR_ENCRYPTION_KEY"));
+}
+
+/**
+ * [VI] Kho file S3 của tiến trình, cấu hình từ S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY.
+ * [EN] The process S3 file store, configured from S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY.
+ * @req 9, 11
+ */
+export function getFileStore(): FileStore {
+  cache.files ??= createS3FileStore({
+    endpoint: requireEnv("S3_ENDPOINT"),
+    region: process.env.S3_REGION ?? "us-east-1",
+    bucket: requireEnv("S3_BUCKET"),
+    accessKeyId: requireEnv("S3_ACCESS_KEY"),
+    secretAccessKey: requireEnv("S3_SECRET_KEY"),
+  });
+  return cache.files;
+}
+
+/**
+ * [VI] Bên gửi SMS theo SMS_PROVIDER. Chỉ có "fake" (hộp thư /dev/sms), và chỉ ngoài production; production chưa có
+ *      nhà cung cấp thì mọi lần gửi báo lỗi.
+ * [EN] The SMS sender per SMS_PROVIDER. Only "fake" exists (the /dev/sms inbox), and only outside production; in
+ *      production without a provider every send fails.
+ * @req 3A
+ */
+export async function getSmsSender(): Promise<SmsSender> {
+  const provider = process.env.SMS_PROVIDER ?? "fake";
+  if (provider === "fake" && process.env.NODE_ENV !== "production") {
+    return createFakeSmsSender(await getRedis());
+  }
+  return NO_SMS_PROVIDER;
 }
 
 /** [VI] Client bên trong một transaction. / [EN] The client inside a transaction. */

@@ -586,3 +586,35 @@ function primaryRole(roles: readonly Role[]): Role {
   if (!role) throw new Error("[accounts] phiên không có vai trò / session without a role");
   return role;
 }
+
+/**
+ * [VI] Gọi từ module students khi đã ghi nhận đồng ý của phụ huynh (G1-10), trong cùng transaction: tài khoản đang
+ *      chờ đồng ý chuyển sang hoạt động. Trả true nếu có đổi.
+ * [EN] Called by the students module once parental consent is recorded (G1-10), inside the same transaction: an account
+ *      awaiting consent becomes active. Returns true if it changed.
+ * @req 3A
+ */
+export function activateAfterParentalConsent(db: AccountsDb, userId: string): Promise<boolean> {
+  return repo.activatePendingConsent(db, userId);
+}
+
+/** [VI] Tóm tắt tài khoản cho module khác. / [EN] Account summary for other modules. */
+export interface AccountSummary {
+  id: string;
+  username: string;
+  status: "ACTIVE" | "PENDING_CONSENT" | "LOCKED" | "DEACTIVATED";
+}
+
+/**
+ * [VI] Tên đăng nhập và trạng thái của nhiều tài khoản (module students hiện trên danh sách chờ đồng ý).
+ * [EN] Username and status of several accounts (the students module shows them on the consent queue).
+ * @req 3A
+ */
+export async function accountSummaries(
+  db: AccountsDb,
+  userIds: readonly string[],
+): Promise<Map<string, AccountSummary>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await repo.findAccountStatuses(db, userIds);
+  return new Map(rows.map((row) => [row.id, row]));
+}

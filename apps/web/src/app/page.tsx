@@ -1,17 +1,39 @@
 /**
  * [VI] Trang chủ sau khi đăng nhập (bản G1-07): thanh trên có tên người dùng và nút đăng xuất, lời chào theo giờ
- *      Việt Nam, vai trò, thời gian tự đăng xuất. Bảng điều khiển riêng từng vai trò thay phần giữa ở G1-12.
+ *      Việt Nam, vai trò, thời gian tự đăng xuất. G1-10 thêm ô "Đồng ý của phụ huynh" (kèm số HV đang chờ) cho Chủ TT
+ *      và Giáo vụ. Bảng điều khiển riêng từng vai trò thay phần giữa ở G1-12.
  * [EN] Signed-in home page (G1-07 version): top bar with the user's name and a sign-out button, a greeting by
- *      Vietnam time, roles and the idle sign-out time. Per-role dashboards replace the middle part in G1-12.
+ *      Vietnam time, roles and the idle sign-out time. G1-10 adds a "Parental consent" tile (with the waiting count)
+ *      for owners and staff. Per-role dashboards replace the middle part in G1-12.
  * @req 3A, 10
  */
 import { ROLE_LABEL_VI } from "@ttt/shared";
-import { CalendarDays, LogOut, MessagesSquare, ShieldCheck, Wallet } from "lucide-react";
+import { consentQueue, studentsRuntime } from "@ttt/domain/students";
+import {
+  CalendarDays,
+  ChevronRight,
+  MessagesSquare,
+  ShieldCheck,
+  UserRoundCheck,
+  Wallet,
+} from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
+import { AppHeader } from "@/components/app-header";
 import { IdleGuard } from "@/components/idle-guard";
-import { BrandSeal, Button } from "@/components/ui";
-import { signOutAction } from "@/lib/auth-actions";
 import { requireSession } from "@/lib/session";
+
+/**
+ * [VI] Số HV đang chờ phụ huynh đồng ý; null khi người xem không phải admin.
+ * [EN] Number of students awaiting parental consent; null when the viewer is not an admin.
+ */
+async function countAwaitingConsent(
+  session: Awaited<ReturnType<typeof requireSession>>,
+): Promise<number | null> {
+  if (!session.user.roles.some((role) => role === "OWNER" || role === "STAFF")) return null;
+  const queue = await consentQueue(await studentsRuntime(), session);
+  return queue.ok ? queue.awaiting.length : null;
+}
 
 /**
  * [VI] Trang chủ: khung tĩnh hiện ngay, phần theo người dùng chạy trong Suspense.
@@ -51,6 +73,8 @@ async function Home() {
   const session = await requireSession();
   const { user } = session;
   const idleMinutes = Math.round(session.idleTimeoutSeconds / 60);
+  // [VI] Chỉ admin thấy ô đồng ý phụ huynh (G1-10). / [EN] Only admins see the parental consent tile (G1-10).
+  const consentWaiting = await countAwaitingConsent(session);
   const upcoming = [
     { icon: CalendarDays, title: "Lịch học", body: "Thời khóa biểu theo tuần và tháng." },
     { icon: MessagesSquare, title: "Tin nhắn", body: "Nhóm chat của lớp và tin nhắn riêng." },
@@ -59,23 +83,7 @@ async function Home() {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 border-b border-line bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandSeal size={36} />
-            <span className="truncate font-heading text-lg">Trung tâm tiếng Trung</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-muted sm:inline">{user.displayName}</span>
-            <form action={signOutAction}>
-              <Button type="submit" variant="ghost" aria-label="Đăng xuất">
-                <LogOut className="size-5" aria-hidden />
-                <span className="hidden sm:inline">Đăng xuất</span>
-              </Button>
-            </form>
-          </div>
-        </div>
-      </header>
+      <AppHeader displayName={user.displayName} />
 
       <main className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">
@@ -87,6 +95,34 @@ async function Home() {
         <p className="mt-2 max-w-prose text-muted">
           Bảng điều khiển của bạn đang được hoàn thiện. Các mục dưới đây sẽ lần lượt có mặt.
         </p>
+
+        {consentWaiting !== null ? (
+          <Link
+            href="/quan-tri/dong-y-phu-huynh"
+            className="group mt-8 flex items-center gap-4 rounded-card border border-line bg-surface p-5 shadow-card transition-colors duration-150 hover:border-brand/40"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
+              <UserRoundCheck className="size-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Đồng ý của phụ huynh</span>
+              <span className="block text-sm text-muted">
+                {consentWaiting === 0
+                  ? "Không có HV dưới 18 tuổi nào đang chờ."
+                  : `${String(consentWaiting)} HV dưới 18 tuổi đang chờ, chưa đăng nhập được.`}
+              </span>
+            </span>
+            {consentWaiting > 0 ? (
+              <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-sm font-bold text-warning">
+                {consentWaiting}
+              </span>
+            ) : null}
+            <ChevronRight
+              className="size-5 text-muted transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+              aria-hidden
+            />
+          </Link>
+        ) : null}
 
         <ul className="mt-8 grid gap-4 sm:grid-cols-3">
           {upcoming.map(({ icon: Icon, title, body }) => (

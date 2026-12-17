@@ -40,6 +40,8 @@ export type {
 export { TERMS, TERMS_VERSION, type TermsDocument, type TermsSection } from "./terms";
 export {
   acceptTerms,
+  accountSummaries,
+  activateAfterParentalConsent,
   confirmTwoFactorSetup,
   changePassword,
   resolveSession,
@@ -49,6 +51,7 @@ export {
   startTwoFactorSetup,
   verifyTwoFactor,
   type AcceptTermsResult,
+  type AccountSummary,
   type AccountsDeps,
   type ChangePasswordResult,
   type ConfirmTwoFactorResult,
