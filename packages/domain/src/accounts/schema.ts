@@ -17,3 +17,26 @@ export const SignInInput = z.object({
 
 /** [VI] Kiểu dữ liệu đăng nhập. / [EN] Sign-in input type. */
 export type SignInInput = z.input<typeof SignInInput>;
+
+/**
+ * [VI] Form đổi mật khẩu. Luật độ mạnh nằm ở password-policy.ts; ở đây chỉ chặn dữ liệu sai dạng.
+ * [EN] Change-password form. Strength rules live in password-policy.ts; this only rejects malformed data.
+ */
+export const ChangePasswordInput = z.object({
+  currentPassword: z.string().min(1).max(256),
+  newPassword: z.string().min(1).max(256),
+  ipAddress: z.string().max(45).optional(),
+});
+
+/** [VI] Kiểu dữ liệu đổi mật khẩu. / [EN] Change-password input type. */
+export type ChangePasswordInput = z.input<typeof ChangePasswordInput>;
+
+/** [VI] Bấm đồng ý điều khoản, kèm phiên bản người dùng đã đọc. / [EN] Terms acceptance with the version that was read. */
+export const AcceptTermsInput = z.object({
+  termsVersion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ipAddress: z.string().max(45).optional(),
+  userAgent: z.string().optional(),
+});
+
+/** [VI] Kiểu dữ liệu đồng ý điều khoản. / [EN] Terms acceptance input type. */
+export type AcceptTermsInput = z.input<typeof AcceptTermsInput>;

@@ -8,16 +8,14 @@
  * @req 3A, 10
  */
 "use client";
-import { Eye, EyeOff, LoaderCircle, LogIn } from "lucide-react";
+import { LoaderCircle, LogIn } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { FIELD_CLASS, PasswordField } from "@/components/password-field";
 import { Button, NoticeBox } from "@/components/ui";
 import { signInAction, type SignInState } from "@/lib/auth-actions";
 import { noticeForFailure, type Notice } from "@/lib/auth-messages";
 
 const INITIAL: SignInState = { username: "" };
-
-const FIELD =
-  "block w-full min-h-12 rounded-ctl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-ink/40 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand aria-invalid:border-danger";
 
 /**
  * [VI] Form đăng nhập; `notice` là lời nhắn khi bị đưa về đây (hết phiên, đã đăng xuất...).
@@ -27,10 +25,8 @@ const FIELD =
 export function LoginForm({ notice, next }: { notice?: Notice; next: string }) {
   const [state, formAction, pending] = useActionState(signInAction, INITIAL);
   const [username, setUsername] = useState(state.username);
-  const [showPassword, setShowPassword] = useState(false);
-  const [capsLock, setCapsLock] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const ids = { user: useId(), pass: useId(), caps: useId(), error: useId() };
+  const ids = { user: useId(), error: useId() };
 
   const failure = state.failure;
   const shown = failure ? noticeForFailure(failure) : notice;
@@ -70,51 +66,18 @@ export function LoginForm({ notice, next }: { notice?: Notice; next: string }) {
           placeholder="ví dụ: gv.lan"
           aria-invalid={credentialError || undefined}
           aria-describedby={failure ? ids.error : undefined}
-          className={FIELD}
+          className={FIELD_CLASS}
         />
       </div>
 
-      <div className="space-y-1.5">
-        <label htmlFor={ids.pass} className="block text-sm font-semibold">
-          Mật khẩu
-        </label>
-        <div className="relative">
-          <input
-            ref={passwordRef}
-            id={ids.pass}
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            maxLength={256}
-            aria-invalid={credentialError || undefined}
-            aria-describedby={
-              [capsLock ? ids.caps : "", failure ? ids.error : ""].join(" ").trim() || undefined
-            }
-            onKeyUp={(event) => setCapsLock(event.getModifierState("CapsLock"))}
-            onBlur={() => setCapsLock(false)}
-            className={`${FIELD} pr-12`}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((value) => !value)}
-            aria-pressed={showPassword}
-            aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-            className="absolute inset-y-0 right-0 grid w-12 cursor-pointer place-items-center rounded-r-ctl text-muted transition-colors duration-150 hover:text-ink"
-          >
-            {showPassword ? (
-              <EyeOff className="size-5" aria-hidden />
-            ) : (
-              <Eye className="size-5" aria-hidden />
-            )}
-          </button>
-        </div>
-        {capsLock ? (
-          <p id={ids.caps} className="text-sm font-medium text-warning">
-            Caps Lock đang bật.
-          </p>
-        ) : null}
-      </div>
+      <PasswordField
+        name="password"
+        label="Mật khẩu"
+        autoComplete="current-password"
+        inputRef={passwordRef}
+        invalid={credentialError}
+        describedBy={failure ? ids.error : undefined}
+      />
 
       <Button type="submit" disabled={pending} aria-busy={pending} className="w-full">
         {pending ? (

@@ -17,28 +17,15 @@ import {
   signOut,
 } from "@ttt/domain/accounts";
 import { cookies, headers } from "next/headers";
-import { isIP } from "node:net";
 import { redirect } from "next/navigation";
 import { endReasonToParam, safeNextPath, type SignInFailure } from "./auth-messages";
+import { clientIp } from "./request-info";
 import { SESSION_COOKIE, sessionCookieOptions } from "./session-cookie";
 
 /** [VI] Trạng thái form đăng nhập giữa các lần gửi. / [EN] Sign-in form state between submissions. */
 export interface SignInState {
   username: string;
   failure?: SignInFailure;
-}
-
-/**
- * [VI] IP người dùng: Caddy đặt X-Forwarded-For, lấy phần tử đầu. Dùng để ghi vào phiên và đếm lần sai theo mạng.
- *      Giá trị không phải IP hợp lệ thì bỏ, để chuỗi rác không thành khóa Redis hay dữ liệu trong DB.
- * [EN] Client IP: Caddy sets X-Forwarded-For; take the first entry. Stored on the session and used to count failures
- *      per network. Anything that is not a valid IP is dropped, so junk never becomes a Redis key or DB data.
- * @req 3A, 9
- */
-function clientIp(list: Headers): string | undefined {
-  const forwarded = list.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || list.get("x-real-ip")?.trim();
-  return ip && isIP(ip) !== 0 ? ip : undefined;
 }
 
 /**
@@ -79,6 +66,10 @@ export async function signInAction(_previous: SignInState, form: FormData): Prom
     });
   }
   jar.set(SESSION_COOKIE, result.token, sessionCookieOptions(ABSOLUTE_SESSION_SECONDS));
+  // [VI] Lần đầu đăng nhập: làm hai bước bắt buộc trước (G1-08). / [EN] First sign-in: the two mandatory steps first.
+  if (result.session.user.pendingSteps.length > 0) {
+    redirect(next === "/" ? "/bat-dau" : `/bat-dau?tiep=${encodeURIComponent(next)}`);
+  }
   redirect(next);
 }
 

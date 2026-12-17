@@ -1,12 +1,14 @@
 /**
- * [VI] Truy cập DB của module tài khoản qua `ModuleDb<"accounts">`: chỉ chạm User, RoleGrant, AuthSession.
+ * [VI] Truy cập DB của module tài khoản qua `ModuleDb<"accounts">`: chỉ chạm User, RoleGrant, AuthSession,
+ *      TermsAcceptance.
  *      Chỉ service.ts được gọi file này (ADR-0002 mục 4).
- * [EN] Database access for the accounts module through `ModuleDb<"accounts">`: touches only User, RoleGrant and
- *      AuthSession. Only service.ts may call this file (ADR-0002 section 4).
+ * [EN] Database access for the accounts module through `ModuleDb<"accounts">`: touches only User, RoleGrant,
+ *      AuthSession and TermsAcceptance. Only service.ts may call this file (ADR-0002 section 4).
  * @req 3A
  * @see ADR-0002
  */
 import type { ModuleDb, SessionEndReason } from "@ttt/db";
+import { TERMS_VERSION } from "./terms";
 import type { SessionRecord } from "./views";
 
 export type { SessionEndReason };
@@ -20,6 +22,8 @@ const SESSION_USER_SELECT = {
   displayName: true,
   mustChangePassword: true,
   roleGrants: { select: { role: true, branchId: true } },
+  // [VI] Chỉ cần biết đã đồng ý bản hiện hành chưa. / [EN] Only whether the current version was accepted.
+  termsAcceptances: { where: { termsVersion: TERMS_VERSION }, select: { id: true }, take: 1 },
 } as const;
 
 /**
@@ -173,4 +177,63 @@ export async function revokeUserSessions(
     data: { revokedAt: now, endReason: reason },
   });
   return result.count;
+}
+
+/**
+ * [VI] Hash mật khẩu hiện tại và tên đăng nhập, để kiểm mật khẩu cũ khi đổi.
+ * [EN] Current password hash and username, to check the old password on a change.
+ * @req 3A
+ */
+export function findPasswordHash(db: AccountsDb, userId: string) {
+  return db.user.findUnique({
+    where: { id: userId },
+    select: { username: true, passwordHash: true, mustChangePassword: true },
+  });
+}
+
+/**
+ * [VI] Lưu mật khẩu mới, bỏ cờ "phải đổi mật khẩu", ghi mốc đổi.
+ * [EN] Stores the new password, clears the must-change flag and records when it changed.
+ * @req 3A
+ */
+export async function updatePassword(
+  db: AccountsDb,
+  userId: string,
+  passwordHash: string,
+  now: Date,
+): Promise<void> {
+  await db.user.update({
+    where: { id: userId },
+    data: { passwordHash, mustChangePassword: false, passwordChangedAt: now },
+  });
+}
+
+/**
+ * [VI] Ghi lần đồng ý điều khoản. Đã đồng ý phiên bản này rồi thì bỏ qua, trả false.
+ * [EN] Records a terms acceptance. If this version was already accepted it is skipped and false is returned.
+ * @req 3A
+ */
+export async function insertTermsAcceptance(
+  db: AccountsDb,
+  data: {
+    userId: string;
+    termsVersion: string;
+    acceptedAt: Date;
+    ipAddress?: string;
+    userAgent?: string;
+  },
+): Promise<boolean> {
+  const result = await db.termsAcceptance.createMany({
+    data: [
+      {
+        userId: data.userId,
+        termsVersion: data.termsVersion,
+        acceptedAt: data.acceptedAt,
+        ipAddress: data.ipAddress ?? null,
+        userAgent: data.userAgent?.slice(0, 512) ?? null,
+      },
+    ],
+    skipDuplicates: true,
+  });
+  return result.count === 1;
 }

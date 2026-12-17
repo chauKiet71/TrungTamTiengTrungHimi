@@ -13,14 +13,17 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getDb, getRedis, type DbClient } from "../kernel/runtime";
+import { getDb, getRedis, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
+  acceptTerms,
+  changePassword,
   createMemoryLoginThrottle,
   createRedisLoginThrottle,
   resolveSession,
   revokeAllSessions,
   signIn,
   signOut,
+  TERMS_VERSION,
   type AccountsDeps,
   type SignInResult,
 } from "./index";
@@ -76,7 +79,12 @@ describe.skipIf(!hasInfra)("accounts sign-in (integration)", () => {
 
   beforeEach(() => {
     clock = new Date("2026-12-17T08:00:00Z");
-    deps = { db, throttle: createMemoryLoginThrottle(() => clock), now: () => clock };
+    deps = {
+      db,
+      transact: transactionRunner(db),
+      throttle: createMemoryLoginThrottle(() => clock),
+      now: () => clock,
+    };
   });
 
   afterAll(async () => {
@@ -297,6 +305,117 @@ describe.skipIf(!hasInfra)("accounts sign-in (integration)", () => {
     expect(await resolveSession(deps, "junk", { touch: true })).toEqual({ status: "none" });
     expect(await resolveSession(deps, "a".repeat(43), { touch: true })).toEqual({ status: "none" });
     await expect(signOut(deps, "junk")).resolves.toBeUndefined();
+  });
+
+  describe("first sign-in steps (G1-08)", () => {
+    const NEW_PASSWORD = "học tiếng Trung mỗi ngày";
+
+    it("asks a new account to change its password, then accept the terms", async () => {
+      const username = await makeUser("onboard", ["STUDENT"]);
+      const result = await signIn(deps, { username, password: PASSWORD });
+      expect(result.ok && result.session.user.pendingSteps).toEqual([
+        "change_password",
+        "accept_terms",
+      ]);
+      const tok = token(result);
+
+      expect(await acceptTerms(deps, tok, { termsVersion: TERMS_VERSION })).toEqual({
+        ok: false,
+        reason: "change_password_first",
+      });
+
+      const other = token(await signIn(deps, { username, password: PASSWORD }));
+      expect(
+        await changePassword(deps, tok, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD }),
+      ).toEqual({ ok: true, otherSessionsEnded: 1 });
+      expect(await resolveSession(deps, other, { touch: false })).toEqual({
+        status: "ended",
+        reason: "PASSWORD_CHANGED",
+      });
+      const afterChange = await resolveSession(deps, tok, { touch: false });
+      expect(afterChange.status === "active" && afterChange.session.user.pendingSteps).toEqual([
+        "accept_terms",
+      ]);
+
+      expect(await acceptTerms(deps, tok, { termsVersion: "2020-01-01" })).toEqual({
+        ok: false,
+        reason: "outdated_version",
+      });
+      expect(await acceptTerms(deps, tok, { termsVersion: TERMS_VERSION })).toEqual({ ok: true });
+      expect(await acceptTerms(deps, tok, { termsVersion: TERMS_VERSION })).toEqual({ ok: true });
+      const done = await resolveSession(deps, tok, { touch: false });
+      expect(done.status === "active" && done.session.user.pendingSteps).toEqual([]);
+
+      const user = await db.user.findUniqueOrThrow({
+        where: { username },
+        include: { termsAcceptances: true },
+      });
+      expect(user.mustChangePassword).toBe(false);
+      expect(user.passwordChangedAt?.getTime()).toBe(clock.getTime());
+      expect(user.termsAcceptances).toHaveLength(1);
+
+      const audit = await db.auditLog.findMany({
+        where: { resourceId: user.id },
+        select: { action: true, metadata: true },
+        orderBy: { occurredAt: "asc" },
+      });
+      expect(audit.map((row) => row.action)).toEqual([
+        "account.passwordChanged",
+        "account.termsAccepted",
+      ]);
+      expect(JSON.stringify(audit)).not.toContain(NEW_PASSWORD);
+
+      expect((await signIn(deps, { username, password: PASSWORD })).ok).toBe(false);
+      expect((await signIn(deps, { username, password: NEW_PASSWORD })).ok).toBe(true);
+    });
+
+    it("rejects weak, unchanged or unauthenticated password changes", async () => {
+      const username = await makeUser("weakpw", ["TEACHER"]);
+      const tok = token(await signIn(deps, { username, password: PASSWORD }));
+      expect(
+        await changePassword(deps, tok, { currentPassword: PASSWORD, newPassword: "matkhau123" }),
+      ).toEqual({ ok: false, reason: "weak_password", issues: ["too_common"] });
+      expect(
+        await changePassword(deps, tok, { currentPassword: PASSWORD, newPassword: PASSWORD }),
+      ).toEqual({ ok: false, reason: "same_as_current" });
+      expect(
+        await changePassword(deps, undefined, {
+          currentPassword: PASSWORD,
+          newPassword: NEW_PASSWORD,
+        }),
+      ).toEqual({ ok: false, reason: "no_session" });
+    });
+
+    it("counts wrong current passwords on the sign-in lock", async () => {
+      const username = await makeUser("guess", ["STUDENT"]);
+      const tok = token(await signIn(deps, { username, password: PASSWORD }));
+      const attempt = () =>
+        changePassword(deps, tok, { currentPassword: "đoán bừa", newPassword: NEW_PASSWORD });
+      expect(await attempt()).toEqual({
+        ok: false,
+        reason: "wrong_current_password",
+        failuresLeft: 4,
+      });
+      for (let i = 0; i < 3; i++) await attempt();
+      expect(await attempt()).toMatchObject({ reason: "locked_out" });
+      expect(await signIn(deps, { username, password: PASSWORD })).toMatchObject({
+        reason: "locked_out",
+      });
+    });
+
+    it("never lets an acceptance row be edited", async () => {
+      const username = await makeUser("evidence", ["STUDENT"]);
+      const tok = token(await signIn(deps, { username, password: PASSWORD }));
+      await changePassword(deps, tok, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+      await acceptTerms(deps, tok, { termsVersion: TERMS_VERSION });
+      const user = await db.user.findUniqueOrThrow({ where: { username } });
+      await expect(
+        db.termsAcceptance.updateMany({
+          where: { userId: user.id },
+          data: { acceptedAt: new Date("2020-01-01T00:00:00Z") },
+        }),
+      ).rejects.toThrow();
+    });
   });
 
   it("re-hashes a password stored with weaker parameters", async () => {

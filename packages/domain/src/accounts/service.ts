@@ -8,9 +8,15 @@
  *      Usernames are never revealed: an unknown name and a wrong password get the same error in the same time (argon2
  *      still runs) and count towards the same lock. Only after a correct password does it say the account awaits
  *      parental consent, is locked or has been deactivated.
+ *      Đổi mật khẩu và đồng ý điều khoản (G1-08) chỉ tác động lên chính tài khoản đang đăng nhập (lấy từ phiên, không
+ *      nhận userId từ ngoài), nên không cần luật policy riêng; mỗi việc ghi audit log trong cùng transaction.
+ * [EN] Password change and terms acceptance (G1-08) only touch the signed-in account (taken from the session, never a
+ *      userId from outside), so they need no policy rule; each is audited in the same transaction.
  * @req 3A
  * @see ADR-0002, ADR-0005
  */
+import { recordAudit } from "@ttt/audit";
+import type { Role } from "@ttt/shared";
 import {
   generateSessionToken,
   hashPassword,
@@ -19,6 +25,8 @@ import {
   passwordNeedsRehash,
   verifyPassword,
 } from "@ttt/crypto";
+import type { Transact } from "../kernel/runtime";
+import { checkNewPassword, type PasswordIssue } from "./password-policy";
 import * as repo from "./repo";
 import type { AccountsDb, SessionEndReason } from "./repo";
 
@@ -30,13 +38,16 @@ import {
   sessionClockState,
   shouldTouch,
 } from "./rules";
-import { SignInInput } from "./schema";
+import { AcceptTermsInput, ChangePasswordInput, SignInInput } from "./schema";
+import { TERMS_VERSION } from "./terms";
 import type { LoginThrottle } from "./throttle";
 import { toSessionView, type SessionView } from "./views";
 
 /** [VI] Phụ thuộc của module, truyền vào để test thay được. / [EN] Module dependencies, injected so tests can swap them. */
 export interface AccountsDeps {
   db: AccountsDb;
+  /** [VI] Mở transaction cho việc ghi nhiều bảng kèm audit. / [EN] Opens a transaction for multi-table writes plus audit. */
+  transact: Transact;
   throttle: LoginThrottle;
   now: () => Date;
 }
@@ -205,4 +216,138 @@ export function revokeAllSessions(
   exceptSessionId?: string,
 ): Promise<number> {
   return repo.revokeUserSessions(deps.db, userId, reason, deps.now(), exceptSessionId);
+}
+
+/** [VI] Kết quả đổi mật khẩu. / [EN] Password change outcome. */
+export type ChangePasswordResult =
+  | { ok: true; otherSessionsEnded: number }
+  | { ok: false; reason: "no_session" }
+  | { ok: false; reason: "invalid_input" | "same_as_current" }
+  | { ok: false; reason: "weak_password"; issues: PasswordIssue[] }
+  | { ok: false; reason: "wrong_current_password"; failuresLeft: number }
+  | { ok: false; reason: "locked_out" | "too_many_attempts"; retryAfterSeconds: number };
+
+/**
+ * [VI] Đổi mật khẩu của chính mình (bắt buộc ở lần đăng nhập đầu, 3A). Phải nhập đúng mật khẩu hiện tại, và lần nhập
+ *      sai bị đếm chung bộ đếm với đăng nhập, nên form này không thành chỗ dò mật khẩu. Đổi xong thì mọi phiên khác của
+ *      tài khoản kết thúc, phiên đang dùng giữ lại.
+ * [EN] Changes one's own password (mandatory on first sign-in, 3A). The current password is required, and wrong
+ *      attempts share the sign-in counter, so this form cannot be used to guess passwords. Afterwards every other
+ *      session of the account ends; the current one stays.
+ * @req 3A, 9
+ */
+export async function changePassword(
+  deps: AccountsDeps,
+  token: string | undefined,
+  rawInput: ChangePasswordInput,
+): Promise<ChangePasswordResult> {
+  const parsed = ChangePasswordInput.safeParse(rawInput);
+  if (!parsed.success) return { ok: false, reason: "invalid_input" };
+  const input = parsed.data;
+
+  const lookup = await resolveSession(deps, token, { touch: true });
+  if (lookup.status !== "active") return { ok: false, reason: "no_session" };
+  const { user, sessionId } = lookup.session;
+
+  const issues = checkNewPassword(input.newPassword, user.username);
+  if (issues.length > 0) return { ok: false, reason: "weak_password", issues };
+
+  const gate = await deps.throttle.reserve(user.username, input.ipAddress);
+  if (!gate.allowed) {
+    return {
+      ok: false,
+      reason: gate.scope === "network" ? "too_many_attempts" : "locked_out",
+      retryAfterSeconds: gate.retryAfterSeconds,
+    };
+  }
+  const account = await repo.findPasswordHash(deps.db, user.id);
+  if (!account || !(await verifyPassword(account.passwordHash, input.currentPassword))) {
+    const state = await deps.throttle.recordFailure(user.username, gate.attempt);
+    return state.locked
+      ? { ok: false, reason: "locked_out", retryAfterSeconds: state.retryAfterSeconds }
+      : { ok: false, reason: "wrong_current_password", failuresLeft: state.failuresLeft };
+  }
+  await deps.throttle.succeeded(user.username, input.ipAddress);
+
+  if (await verifyPassword(account.passwordHash, input.newPassword)) {
+    return { ok: false, reason: "same_as_current" };
+  }
+  const newHash = await hashPassword(input.newPassword);
+  const now = deps.now();
+
+  const otherSessionsEnded = await deps.transact(async (tx) => {
+    await repo.updatePassword(tx, user.id, newHash, now);
+    const ended = await repo.revokeUserSessions(tx, user.id, "PASSWORD_CHANGED", now, sessionId);
+    await recordAudit(tx, {
+      actor: { kind: "user", userId: user.id, role: primaryRole(user.roles) },
+      action: "account.passwordChanged",
+      resource: { type: "User", id: user.id },
+      ip: input.ipAddress,
+      metadata: { firstSignIn: account.mustChangePassword, otherSessionsEnded: ended },
+    });
+    return ended;
+  });
+  return { ok: true, otherSessionsEnded };
+}
+
+/** [VI] Kết quả đồng ý điều khoản. / [EN] Terms acceptance outcome. */
+export type AcceptTermsResult =
+  | { ok: true }
+  | { ok: false; reason: "no_session" }
+  | { ok: false; reason: "invalid_input" | "outdated_version" | "change_password_first" };
+
+/**
+ * [VI] Ghi nhận người dùng đồng ý điều khoản (3A). Chỉ nhận đúng phiên bản hiện hành, để không ai "đồng ý" một bản cũ
+ *      đang mở ở tab khác. Phải đổi mật khẩu tạm trước, để lời đồng ý chắc chắn là của chủ tài khoản.
+ *      Bấm hai lần không tạo hai dòng.
+ * [EN] Records that the user accepts the terms (3A). Only the current version is accepted, so nobody "accepts" an old
+ *      copy left open in another tab. The temporary password must be changed first, so the consent surely comes from
+ *      the account holder. Pressing twice does not create two rows.
+ * @req 3A, 8.2
+ */
+export async function acceptTerms(
+  deps: AccountsDeps,
+  token: string | undefined,
+  rawInput: AcceptTermsInput,
+): Promise<AcceptTermsResult> {
+  const parsed = AcceptTermsInput.safeParse(rawInput);
+  if (!parsed.success) return { ok: false, reason: "invalid_input" };
+  const input = parsed.data;
+
+  const lookup = await resolveSession(deps, token, { touch: true });
+  if (lookup.status !== "active") return { ok: false, reason: "no_session" };
+  const { user } = lookup.session;
+  if (input.termsVersion !== TERMS_VERSION) return { ok: false, reason: "outdated_version" };
+  if (user.pendingSteps.includes("change_password")) {
+    return { ok: false, reason: "change_password_first" };
+  }
+
+  const now = deps.now();
+  await deps.transact(async (tx) => {
+    const inserted = await repo.insertTermsAcceptance(tx, {
+      userId: user.id,
+      termsVersion: TERMS_VERSION,
+      acceptedAt: now,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+    });
+    if (!inserted) return;
+    await recordAudit(tx, {
+      actor: { kind: "user", userId: user.id, role: primaryRole(user.roles) },
+      action: "account.termsAccepted",
+      resource: { type: "User", id: user.id },
+      ip: input.ipAddress,
+      metadata: { termsVersion: TERMS_VERSION },
+    });
+  });
+  return { ok: true };
+}
+
+/**
+ * [VI] Vai trò ghi vào audit: vai trò cao nhất (danh sách đã xếp OWNER trước). / [EN] Role for audit: the highest one.
+ */
+function primaryRole(roles: readonly Role[]): Role {
+  const role = roles[0];
+  if (!role) throw new Error("[accounts] phiên không có vai trò / session without a role");
+  return role;
 }

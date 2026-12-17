@@ -7,6 +7,12 @@
 import type { Grant } from "@ttt/policy";
 import type { Role } from "@ttt/shared";
 
+/**
+ * [VI] Bước bắt buộc còn thiếu trước khi dùng app (3A, G1-08), theo đúng thứ tự phải làm.
+ * [EN] Mandatory steps still missing before the app can be used (3A, G1-08), in the order they must be done.
+ */
+export type OnboardingStep = "change_password" | "accept_terms";
+
 /** [VI] Người đang đăng nhập. / [EN] The signed-in user. */
 export interface SessionUserView {
   id: string;
@@ -14,6 +20,8 @@ export interface SessionUserView {
   displayName: string;
   /** [VI] Lần đầu đăng nhập phải đổi mật khẩu (G1-08). / [EN] Must change password on first sign-in (G1-08). */
   mustChangePassword: boolean;
+  /** [VI] Rỗng thì được vào app. / [EN] Empty means the app may be used. */
+  pendingSteps: OnboardingStep[];
   roles: Role[];
   grants: Grant[];
 }
@@ -39,6 +47,8 @@ export interface SessionRecord {
     displayName: string;
     mustChangePassword: boolean;
     roleGrants: { role: Role; branchId: string | null }[];
+    /** [VI] Lần đồng ý bản điều khoản hiện hành (0 hoặc 1 dòng). / [EN] Acceptance of the current terms (0 or 1 row). */
+    termsAcceptances: { id: string }[];
   };
 }
 
@@ -49,6 +59,9 @@ export interface SessionRecord {
  */
 export function toSessionView(record: SessionRecord, lastSeenAt = record.lastSeenAt): SessionView {
   const order: Role[] = ["OWNER", "STAFF", "TEACHER", "STUDENT"];
+  const pendingSteps: OnboardingStep[] = [];
+  if (record.user.mustChangePassword) pendingSteps.push("change_password");
+  if (record.user.termsAcceptances.length === 0) pendingSteps.push("accept_terms");
   const grants = [...record.user.roleGrants].sort(
     (a, b) => order.indexOf(a.role) - order.indexOf(b.role),
   );
@@ -59,6 +72,7 @@ export function toSessionView(record: SessionRecord, lastSeenAt = record.lastSee
       username: record.user.username,
       displayName: record.user.displayName,
       mustChangePassword: record.user.mustChangePassword,
+      pendingSteps,
       roles: grants.map((grant) => grant.role),
       grants: grants.map((grant) => ({ role: grant.role, branchId: grant.branchId })),
     },

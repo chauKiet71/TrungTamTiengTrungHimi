@@ -1,17 +1,19 @@
 /**
  * [VI] Chặn sớm: chưa có cookie phiên thì chuyển ngay về /dang-nhap (mục 9: mọi trang phải đăng nhập), kèm `tiep`
  *      để đăng nhập xong quay lại đúng chỗ. Đây chỉ là kiểm tra lạc quan; kiểm thật (phiên còn sống, chưa hết giờ)
- *      nằm ở `requireSession()` trên từng trang. Webhook SePay (G2-16) sẽ là ngoại lệ duy nhất.
+ *      nằm ở `requireSession()` trên từng trang. Trang công khai: /dang-nhap, /dieu-khoan (điều khoản sử dụng, để phụ
+ *      huynh đọc trước khi đồng ý), và sau này webhook SePay (G2-16).
  * [EN] Early gate: without a session cookie, redirect straight to /dang-nhap (section 9: every page needs sign-in),
  *      with `tiep` so the user lands back where they were. This is only an optimistic check; the real one (session
- *      alive, not idle) is `requireSession()` on each page. The SePay webhook (G2-16) will be the only exception.
+ *      alive, not idle) is `requireSession()` on each page. Public pages: /dang-nhap, /dieu-khoan (terms of use, so
+ *      parents can read them before consenting), and later the SePay webhook (G2-16).
  * @req 3A, 9
  * @see ADR-0005
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "./lib/session-cookie";
 
-const PUBLIC_PATHS = new Set(["/dang-nhap"]);
+const PUBLIC_PATHS = new Set(["/dang-nhap", "/dieu-khoan"]);
 
 /**
  * [VI] Chuyển người chưa đăng nhập sang trang đăng nhập. / [EN] Sends signed-out visitors to the sign-in page.

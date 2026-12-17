@@ -55,11 +55,10 @@ export function peekSessionLookup(): Promise<SessionLookup> {
 }
 
 /**
- * [VI] Bắt buộc đã đăng nhập. Không có phiên thì chuyển sang trang đăng nhập và không chạy tiếp.
- * [EN] Requires a signed-in user. Without a session it redirects to sign-in and never returns.
- * @req 3A
+ * [VI] Phiên còn sống, kể cả khi chưa xong các bước lần đầu. Hết phiên thì về trang đăng nhập kèm lý do.
+ * [EN] A live session, even before the first-sign-in steps are done. An ended session goes to sign-in with the reason.
  */
-export async function requireSession(): Promise<SessionView> {
+async function requireLiveSession(): Promise<SessionView> {
   const lookup = await getSessionLookup();
   if (lookup.status === "active") return lookup.session;
   redirect(
@@ -67,4 +66,26 @@ export async function requireSession(): Promise<SessionView> {
       ? `/dang-nhap?ly-do=${endReasonToParam(lookup.reason)}`
       : "/dang-nhap",
   );
+}
+
+/**
+ * [VI] Bắt buộc đã đăng nhập và đã xong hai bước lần đầu (đổi mật khẩu, đồng ý điều khoản; 3A). Chưa xong thì chuyển
+ *      sang /bat-dau. Mọi trang trong app gọi hàm này.
+ * [EN] Requires a signed-in user who has finished both first-sign-in steps (password change, terms; 3A). Otherwise it
+ *      redirects to /bat-dau. Every page inside the app calls this.
+ * @req 3A
+ */
+export async function requireSession(): Promise<SessionView> {
+  const session = await requireLiveSession();
+  if (session.user.pendingSteps.length > 0) redirect("/bat-dau");
+  return session;
+}
+
+/**
+ * [VI] Dành riêng cho trang /bat-dau: cần đăng nhập nhưng chưa cần xong các bước.
+ * [EN] For the /bat-dau page only: requires sign-in but not the finished steps.
+ * @req 3A
+ */
+export function requireOnboardingSession(): Promise<SessionView> {
+  return requireLiveSession();
 }

@@ -359,6 +359,9 @@ importers:
 
   packages/domain:
     dependencies:
+      '@ttt/audit':
+        specifier: workspace:*
+        version: link:../audit
       '@ttt/crypto':
         specifier: workspace:*
         version: link:../crypto

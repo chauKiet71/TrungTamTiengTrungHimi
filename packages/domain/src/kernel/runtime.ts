@@ -8,7 +8,7 @@
  * @req 11
  * @see ADR-0001, ADR-0002
  */
-import { createDbClient, type DbClient, type ModuleDb } from "@ttt/db";
+import { createDbClient, type DbClient, type ModuleDb, type Prisma } from "@ttt/db";
 import { createClient } from "redis";
 
 export type { DbClient, ModuleDb };
@@ -42,6 +42,24 @@ function requireEnv(name: string): string {
 export function getDb(): DbClient {
   cache.db ??= createDbClient({ connectionString: requireEnv("DATABASE_URL") });
   return cache.db;
+}
+
+/** [VI] Client bên trong một transaction. / [EN] The client inside a transaction. */
+export type TxClient = Prisma.TransactionClient;
+
+/** [VI] Hàm chạy một khối việc trong một transaction. / [EN] Runs a unit of work inside one transaction. */
+export type Transact = <T>(work: (tx: TxClient) => Promise<T>) => Promise<T>;
+
+/**
+ * [VI] Unit of work (ADR-0002 mục 4): mọi ghi trong `work` cùng thành công hoặc cùng hủy. Service nhận hàm này qua
+ *      deps, thu hẹp `tx` về `ModuleDb` của mình và của audit trước khi đưa xuống repo.
+ * [EN] Unit of work (ADR-0002 section 4): every write in `work` commits or rolls back together. Services receive this
+ *      through deps and narrow `tx` to their own `ModuleDb` and the audit one before handing it to repos.
+ * @req 11
+ * @see ADR-0002
+ */
+export function transactionRunner(db: DbClient): Transact {
+  return (work) => db.$transaction((tx) => work(tx));
 }
 
 /**

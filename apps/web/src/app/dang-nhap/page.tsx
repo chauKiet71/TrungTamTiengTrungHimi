@@ -8,6 +8,7 @@
  * @req 3A, 10
  */
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BrandSeal } from "@/components/ui";
@@ -48,6 +49,14 @@ export default function SignInPage({ searchParams }: PageProps<"/dang-nhap">) {
             <p>
               <span className="font-semibold text-ink">Chưa có tài khoản?</span> Trung tâm tạo tài
               khoản khi bạn nhập học, không có đăng ký trực tuyến.
+            </p>
+            <p>
+              <Link
+                href="/dieu-khoan"
+                className="font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+              >
+                Điều khoản sử dụng
+              </Link>
             </p>
           </div>
         </div>
