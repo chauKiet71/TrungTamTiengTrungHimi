@@ -24,6 +24,8 @@ catalog:
   dependency-cruiser: ^18.9.1
   eslint: ^10.17.0
   eslint-config-next: 16.5.3
+  # [VI] Luật hook React cho packages/ui (cùng bản eslint-config-next đang dùng). / [EN] React hooks rules for packages/ui (same version eslint-config-next uses).
+  eslint-plugin-react-hooks: ^7.1.1
   globals: ^17.15.0
   lucide-react: ^1.94.0
   next: 16.5.3

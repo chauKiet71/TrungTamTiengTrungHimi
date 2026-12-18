@@ -1,0 +1,50 @@
+/**
+ * [VI] Test menu theo vai trò, mục đang mở, chia thanh dưới đáy và lệnh tìm kiếm.
+ * [EN] Tests for role menus, the active item, the bottom-bar split and search commands.
+ * @req 10
+ */
+import { describe, expect, it } from "vitest";
+import { Home } from "lucide-react";
+import { BOTTOM_NAV_MAX, commandsFor, isActive, navFor, splitForBottomNav } from "./navigation";
+
+describe("navigation", () => {
+  it("menu theo vai trò, admin thắng khi nhiều vai trò / menus by role, admin wins", () => {
+    expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/tai-khoan");
+    expect(navFor(["STAFF", "TEACHER"]).map((i) => i.href)).toContain("/quan-tri/tai-khoan");
+    expect(navFor(["TEACHER"]).map((i) => i.label)).toEqual(["Hôm nay", "Tôi"]);
+    expect(navFor(["STUDENT"]).map((i) => i.href)).toEqual(["/", "/tai-khoan"]);
+  });
+
+  it("không vai trò nào vượt quá 5 mục / no role exceeds 5 items", () => {
+    for (const roles of [["OWNER"], ["STAFF"], ["TEACHER"], ["STUDENT"]] as const) {
+      expect(navFor(roles).length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
+    }
+  });
+
+  it("mục đang mở khớp trang con, không khớp nửa chừng / active matches sub-pages only", () => {
+    expect(isActive("/", "/")).toBe(true);
+    expect(isActive("/quan-tri/tai-khoan", "/")).toBe(false);
+    expect(isActive("/tai-khoan/bao-mat", "/tai-khoan")).toBe(true);
+    expect(isActive("/quan-tri/tai-khoan", "/tai-khoan")).toBe(false);
+    expect(isActive("/tai-khoan-x", "/tai-khoan")).toBe(false);
+    expect(isActive("/quan-tri/tai-khoan/tao-moi", "/quan-tri/tai-khoan")).toBe(true);
+  });
+
+  it("quá 5 mục thì gom vào Thêm / over 5 items go under More", () => {
+    const item = (n: number) => ({ href: `/${String(n)}`, label: String(n), icon: Home });
+    const seven = Array.from({ length: 7 }, (_, i) => item(i));
+    expect(splitForBottomNav(seven).shown).toHaveLength(4);
+    expect(splitForBottomNav(seven).more).toHaveLength(3);
+    expect(splitForBottomNav(seven.slice(0, 5)).more).toHaveLength(0);
+  });
+
+  it("lệnh tạo tài khoản chỉ có cho admin / create-account command is admin only", () => {
+    const ids = (roles: Parameters<typeof commandsFor>[0]) => commandsFor(roles).map((c) => c.id);
+    expect(ids(["STAFF"])).toContain("action:create-account");
+    expect(ids(["STUDENT"])).not.toContain("action:create-account");
+    expect(ids(["STUDENT"])).toContain("theme:dark");
+    expect(
+      commandsFor(["TEACHER"]).every((c) => c.href !== undefined || c.id.startsWith("theme:")),
+    ).toBe(true);
+  });
+});

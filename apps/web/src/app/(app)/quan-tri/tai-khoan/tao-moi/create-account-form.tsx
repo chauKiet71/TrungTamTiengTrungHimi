@@ -46,7 +46,7 @@ import {
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
-import { Button, FIELD_CLASS, NoticeBox, cx } from "@/components/ui";
+import { Button, FIELD_CLASS, NoticeBox, cx } from "@ttt/ui";
 import {
   createAccountAction,
   suggestUsernameAction,

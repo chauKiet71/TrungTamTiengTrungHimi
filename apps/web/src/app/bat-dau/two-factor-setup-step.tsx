@@ -14,7 +14,7 @@ import { useActionState, useEffect, useId, useRef, useState, type ReactNode } fr
 import { APP_CODE_DIGITS, CodeField } from "@/components/code-field";
 import { CopyButton } from "@/components/copy-button";
 import { RecoveryCodes } from "@/components/recovery-codes";
-import { Button, NoticeBox } from "@/components/ui";
+import { Button, NoticeBox } from "@ttt/ui";
 import { confirmTwoFactorAction, type TwoFactorSetupState } from "@/lib/onboarding-actions";
 import { groupSecret, noticeForTwoFactorFailure } from "@/lib/onboarding-messages";
 

@@ -13,7 +13,7 @@
 import { Clock } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { idleSignOutAction, keepAliveAction, signOutAction } from "@/lib/auth-actions";
-import { Button } from "./ui";
+import { Button } from "@ttt/ui";
 
 const WARN_BEFORE_MS = 60_000;
 const HEARTBEAT_MS = 2 * 60_000;

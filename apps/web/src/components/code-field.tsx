@@ -7,7 +7,7 @@
  */
 "use client";
 import { useId, type Ref } from "react";
-import { FIELD_CLASS, cx } from "./ui";
+import { FIELD_CLASS, cx } from "@ttt/ui";
 
 /** [VI] Số chữ số của mã từ ứng dụng. / [EN] Digits in an app code. */
 export const APP_CODE_DIGITS = 6;

@@ -8,7 +8,7 @@
  */
 import { TERMS } from "@ttt/domain/accounts/client";
 import { Clock3, EyeOff, MessageSquareText } from "lucide-react";
-import { cx } from "./ui";
+import { cx } from "@ttt/ui";
 
 const KEY_POINT_ICONS = [MessageSquareText, EyeOff, Clock3] as const;
 

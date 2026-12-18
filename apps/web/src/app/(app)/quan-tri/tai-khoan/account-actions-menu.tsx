@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
-import { Button, NoticeBox, cx } from "@/components/ui";
+import { Button, NoticeBox, cx } from "@ttt/ui";
 import { accountOpAction, type AccountOpState } from "@/lib/account-actions";
 import {
   OP_COPY,

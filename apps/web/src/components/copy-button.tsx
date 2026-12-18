@@ -8,7 +8,7 @@
 "use client";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "./ui";
+import { Button } from "@ttt/ui";
 
 /**
  * [VI] Nút sao chép `text` vào bộ nhớ tạm. / [EN] Button that copies `text` to the clipboard.

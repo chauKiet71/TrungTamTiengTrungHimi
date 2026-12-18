@@ -8,7 +8,7 @@
 "use client";
 import { ArrowRight, ExternalLink, LoaderCircle } from "lucide-react";
 import { useActionState, useId, type ReactNode } from "react";
-import { Button, NoticeBox } from "@/components/ui";
+import { Button, NoticeBox } from "@ttt/ui";
 import { acceptTermsAction, type TermsStepState } from "@/lib/onboarding-actions";
 import { noticeForTermsFailure } from "@/lib/onboarding-messages";
 

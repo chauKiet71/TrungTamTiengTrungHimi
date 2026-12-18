@@ -1,0 +1,153 @@
+/**
+ * [VI] Menu điều hướng theo vai trò, một chỗ duy nhất: thanh bên (máy tính) và thanh dưới đáy (điện thoại) cùng đọc từ
+ *      đây, ô tìm kiếm `Ctrl+K` cũng lấy danh sách "Đi tới" từ đây. Chỉ ghi trang đã có thật; task sau thêm trang nào
+ *      thì thêm một dòng vào đây (ví dụ G2-05 thêm "Lớp & lịch"). Mỗi vai trò tối đa 5 mục để vừa thanh dưới đáy.
+ * [EN] Role-based navigation in one place: the sidebar (desktop) and bottom bar (phones) both read from here, and the
+ *      `Ctrl+K` search takes its "Go to" list from here too. Only pages that exist are listed; a later task adds one
+ *      line here for each new page (e.g. G2-05 adds "Classes & schedule"). At most 5 items per role to fit the bottom bar.
+ * @req 10, 7
+ * @see implementation-plan 2A.1, 2A.2
+ */
+import { isAdminRole, type Role } from "@ttt/shared";
+import type { CommandItem } from "@ttt/ui";
+import {
+  FileSignature,
+  Home,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+  UserPlus,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+/** [VI] Một mục menu. / [EN] One menu item. */
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+/** [VI] Số mục tối đa trên thanh dưới đáy. / [EN] Maximum items on the bottom bar. */
+export const BOTTOM_NAV_MAX = 5;
+
+const ME: NavItem = { href: "/tai-khoan", label: "Tôi", icon: UserRound };
+
+// [VI] Menu admin (Chủ TT, Giáo vụ). Quyền thật vẫn kiểm ở từng trang (ma trận mục 7). / [EN] Admin menu; each page still checks permissions (section 7 matrix).
+const ADMIN_NAV: readonly NavItem[] = [
+  { href: "/", label: "Trang chủ", icon: Home },
+  { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
+  { href: "/quan-tri/dong-y-phu-huynh", label: "Đồng ý PH", icon: FileSignature },
+  ME,
+];
+
+const TEACHER_NAV: readonly NavItem[] = [{ href: "/", label: "Hôm nay", icon: Home }, ME];
+const STUDENT_NAV: readonly NavItem[] = [{ href: "/", label: "Trang chủ", icon: Home }, ME];
+
+/**
+ * [VI] Menu của một người theo vai trò. Người nhiều vai trò lấy menu của vai trò cao nhất (admin > GV > HV).
+ * [EN] A person's menu by role. Someone with several roles gets the highest role's menu (admin > teacher > student).
+ * @req 10, 7
+ */
+export function navFor(roles: readonly Role[]): readonly NavItem[] {
+  if (roles.some(isAdminRole)) return ADMIN_NAV;
+  if (roles.includes("TEACHER")) return TEACHER_NAV;
+  return STUDENT_NAV;
+}
+
+/**
+ * [VI] Mục có đang được mở không: trang chủ phải khớp đúng "/", mục khác khớp cả trang con ("/tai-khoan/bao-mat" thuộc
+ *      "Tôi"), nhưng không khớp nửa chừng ("/tai-khoan-x" không thuộc "/tai-khoan").
+ * [EN] Whether an item is the current one: home must match "/" exactly, others also match sub-pages
+ *      ("/tai-khoan/bao-mat" belongs to "Tôi") but never a partial segment ("/tai-khoan-x" is not "/tai-khoan").
+ * @req 10
+ */
+export function isActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * [VI] Chia menu cho thanh dưới đáy: vừa thì hiện hết; quá 5 mục thì hiện 4 mục đầu và gom phần còn lại vào "Thêm".
+ * [EN] Splits the menu for the bottom bar: show all when it fits; over 5 items show the first 4 and put the rest under
+ *      "More".
+ * @req 10
+ */
+export function splitForBottomNav(items: readonly NavItem[]): {
+  shown: NavItem[];
+  more: NavItem[];
+} {
+  if (items.length <= BOTTOM_NAV_MAX) return { shown: [...items], more: [] };
+  return { shown: items.slice(0, BOTTOM_NAV_MAX - 1), more: items.slice(BOTTOM_NAV_MAX - 1) };
+}
+
+/** [VI] Mã lệnh đổi giao diện trong ô tìm kiếm. / [EN] Theme command ids in the search box. */
+export const THEME_COMMANDS = {
+  "theme:light": "light",
+  "theme:dark": "dark",
+  "theme:system": "system",
+} as const;
+
+/**
+ * [VI] Lệnh có sẵn trong ô `Ctrl+K`: đi tới các trang trong menu, việc hay làm, đổi giao diện.
+ * [EN] Built-in `Ctrl+K` commands: go to the menu pages, common actions, switch theme.
+ * @req 10
+ */
+export function commandsFor(roles: readonly Role[]): CommandItem[] {
+  const goTo = navFor(roles).map<CommandItem>((item) => ({
+    id: `nav:${item.href}`,
+    label: item.href === "/tai-khoan" ? "Tài khoản của tôi" : item.label,
+    group: "Đi tới",
+    icon: item.icon,
+    href: item.href,
+    keywords: item.href === "/" ? "trang chu hom nay" : item.href.replaceAll("-", " "),
+  }));
+  const actions: CommandItem[] = [
+    ...(roles.some(isAdminRole)
+      ? [
+          {
+            id: "action:create-account",
+            label: "Tạo tài khoản",
+            group: "Thao tác",
+            icon: UserPlus,
+            href: "/quan-tri/tai-khoan/tao-moi",
+            keywords: "them nguoi dung hoc vien giao vien moi",
+          },
+        ]
+      : []),
+    {
+      id: "action:security",
+      label: "Bảo mật tài khoản",
+      group: "Thao tác",
+      icon: ShieldCheck,
+      href: "/tai-khoan/bao-mat",
+      keywords: "ma du phong 2fa xac thuc hai lop",
+    },
+  ];
+  const theme: CommandItem[] = [
+    {
+      id: "theme:light",
+      label: "Giao diện sáng",
+      group: "Giao diện",
+      icon: Sun,
+      keywords: "che do nen sang",
+    },
+    {
+      id: "theme:dark",
+      label: "Giao diện tối",
+      group: "Giao diện",
+      icon: Moon,
+      keywords: "che do nen toi dark",
+    },
+    {
+      id: "theme:system",
+      label: "Giao diện theo máy",
+      group: "Giao diện",
+      icon: Monitor,
+      keywords: "che do he thong tu dong",
+    },
+  ];
+  return [...goTo, ...actions, ...theme];
+}

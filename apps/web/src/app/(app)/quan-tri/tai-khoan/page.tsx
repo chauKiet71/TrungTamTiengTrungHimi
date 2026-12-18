@@ -29,10 +29,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AppHeader } from "@/components/app-header";
-import { IdleGuard } from "@/components/idle-guard";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
-import { FIELD_CLASS, cx } from "@/components/ui";
+import { FIELD_CLASS, cx } from "@ttt/ui";
 import { STATUS_BADGE, minutesLeft, type RoleKey, type StatusKey } from "@/lib/account-messages";
 import { requireSession } from "@/lib/session";
 import { AccountActionsMenu } from "./account-actions-menu";
@@ -138,146 +136,140 @@ async function AccountsScreen({
   const filtered = Boolean(filters.q || filters.role || filters.status);
 
   return (
-    <div className="min-h-dvh">
-      <AppHeader displayName={session.user.displayName} />
-
-      <main className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+    <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <Link
+        href="/"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        Trang chủ
+      </Link>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl leading-tight">Tài khoản</h1>
+          <p className="mt-2 max-w-prose text-muted">
+            Tạo tài khoản, khóa khi cần, đặt lại mật khẩu cho người quên.
+          </p>
+        </div>
         <Link
-          href="/"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
+          href={`${PAGE}/tao-moi`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-ctl bg-primary px-4 text-[15px] font-semibold text-primary-fg transition-opacity duration-150 hover:opacity-90"
         >
-          <ArrowLeft className="size-4" aria-hidden />
-          Trang chủ
+          <UserPlus className="size-5" aria-hidden />
+          Tạo tài khoản
         </Link>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-heading text-3xl leading-tight">Tài khoản</h1>
-            <p className="mt-2 max-w-prose text-muted">
-              Tạo tài khoản, khóa khi cần, đặt lại mật khẩu cho người quên.
-            </p>
-          </div>
-          <Link
-            href={`${PAGE}/tao-moi`}
-            className="inline-flex min-h-11 items-center gap-2 rounded-ctl bg-primary px-4 text-[15px] font-semibold text-primary-fg transition-opacity duration-150 hover:opacity-90"
-          >
-            <UserPlus className="size-5" aria-hidden />
-            Tạo tài khoản
-          </Link>
+      </div>
+
+      {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} /> : null}
+
+      <section aria-label="Bộ lọc" className="mt-8 space-y-3">
+        <form action={PAGE} role="search" className="relative">
+          {filters.role ? (
+            <input type="hidden" name="vai-tro" value={ROLE_PARAM[filters.role]} />
+          ) : null}
+          {filters.status ? (
+            <input type="hidden" name="trang-thai" value={STATUS_PARAM[filters.status]} />
+          ) : null}
+          <label htmlFor="account-search" className="sr-only">
+            Tìm theo họ tên hoặc tên đăng nhập
+          </label>
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
+          <input
+            id="account-search"
+            name="q"
+            type="search"
+            defaultValue={filters.q}
+            maxLength={64}
+            placeholder="Tìm theo họ tên hoặc tên đăng nhập"
+            autoComplete="off"
+            className={cx(FIELD_CLASS, "pl-11")}
+          />
+        </form>
+        <FilterChips
+          label="Vai trò"
+          options={[
+            {
+              label: "Tất cả",
+              href: listHref(filters, { role: undefined }),
+              active: !filters.role,
+            },
+            ...ROLES.map((role) => ({
+              label: ROLE_LABEL_VI[role],
+              href: listHref(filters, { role }),
+              active: filters.role === role,
+            })),
+          ]}
+        />
+        <FilterChips
+          label="Trạng thái"
+          options={[
+            {
+              label: "Mọi trạng thái",
+              href: listHref(filters, { status: undefined }),
+              active: !filters.status,
+            },
+            ...STATUSES.map((status) => ({
+              label: STATUS_BADGE[status].label,
+              href: listHref(filters, { status }),
+              active: filters.status === status,
+            })),
+          ]}
+        />
+      </section>
+
+      <section aria-labelledby="list-title" className="mt-6">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="list-title" className="font-heading text-xl">
+            {filtered ? "Kết quả" : "Mọi tài khoản"}
+          </h2>
+          <span className="text-sm text-muted tabular-nums">{list.total} tài khoản</span>
         </div>
 
-        {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} /> : null}
-
-        <section aria-label="Bộ lọc" className="mt-8 space-y-3">
-          <form action={PAGE} role="search" className="relative">
-            {filters.role ? (
-              <input type="hidden" name="vai-tro" value={ROLE_PARAM[filters.role]} />
+        {list.rows.length === 0 ? (
+          <div className="mt-4 flex flex-col items-center rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center">
+            <span className="grid size-12 place-items-center rounded-full bg-surface-2 text-muted">
+              <Users className="size-6" aria-hidden />
+            </span>
+            <p className="mt-3 font-semibold">
+              {filtered ? "Không có tài khoản nào khớp." : "Chưa có tài khoản nào."}
+            </p>
+            {filtered ? (
+              <Link
+                href={PAGE}
+                className="mt-2 inline-flex min-h-11 items-center rounded-ctl px-2 text-sm font-semibold text-brand underline-offset-4 hover:underline"
+              >
+                Bỏ bộ lọc
+              </Link>
             ) : null}
-            {filters.status ? (
-              <input type="hidden" name="trang-thai" value={STATUS_PARAM[filters.status]} />
-            ) : null}
-            <label htmlFor="account-search" className="sr-only">
-              Tìm theo họ tên hoặc tên đăng nhập
-            </label>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted"
-              aria-hidden
-            />
-            <input
-              id="account-search"
-              name="q"
-              type="search"
-              defaultValue={filters.q}
-              maxLength={64}
-              placeholder="Tìm theo họ tên hoặc tên đăng nhập"
-              autoComplete="off"
-              className={cx(FIELD_CLASS, "pl-11")}
-            />
-          </form>
-          <FilterChips
-            label="Vai trò"
-            options={[
-              {
-                label: "Tất cả",
-                href: listHref(filters, { role: undefined }),
-                active: !filters.role,
-              },
-              ...ROLES.map((role) => ({
-                label: ROLE_LABEL_VI[role],
-                href: listHref(filters, { role }),
-                active: filters.role === role,
-              })),
-            ]}
-          />
-          <FilterChips
-            label="Trạng thái"
-            options={[
-              {
-                label: "Mọi trạng thái",
-                href: listHref(filters, { status: undefined }),
-                active: !filters.status,
-              },
-              ...STATUSES.map((status) => ({
-                label: STATUS_BADGE[status].label,
-                href: listHref(filters, { status }),
-                active: filters.status === status,
-              })),
-            ]}
-          />
-        </section>
-
-        <section aria-labelledby="list-title" className="mt-6">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="list-title" className="font-heading text-xl">
-              {filtered ? "Kết quả" : "Mọi tài khoản"}
-            </h2>
-            <span className="text-sm text-muted tabular-nums">{list.total} tài khoản</span>
           </div>
+        ) : (
+          <AccountTable rows={list.rows} />
+        )}
 
-          {list.rows.length === 0 ? (
-            <div className="mt-4 flex flex-col items-center rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center">
-              <span className="grid size-12 place-items-center rounded-full bg-surface-2 text-muted">
-                <Users className="size-6" aria-hidden />
-              </span>
-              <p className="mt-3 font-semibold">
-                {filtered ? "Không có tài khoản nào khớp." : "Chưa có tài khoản nào."}
-              </p>
-              {filtered ? (
-                <Link
-                  href={PAGE}
-                  className="mt-2 inline-flex min-h-11 items-center rounded-ctl px-2 text-sm font-semibold text-brand underline-offset-4 hover:underline"
-                >
-                  Bỏ bộ lọc
-                </Link>
-              ) : null}
-            </div>
-          ) : (
-            <AccountTable rows={list.rows} />
-          )}
-
-          {list.pageCount > 1 ? (
-            <nav
-              aria-label="Phân trang"
-              className="mt-4 flex items-center justify-between gap-3 text-sm"
-            >
-              <PageLink
-                href={listHref(filters, { page: list.page - 1 })}
-                disabled={list.page <= 1}
-                direction="prev"
-              />
-              <span className="text-muted tabular-nums">
-                Trang {list.page}/{list.pageCount}
-              </span>
-              <PageLink
-                href={listHref(filters, { page: list.page + 1 })}
-                disabled={list.page >= list.pageCount}
-                direction="next"
-              />
-            </nav>
-          ) : null}
-        </section>
-      </main>
-
-      <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
+        {list.pageCount > 1 ? (
+          <nav
+            aria-label="Phân trang"
+            className="mt-4 flex items-center justify-between gap-3 text-sm"
+          >
+            <PageLink
+              href={listHref(filters, { page: list.page - 1 })}
+              disabled={list.page <= 1}
+              direction="prev"
+            />
+            <span className="text-muted tabular-nums">
+              Trang {list.page}/{list.pageCount}
+            </span>
+            <PageLink
+              href={listHref(filters, { page: list.page + 1 })}
+              disabled={list.page >= list.pageCount}
+              direction="next"
+            />
+          </nav>
+        ) : null}
+      </section>
     </div>
   );
 }
@@ -363,7 +355,7 @@ function PageLink({
  */
 function AccountTable({ rows }: { rows: AccountRow[] }) {
   return (
-    <div className="mt-4 overflow-hidden rounded-card border border-line bg-surface shadow-card">
+    <div className="mt-4 overflow-x-auto rounded-card border border-line bg-surface shadow-card">
       <table className="w-full text-left text-sm">
         <thead className="hidden bg-surface-2 text-xs font-semibold tracking-wide text-muted uppercase md:table-header-group">
           <tr>
@@ -483,8 +475,7 @@ function AccountRowView({ row }: { row: AccountRow }) {
  */
 function AccountsSkeleton() {
   return (
-    <div className="min-h-dvh" aria-hidden>
-      <div className="h-16 border-b border-line bg-surface" />
+    <div aria-hidden>
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-10 sm:px-6">
         <div className="skeleton h-4 w-24 rounded" />
         <div className="skeleton h-9 w-56 rounded" />

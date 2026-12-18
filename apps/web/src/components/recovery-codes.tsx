@@ -9,7 +9,7 @@
 import { Check, Download, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CopyButton } from "./copy-button";
-import { Button } from "./ui";
+import { Button } from "@ttt/ui";
 
 /**
  * [VI] Danh sách mã kèm nút chép, tải về và xác nhận đã lưu. `notice` hiện trên cùng; `onDone` chạy khi bấm nút cuối.

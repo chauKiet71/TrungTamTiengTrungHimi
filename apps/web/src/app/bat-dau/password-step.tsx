@@ -12,7 +12,7 @@ import { checkNewPassword, passwordLength } from "@ttt/domain/accounts/client";
 import { Check, Circle, KeyRound, LoaderCircle, Lightbulb, X } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { PasswordField } from "@/components/password-field";
-import { Button, NoticeBox, cx } from "@/components/ui";
+import { Button, NoticeBox, cx } from "@ttt/ui";
 import { changePasswordAction, type PasswordStepState } from "@/lib/onboarding-actions";
 import { PASSWORD_RULE_LABEL, noticeForPasswordFailure } from "@/lib/onboarding-messages";
 

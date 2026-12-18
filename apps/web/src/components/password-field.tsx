@@ -8,7 +8,7 @@
 "use client";
 import { Eye, EyeOff } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
-import { FIELD_CLASS, cx } from "./ui";
+import { FIELD_CLASS, cx } from "@ttt/ui";
 
 /**
  * [VI] Ô mật khẩu có nhãn. `describedBy` nối thêm id lời nhắn lỗi của form; `hint` hiện dưới nhãn.

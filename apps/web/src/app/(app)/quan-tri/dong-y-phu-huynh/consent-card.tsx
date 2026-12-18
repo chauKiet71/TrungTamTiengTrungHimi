@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { APP_CODE_DIGITS, CodeField } from "@/components/code-field";
-import { Button, FIELD_CLASS, NoticeBox, cx } from "@/components/ui";
+import { Button, FIELD_CLASS, NoticeBox, cx } from "@ttt/ui";
 import {
   confirmConsentCodeAction,
   recordPaperConsentAction,

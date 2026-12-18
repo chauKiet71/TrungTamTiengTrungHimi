@@ -11,7 +11,7 @@
 import { LoaderCircle, LogIn } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { PasswordField } from "@/components/password-field";
-import { Button, FIELD_CLASS, NoticeBox } from "@/components/ui";
+import { Button, FIELD_CLASS, NoticeBox } from "@ttt/ui";
 import { signInAction, type SignInState } from "@/lib/auth-actions";
 import { noticeForFailure, type Notice } from "@/lib/auth-messages";
 

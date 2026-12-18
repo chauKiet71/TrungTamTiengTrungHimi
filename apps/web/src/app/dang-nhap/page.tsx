@@ -11,7 +11,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { BrandSeal } from "@/components/ui";
+import { BrandSeal } from "@ttt/ui";
 import { noticeForParam, safeNextPath } from "@/lib/auth-messages";
 import { peekSessionLookup } from "@/lib/session";
 import { LoginForm } from "./login-form";

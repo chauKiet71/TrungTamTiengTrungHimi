@@ -12,8 +12,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AppHeader } from "@/components/app-header";
-import { IdleGuard } from "@/components/idle-guard";
 import { requireSession } from "@/lib/session";
 import { CreateAccountForm } from "./create-account-form";
 
@@ -45,27 +43,21 @@ async function CreateScreen() {
   const today = VN_DATE.format(new Date());
 
   return (
-    <div className="min-h-dvh">
-      <AppHeader displayName={session.user.displayName} />
+    <div className="rise mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
+      <Link
+        href="/quan-tri/tai-khoan"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        Tài khoản
+      </Link>
+      <h1 className="mt-2 font-heading text-3xl leading-tight">Tạo tài khoản</h1>
+      <p className="mt-2 max-w-prose text-muted">
+        Hệ thống tạo mật khẩu tạm và chỉ hiện một lần. Người dùng phải đổi mật khẩu ở lần đăng nhập
+        đầu.
+      </p>
 
-      <main className="rise mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
-        <Link
-          href="/quan-tri/tai-khoan"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          Tài khoản
-        </Link>
-        <h1 className="mt-2 font-heading text-3xl leading-tight">Tạo tài khoản</h1>
-        <p className="mt-2 max-w-prose text-muted">
-          Hệ thống tạo mật khẩu tạm và chỉ hiện một lần. Người dùng phải đổi mật khẩu ở lần đăng
-          nhập đầu.
-        </p>
-
-        <CreateAccountForm roles={options.roles} branches={options.branches} today={today} />
-      </main>
-
-      <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
+      <CreateAccountForm roles={options.roles} branches={options.branches} today={today} />
     </div>
   );
 }
@@ -75,8 +67,7 @@ async function CreateScreen() {
  */
 function CreateSkeleton() {
   return (
-    <div className="min-h-dvh" aria-hidden>
-      <div className="h-16 border-b border-line bg-surface" />
+    <div aria-hidden>
       <div className="mx-auto max-w-2xl space-y-4 px-4 py-10 sm:px-6">
         <div className="skeleton h-4 w-24 rounded" />
         <div className="skeleton h-9 w-56 rounded" />

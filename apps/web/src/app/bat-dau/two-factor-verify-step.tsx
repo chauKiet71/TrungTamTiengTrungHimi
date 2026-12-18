@@ -9,7 +9,7 @@
 import { KeyRound, LoaderCircle, ShieldCheck, Smartphone } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { APP_CODE_DIGITS, CodeField } from "@/components/code-field";
-import { Button, NoticeBox } from "@/components/ui";
+import { Button, NoticeBox } from "@ttt/ui";
 import { verifyTwoFactorAction, type TwoFactorVerifyState } from "@/lib/onboarding-actions";
 import { noticeForTwoFactorFailure } from "@/lib/onboarding-messages";
 

@@ -11,7 +11,7 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { APP_CODE_DIGITS, CodeField } from "@/components/code-field";
 import { RecoveryCodes } from "@/components/recovery-codes";
-import { Button, NoticeBox } from "@/components/ui";
+import { Button, NoticeBox } from "@ttt/ui";
 import { regenerateRecoveryCodesAction, type RegenerateState } from "@/lib/account-actions";
 import { noticeForRegenerateFailure } from "@/lib/account-messages";
 

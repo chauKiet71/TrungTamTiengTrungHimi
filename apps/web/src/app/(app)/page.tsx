@@ -23,8 +23,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { AppHeader } from "@/components/app-header";
-import { IdleGuard } from "@/components/idle-guard";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
 import { requireSession } from "@/lib/session";
 
@@ -90,68 +88,62 @@ async function Home() {
   ];
 
   return (
-    <div className="min-h-dvh">
-      <AppHeader displayName={user.displayName} />
+    <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <p className="text-sm font-semibold tracking-wide text-brand uppercase">
+        {user.roles.map((role) => ROLE_LABEL_VI[role]).join(" · ")}
+      </p>
+      <h1 className="mt-2 font-heading text-3xl leading-tight sm:text-4xl">
+        {greeting(new Date())}, {user.displayName}
+      </h1>
+      <p className="mt-2 max-w-prose text-muted">
+        Bảng điều khiển của bạn đang được hoàn thiện. Các mục dưới đây sẽ lần lượt có mặt.
+      </p>
 
-      <main className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
-        <p className="text-sm font-semibold tracking-wide text-brand uppercase">
-          {user.roles.map((role) => ROLE_LABEL_VI[role]).join(" · ")}
-        </p>
-        <h1 className="mt-2 font-heading text-3xl leading-tight sm:text-4xl">
-          {greeting(new Date())}, {user.displayName}
-        </h1>
-        <p className="mt-2 max-w-prose text-muted">
-          Bảng điều khiển của bạn đang được hoàn thiện. Các mục dưới đây sẽ lần lượt có mặt.
-        </p>
+      {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} showLink /> : null}
 
-        {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} showLink /> : null}
-
-        {consentWaiting !== null ? (
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
-            <AdminTile
-              href="/quan-tri/tai-khoan"
-              icon={<Users className="size-5" aria-hidden />}
-              title="Tài khoản"
-              body="Tạo, khóa, đặt lại mật khẩu."
-            />
-            <AdminTile
-              href="/quan-tri/dong-y-phu-huynh"
-              icon={<UserRoundCheck className="size-5" aria-hidden />}
-              title="Đồng ý của phụ huynh"
-              body={
-                consentWaiting === 0
-                  ? "Không có HV dưới 18 tuổi nào đang chờ."
-                  : `${String(consentWaiting)} HV dưới 18 tuổi đang chờ, chưa đăng nhập được.`
-              }
-              count={consentWaiting}
-            />
-          </div>
-        ) : null}
-
-        <ul className="mt-8 grid gap-4 sm:grid-cols-3">
-          {upcoming.map(({ icon: Icon, title, body }) => (
-            <li key={title} className="rounded-card border border-line bg-surface p-5 shadow-card">
-              <Icon className="size-6 text-brand" aria-hidden />
-              <p className="mt-3 font-semibold">{title}</p>
-              <p className="mt-1 text-sm text-muted">{body}</p>
-              <p className="mt-3 inline-block rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-muted">
-                Sắp có
-              </p>
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-6 flex items-start gap-3 rounded-card border border-line bg-surface-2 p-5">
-          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
-          <p className="text-sm text-muted">
-            <span className="font-semibold text-ink">Phiên đăng nhập an toàn.</span> Hệ thống tự
-            đăng xuất sau {idleMinutes} phút không thao tác. Dùng máy chung thì nhớ bấm Đăng xuất
-            khi xong việc.
-          </p>
+      {consentWaiting !== null ? (
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          <AdminTile
+            href="/quan-tri/tai-khoan"
+            icon={<Users className="size-5" aria-hidden />}
+            title="Tài khoản"
+            body="Tạo, khóa, đặt lại mật khẩu."
+          />
+          <AdminTile
+            href="/quan-tri/dong-y-phu-huynh"
+            icon={<UserRoundCheck className="size-5" aria-hidden />}
+            title="Đồng ý của phụ huynh"
+            body={
+              consentWaiting === 0
+                ? "Không có HV dưới 18 tuổi nào đang chờ."
+                : `${String(consentWaiting)} HV dưới 18 tuổi đang chờ, chưa đăng nhập được.`
+            }
+            count={consentWaiting}
+          />
         </div>
-      </main>
+      ) : null}
 
-      <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
+      <ul className="mt-8 grid gap-4 sm:grid-cols-3">
+        {upcoming.map(({ icon: Icon, title, body }) => (
+          <li key={title} className="rounded-card border border-line bg-surface p-5 shadow-card">
+            <Icon className="size-6 text-brand" aria-hidden />
+            <p className="mt-3 font-semibold">{title}</p>
+            <p className="mt-1 text-sm text-muted">{body}</p>
+            <p className="mt-3 inline-block rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-muted">
+              Sắp có
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-6 flex items-start gap-3 rounded-card border border-line bg-surface-2 p-5">
+        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+        <p className="text-sm text-muted">
+          <span className="font-semibold text-ink">Phiên đăng nhập an toàn.</span> Hệ thống tự đăng
+          xuất sau {idleMinutes} phút không thao tác. Dùng máy chung thì nhớ bấm Đăng xuất khi xong
+          việc.
+        </p>
+      </div>
     </div>
   );
 }
@@ -203,8 +195,7 @@ function AdminTile({
  */
 function HomeSkeleton() {
   return (
-    <div className="min-h-dvh" aria-hidden>
-      <div className="h-16 border-b border-line bg-surface" />
+    <div aria-hidden>
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-12 sm:px-6">
         <div className="skeleton h-4 w-32 rounded" />
         <div className="skeleton h-10 w-2/3 rounded" />

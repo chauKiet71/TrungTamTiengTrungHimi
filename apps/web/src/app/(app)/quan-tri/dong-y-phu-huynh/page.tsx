@@ -13,8 +13,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AppHeader } from "@/components/app-header";
-import { IdleGuard } from "@/components/idle-guard";
 import { METHOD_LABEL } from "@/lib/consent-messages";
 import { requireSession } from "@/lib/session";
 import { ConsentCard } from "./consent-card";
@@ -67,85 +65,79 @@ async function ConsentScreen({
   const earliest = new Date(Date.parse(today) - 365 * DAY_MS).toISOString().slice(0, 10);
 
   return (
-    <div className="min-h-dvh">
-      <AppHeader displayName={session.user.displayName} />
+    <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <Link
+        href="/"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        Trang chủ
+      </Link>
+      <h1 className="mt-2 font-heading text-3xl leading-tight">Đồng ý của phụ huynh</h1>
+      <p className="mt-2 max-w-prose text-muted">
+        HV dưới 18 tuổi chỉ đăng nhập được khi phụ huynh đã đồng ý. Ghi nhận bằng một trong hai
+        cách: tải scan phiếu đã ký, hoặc gửi mã SMS rồi nhập mã phụ huynh đọc lại.
+      </p>
 
-      <main className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
+      {doneCode ? (
+        <div
+          role="status"
+          className="rise mt-6 flex items-start gap-3 rounded-card border border-success/25 bg-success-soft px-4 py-3 text-sm text-success"
         >
-          <ArrowLeft className="size-4" aria-hidden />
-          Trang chủ
-        </Link>
-        <h1 className="mt-2 font-heading text-3xl leading-tight">Đồng ý của phụ huynh</h1>
-        <p className="mt-2 max-w-prose text-muted">
-          HV dưới 18 tuổi chỉ đăng nhập được khi phụ huynh đã đồng ý. Ghi nhận bằng một trong hai
-          cách: tải scan phiếu đã ký, hoặc gửi mã SMS rồi nhập mã phụ huynh đọc lại.
-        </p>
+          <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <p>
+            <span className="font-semibold">Đã ghi nhận đồng ý cho HV {doneCode}.</span>{" "}
+            <span className="text-ink/80">
+              {activated
+                ? "Tài khoản đã mở, HV đăng nhập được ngay."
+                : "Tài khoản HV mở khi Giáo vụ tạo tài khoản."}
+            </span>
+          </p>
+        </div>
+      ) : null}
 
-        {doneCode ? (
-          <div
-            role="status"
-            className="rise mt-6 flex items-start gap-3 rounded-card border border-success/25 bg-success-soft px-4 py-3 text-sm text-success"
-          >
-            <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
-            <p>
-              <span className="font-semibold">Đã ghi nhận đồng ý cho HV {doneCode}.</span>{" "}
-              <span className="text-ink/80">
-                {activated
-                  ? "Tài khoản đã mở, HV đăng nhập được ngay."
-                  : "Tài khoản HV mở khi Giáo vụ tạo tài khoản."}
-              </span>
+      <section aria-labelledby="awaiting-title" className="mt-8">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="awaiting-title" className="font-heading text-xl">
+            Đang chờ đồng ý
+          </h2>
+          <span className="text-sm text-muted">{queue.awaiting.length} HV</span>
+        </div>
+
+        {queue.awaiting.length === 0 ? (
+          <div className="mt-4 flex flex-col items-center rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center">
+            <span className="grid size-12 place-items-center rounded-full bg-success-soft text-success">
+              <CircleCheck className="size-6" aria-hidden />
+            </span>
+            <p className="mt-3 font-semibold">Không còn HV nào phải chờ.</p>
+            <p className="mt-1 max-w-sm text-sm text-muted">
+              Mọi HV dưới 18 tuổi đều đã có đồng ý của phụ huynh.
             </p>
           </div>
-        ) : null}
+        ) : (
+          <ul className="mt-4 space-y-4">
+            {queue.awaiting.map((student) => (
+              <li key={student.studentId}>
+                <ConsentCard student={student} today={today} earliest={earliest} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-        <section aria-labelledby="awaiting-title" className="mt-8">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="awaiting-title" className="font-heading text-xl">
-              Đang chờ đồng ý
-            </h2>
-            <span className="text-sm text-muted">{queue.awaiting.length} HV</span>
+      <section aria-labelledby="recent-title" className="mt-12">
+        <h2 id="recent-title" className="font-heading text-xl">
+          Ghi nhận gần đây
+        </h2>
+        {queue.recent.length === 0 ? (
+          <div className="mt-4 flex items-center gap-3 rounded-card border border-line bg-surface-2 px-4 py-4 text-sm text-muted">
+            <Inbox className="size-5 shrink-0" aria-hidden />
+            Chưa có lần ghi nhận nào.
           </div>
-
-          {queue.awaiting.length === 0 ? (
-            <div className="mt-4 flex flex-col items-center rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center">
-              <span className="grid size-12 place-items-center rounded-full bg-success-soft text-success">
-                <CircleCheck className="size-6" aria-hidden />
-              </span>
-              <p className="mt-3 font-semibold">Không còn HV nào phải chờ.</p>
-              <p className="mt-1 max-w-sm text-sm text-muted">
-                Mọi HV dưới 18 tuổi đều đã có đồng ý của phụ huynh.
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-4">
-              {queue.awaiting.map((student) => (
-                <li key={student.studentId}>
-                  <ConsentCard student={student} today={today} earliest={earliest} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section aria-labelledby="recent-title" className="mt-12">
-          <h2 id="recent-title" className="font-heading text-xl">
-            Ghi nhận gần đây
-          </h2>
-          {queue.recent.length === 0 ? (
-            <div className="mt-4 flex items-center gap-3 rounded-card border border-line bg-surface-2 px-4 py-4 text-sm text-muted">
-              <Inbox className="size-5 shrink-0" aria-hidden />
-              Chưa có lần ghi nhận nào.
-            </div>
-          ) : (
-            <RecentList items={queue.recent} />
-          )}
-        </section>
-      </main>
-
-      <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
+        ) : (
+          <RecentList items={queue.recent} />
+        )}
+      </section>
     </div>
   );
 }
@@ -232,8 +224,7 @@ function RecentList({ items }: { items: RecentConsentView[] }) {
  */
 function ConsentSkeleton() {
   return (
-    <div className="min-h-dvh" aria-hidden>
-      <div className="h-16 border-b border-line bg-surface" />
+    <div aria-hidden>
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-10 sm:px-6">
         <div className="skeleton h-4 w-24 rounded" />
         <div className="skeleton h-9 w-72 rounded" />

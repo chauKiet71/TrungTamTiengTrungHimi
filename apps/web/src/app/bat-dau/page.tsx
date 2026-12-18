@@ -19,7 +19,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { IdleGuard } from "@/components/idle-guard";
 import { TermsKeyPoints, TermsSections, termsVersionLabel } from "@/components/terms-content";
-import { BrandSeal, Button, cx } from "@/components/ui";
+import { BrandSeal, Button, cx } from "@ttt/ui";
 import { signOutAction } from "@/lib/auth-actions";
 import { safeNextPath } from "@/lib/auth-messages";
 import { loadTwoFactorSetup, requireOnboardingSession } from "@/lib/session";

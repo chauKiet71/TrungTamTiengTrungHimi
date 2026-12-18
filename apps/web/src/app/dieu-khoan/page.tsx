@@ -10,7 +10,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { TermsKeyPoints, TermsSections, termsVersionLabel } from "@/components/terms-content";
-import { BrandSeal } from "@/components/ui";
+import { BrandSeal } from "@ttt/ui";
 
 export const metadata: Metadata = { title: TERMS.title };
 
