@@ -6,7 +6,7 @@
  * @req 3A
  * @see ADR-0005
  */
-import type { Role } from "@ttt/shared";
+import { stripAccents, type Role } from "@ttt/shared";
 
 /** [VI] Số lần sai liên tiếp thì khóa. / [EN] Consecutive failures that trigger a lock. */
 export const MAX_FAILED_SIGN_INS = 5;
@@ -112,4 +112,70 @@ export function sessionClockState(
  */
 export function shouldTouch(lastSeenAt: Date, now: Date): boolean {
   return now.getTime() - lastSeenAt.getTime() >= TOUCH_INTERVAL_SECONDS * 1000;
+}
+
+/**
+ * [VI] Có vai trò Chủ TT hoặc Giáo vụ không (tài khoản "admin" chỉ Chủ TT quản lý, chốt G1-11).
+ * [EN] Whether any role is owner or staff (an "admin" account only owners manage, decided in G1-11).
+ * @req 3A, 7
+ */
+export function hasAdminRole(roles: readonly Role[]): boolean {
+  return roles.some((role) => ADMIN_ROLES.includes(role));
+}
+
+/** [VI] Độ dài tên đăng nhập. / [EN] Username length limits. */
+export const MIN_USERNAME_LENGTH = 3;
+export const MAX_USERNAME_LENGTH = 32;
+
+// [VI] Chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang; đầu và cuối là chữ hoặc số.
+// [EN] Unaccented lower-case letters, digits, dot, underscore, hyphen; starts and ends with a letter or digit.
+const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
+
+/**
+ * [VI] Tên đăng nhập hợp lệ cho tài khoản mới: 3–32 ký tự, không dấu, không khoảng trắng.
+ * [EN] Whether a username is valid for a new account: 3–32 characters, unaccented, no spaces.
+ * @req 3A
+ */
+export function isValidUsername(username: string): boolean {
+  return (
+    username.length >= MIN_USERNAME_LENGTH &&
+    username.length <= MAX_USERNAME_LENGTH &&
+    USERNAME_PATTERN.test(username)
+  );
+}
+
+// [VI] Tiền tố theo vai trò, giống tài khoản mẫu (gv.lan, hv.an). / [EN] Role prefixes, matching the seed (gv.lan, hv.an).
+const USERNAME_PREFIX: Readonly<Record<Role, string>> = {
+  OWNER: "chu",
+  STAFF: "giaovu",
+  TEACHER: "gv",
+  STUDENT: "hv",
+};
+
+/**
+ * [VI] Gợi ý tên đăng nhập từ họ tên: tiền tố vai trò + tên gọi (chữ cuối) không dấu. "Lê Bảo An", HV → "hv.an".
+ * [EN] Suggests a username from a full name: role prefix + given name (last word), unaccented. "Lê Bảo An" → "hv.an".
+ * @req 3A
+ */
+export function suggestUsernameBase(fullName: string, role: Role): string {
+  const words = stripAccents(fullName)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const given = (words.at(-1) ?? "").slice(0, MAX_USERNAME_LENGTH - 8);
+  return given ? `${USERNAME_PREFIX[role]}.${given}` : USERNAME_PREFIX[role];
+}
+
+/**
+ * [VI] Tên còn trống đầu tiên: base, base2, base3… (bỏ qua các tên đã có).
+ * [EN] The first free name: base, base2, base3… (skipping names already taken).
+ * @req 3A
+ */
+export function firstFreeUsername(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base}${String(suffix)}`;
+    if (!taken.has(candidate)) return candidate;
+  }
 }

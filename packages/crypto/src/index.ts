@@ -7,6 +7,7 @@
  */
 export {
   PASSWORD_HASH_OPTIONS,
+  generateTemporaryPassword,
   hashPassword,
   passwordNeedsRehash,
   verifyPassword,

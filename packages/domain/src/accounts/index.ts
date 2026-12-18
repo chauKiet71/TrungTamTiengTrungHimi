@@ -1,9 +1,9 @@
 /**
  * [VI] API công khai của module tài khoản (ADR-0002): đăng nhập, tra phiên, đăng xuất, thu hồi phiên, đổi mật khẩu,
- *      đồng ý điều khoản, 2FA, và `accountsRuntime()` nối sẵn DB + Redis cho app. App chỉ import file này, hoặc
+ *      đồng ý điều khoản, 2FA, quản lý tài khoản của admin (G1-11), và `accountsRuntime()` nối sẵn DB + Redis cho app. App chỉ import file này, hoặc
  *      `client.ts` cho code chạy trên trình duyệt.
  * [EN] Public API of the accounts module (ADR-0002): sign-in, session lookup, sign-out, session revocation, password
- *      change, terms acceptance, 2FA, and `accountsRuntime()` wiring the DB and Redis for apps. Apps import only this file,
+ *      change, terms acceptance, 2FA, admin account management (G1-11), and `accountsRuntime()` wiring the DB and Redis for apps. Apps import only this file,
  *      or `client.ts` for code that runs in the browser.
  * @req 3A
  * @see ADR-0002, ADR-0005
@@ -18,11 +18,49 @@ export {
   IDLE_TIMEOUT_SECONDS,
   LOCKOUT_SECONDS,
   MAX_FAILED_SIGN_INS,
+  MAX_USERNAME_LENGTH,
+  MIN_USERNAME_LENGTH,
   MAX_FAILED_SIGN_INS_PER_NETWORK,
   RECENT_TWO_FACTOR_SECONDS,
   requiresTwoFactor,
+  suggestUsernameBase,
   TOUCH_INTERVAL_SECONDS,
 } from "./rules";
+export {
+  ACCOUNTS_PAGE_SIZE,
+  MAX_LOCK_REASON,
+  accountFormOptions,
+  clearSignInLock,
+  createAccount,
+  insertPreparedAccount,
+  listAccountsForAdmin,
+  lockAccount,
+  lockedAdminAccounts,
+  prepareAccount,
+  regenerateRecoveryCodes,
+  resetPassword,
+  resetTwoFactor,
+  resetTwoFactorFromServer,
+  securityOverview,
+  suggestUsername,
+  unlockAccount,
+  type AccountDraft,
+  type AccountFormOptions,
+  type AccountListResult,
+  type AccountRow,
+  type AccountStatusView,
+  type ClearSignInLockResult,
+  type CreateAccountResult,
+  type LockAccountResult,
+  type LockedAdmin,
+  type PrepareAccountFailure,
+  type RegenerateRecoveryCodesResult,
+  type ResetPasswordResult,
+  type ResetTwoFactorResult,
+  type SecurityOverview,
+  type TargetFailure,
+  type UnlockAccountResult,
+} from "./admin-service";
 export {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,

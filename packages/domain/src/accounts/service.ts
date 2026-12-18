@@ -45,6 +45,7 @@ import type { AccountsDb, SessionEndReason } from "./repo";
 export type { SessionEndReason };
 import {
   ABSOLUTE_SESSION_SECONDS,
+  hasAdminRole,
   idleTimeoutSecondsFor,
   normalizeUsername,
   requiresTwoFactor,
@@ -124,6 +125,20 @@ export async function signIn(deps: AccountsDeps, rawInput: SignInInput): Promise
 
   if (!user || !passwordOk) {
     const state = await deps.throttle.recordFailure(username, gate.attempt);
+    // [VI] Tài khoản Chủ TT/Giáo vụ vừa bị khóa do sai 5 lần: ghi audit để Chủ TT thấy (G1-11, có thể có người dò mật khẩu).
+    // [EN] An owner/staff account just got locked after 5 failures: audit it so owners can see (G1-11, possible guessing).
+    if (state.locked && user && hasAdminRole(user.roleGrants.map((grant) => grant.role))) {
+      const lockedUserId = user.id;
+      await deps.transact((tx) =>
+        recordAudit(tx, {
+          actor: { kind: "system", job: "accounts.signIn" },
+          action: "account.signInLockedOut",
+          resource: { type: "User", id: lockedUserId },
+          ip: input.ipAddress,
+          metadata: { lockSeconds: state.retryAfterSeconds },
+        }),
+      );
+    }
     return state.locked
       ? { ok: false, reason: "locked_out", retryAfterSeconds: state.retryAfterSeconds }
       : { ok: false, reason: "invalid_credentials", failuresLeft: state.failuresLeft };
@@ -550,19 +565,23 @@ export async function verifyTwoFactor(
   return outcome;
 }
 
-// [VI] Dữ liệu gắn kèm khi mã hóa: bí mật của người này không giải mã được nếu bị chép sang dòng người khác.
-// [EN] Associated data for encryption: one user's secret will not decrypt if copied onto another user's row.
-function totpAad(userId: string): string {
+/**
+ * [VI] Dữ liệu gắn kèm khi mã hóa: bí mật của người này không giải mã được nếu bị chép sang dòng người khác.
+ * [EN] Associated data for encryption: one user's secret will not decrypt if copied onto another user's row.
+ */
+export function totpAad(userId: string): string {
   return `totp:${userId}`;
 }
 
-// [VI] Bộ đếm sai mã 2FA tách khỏi bộ đếm mật khẩu. / [EN] The wrong-2FA-code counter is separate from the password one.
-function twoFactorThrottleKey(username: string): string {
+/**
+ * [VI] Bộ đếm sai mã 2FA tách khỏi bộ đếm mật khẩu. / [EN] The wrong-2FA-code counter is separate from the password one.
+ */
+export function twoFactorThrottleKey(username: string): string {
   return `2fa:${username}`;
 }
 
-// [VI] Lỗi khi bộ đếm không cho thử. / [EN] Result when the counter refuses an attempt.
-function throttled(gate: { scope: "username" | "network"; retryAfterSeconds: number }) {
+/** [VI] Lỗi khi bộ đếm không cho thử. / [EN] Result when the counter refuses an attempt. */
+export function throttled(gate: { scope: "username" | "network"; retryAfterSeconds: number }) {
   return {
     ok: false,
     reason: gate.scope === "network" ? "too_many_attempts" : "locked_out",
@@ -570,8 +589,8 @@ function throttled(gate: { scope: "username" | "network"; retryAfterSeconds: num
   } as const;
 }
 
-// [VI] Ghi một lần sai mã, trả lỗi tương ứng. / [EN] Records one wrong code and returns the matching error.
-async function wrongCode(deps: AccountsDeps, throttleKey: string, attempt: number) {
+/** [VI] Ghi một lần sai mã, trả lỗi tương ứng. / [EN] Records one wrong code and returns the matching error. */
+export async function wrongCode(deps: AccountsDeps, throttleKey: string, attempt: number) {
   const state = await deps.throttle.recordFailure(throttleKey, attempt);
   return state.locked
     ? ({ ok: false, reason: "locked_out", retryAfterSeconds: state.retryAfterSeconds } as const)
@@ -581,7 +600,7 @@ async function wrongCode(deps: AccountsDeps, throttleKey: string, attempt: numbe
 /**
  * [VI] Vai trò ghi vào audit: vai trò cao nhất (danh sách đã xếp OWNER trước). / [EN] Role for audit: the highest one.
  */
-function primaryRole(roles: readonly Role[]): Role {
+export function primaryRole(roles: readonly Role[]): Role {
   const role = roles[0];
   if (!role) throw new Error("[accounts] phiên không có vai trò / session without a role");
   return role;

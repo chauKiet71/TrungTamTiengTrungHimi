@@ -1,17 +1,23 @@
 /**
  * [VI] Test luật phiên và bộ đếm sai mật khẩu bản bộ nhớ: mốc 15/30 phút, 12 giờ, ngưỡng 5 lần,
- *      cửa sổ 15 phút, nhiều lần thử cùng lúc và giới hạn theo mạng.
+ *      cửa sổ 15 phút, nhiều lần thử cùng lúc và giới hạn theo mạng. G1-11: tên đăng nhập hợp lệ, gợi ý tên từ
+ *      họ tên, mở khóa sớm.
  * [EN] Tests for the session rules and the in-memory failure counter: 15/30-minute and 12-hour limits,
- *      the 5-failure threshold, the 15-minute window, parallel attempts and the per-network limit.
+ *      the 5-failure threshold, the 15-minute window, parallel attempts and the per-network limit. G1-11: valid
+ *      usernames, name-based suggestions, early unlock.
  * @req 3A
  */
 import { describe, expect, it } from "vitest";
 import {
   ABSOLUTE_SESSION_SECONDS,
+  firstFreeUsername,
+  hasAdminRole,
   idleTimeoutSecondsFor,
+  isValidUsername,
   normalizeUsername,
   sessionClockState,
   shouldTouch,
+  suggestUsernameBase,
 } from "./rules";
 import { createMemoryLoginThrottle, type LoginThrottle } from "./throttle";
 
@@ -141,5 +147,44 @@ describe("memory login throttle", () => {
       expect(gate.allowed).toBe(true);
       await throttle.succeeded(`hs${String(i)}`, "203.0.113.7");
     }
+  });
+
+  it("reports how long a lock lasts and lifts it on clear", async () => {
+    const { throttle, advance } = setup();
+    expect(await throttle.lockedFor("gv.lan")).toBeNull();
+    for (let i = 0; i < 5; i++) await fail(throttle, "gv.lan");
+    expect(await throttle.lockedFor("gv.lan")).toBe(15 * 60);
+    advance(5 * MIN);
+    expect(await throttle.lockedFor("gv.lan")).toBe(10 * 60);
+    await throttle.clear("gv.lan");
+    expect(await throttle.lockedFor("gv.lan")).toBeNull();
+    // [VI] Xóa luôn số lần sai: lần sai kế tiếp không khóa lại ngay. / [EN] Failures are wiped too.
+    expect(await fail(throttle, "gv.lan")).toMatchObject({ locked: false });
+  });
+});
+
+describe("usernames for new accounts", () => {
+  it("accepts lower-case letters, digits and . _ - inside, 3 to 32 characters", () => {
+    for (const ok of ["hv.an", "gv_lan2", "chu-tt", "abc"]) expect(isValidUsername(ok)).toBe(true);
+    for (const bad of ["ab", ".an", "an.", "lê.an", "a b", "HV.AN", "x".repeat(33)]) {
+      expect(isValidUsername(bad)).toBe(false);
+    }
+  });
+
+  it("suggests role prefix plus the given name without accents", () => {
+    expect(suggestUsernameBase("Lê Bảo An", "STUDENT")).toBe("hv.an");
+    expect(suggestUsernameBase("  Đặng Thị Đào ", "TEACHER")).toBe("gv.dao");
+    expect(suggestUsernameBase("Trần Minh", "STAFF")).toBe("giaovu.minh");
+    expect(isValidUsername(suggestUsernameBase("Nguyễn Văn Ước", "OWNER"))).toBe(true);
+  });
+
+  it("adds the first free number when the name is taken", () => {
+    expect(firstFreeUsername("hv.an", new Set())).toBe("hv.an");
+    expect(firstFreeUsername("hv.an", new Set(["hv.an", "hv.an2"]))).toBe("hv.an3");
+  });
+
+  it("treats owner and staff as admin roles", () => {
+    expect(hasAdminRole(["TEACHER", "STAFF"])).toBe(true);
+    expect(hasAdminRole(["TEACHER", "STUDENT"])).toBe(false);
   });
 });

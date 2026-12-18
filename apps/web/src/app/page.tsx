@@ -1,13 +1,16 @@
 /**
  * [VI] Trang chủ sau khi đăng nhập (bản G1-07): thanh trên có tên người dùng và nút đăng xuất, lời chào theo giờ
  *      Việt Nam, vai trò, thời gian tự đăng xuất. G1-10 thêm ô "Đồng ý của phụ huynh" (kèm số HV đang chờ) cho Chủ TT
- *      và Giáo vụ. Bảng điều khiển riêng từng vai trò thay phần giữa ở G1-12.
+ *      và Giáo vụ. G1-11 thêm ô "Tài khoản" và cảnh báo Chủ TT khi tài khoản quản trị bị khóa vì sai mật khẩu. Bảng
+ *      điều khiển riêng từng vai trò thay phần giữa ở G1-12.
  * [EN] Signed-in home page (G1-07 version): top bar with the user's name and a sign-out button, a greeting by
  *      Vietnam time, roles and the idle sign-out time. G1-10 adds a "Parental consent" tile (with the waiting count)
- *      for owners and staff. Per-role dashboards replace the middle part in G1-12.
+ *      for owners and staff. G1-11 adds an "Accounts" tile and warns owners when an admin account is locked by wrong
+ *      passwords. Per-role dashboards replace the middle part in G1-12.
  * @req 3A, 10
  */
 import { ROLE_LABEL_VI } from "@ttt/shared";
+import { accountsRuntime, lockedAdminAccounts } from "@ttt/domain/accounts";
 import { consentQueue, studentsRuntime } from "@ttt/domain/students";
 import {
   CalendarDays,
@@ -15,12 +18,14 @@ import {
   MessagesSquare,
   ShieldCheck,
   UserRoundCheck,
+  Users,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import { IdleGuard } from "@/components/idle-guard";
+import { LockedAdminsBanner } from "@/components/locked-admins-banner";
 import { requireSession } from "@/lib/session";
 
 /**
@@ -75,6 +80,9 @@ async function Home() {
   const idleMinutes = Math.round(session.idleTimeoutSeconds / 60);
   // [VI] Chỉ admin thấy ô đồng ý phụ huynh (G1-10). / [EN] Only admins see the parental consent tile (G1-10).
   const consentWaiting = await countAwaitingConsent(session);
+  // [VI] Chỉ Chủ TT nhận cảnh báo (G1-11); người khác nhận danh sách rỗng. / [EN] Owners only (G1-11); others get [].
+  const lockedAdmins =
+    consentWaiting !== null ? await lockedAdminAccounts(await accountsRuntime(), session) : [];
   const upcoming = [
     { icon: CalendarDays, title: "Lịch học", body: "Thời khóa biểu theo tuần và tháng." },
     { icon: MessagesSquare, title: "Tin nhắn", body: "Nhóm chat của lớp và tin nhắn riêng." },
@@ -96,32 +104,28 @@ async function Home() {
           Bảng điều khiển của bạn đang được hoàn thiện. Các mục dưới đây sẽ lần lượt có mặt.
         </p>
 
+        {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} showLink /> : null}
+
         {consentWaiting !== null ? (
-          <Link
-            href="/quan-tri/dong-y-phu-huynh"
-            className="group mt-8 flex items-center gap-4 rounded-card border border-line bg-surface p-5 shadow-card transition-colors duration-150 hover:border-brand/40"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
-              <UserRoundCheck className="size-5" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold">Đồng ý của phụ huynh</span>
-              <span className="block text-sm text-muted">
-                {consentWaiting === 0
-                  ? "Không có HV dưới 18 tuổi nào đang chờ."
-                  : `${String(consentWaiting)} HV dưới 18 tuổi đang chờ, chưa đăng nhập được.`}
-              </span>
-            </span>
-            {consentWaiting > 0 ? (
-              <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-sm font-bold text-warning">
-                {consentWaiting}
-              </span>
-            ) : null}
-            <ChevronRight
-              className="size-5 text-muted transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
-              aria-hidden
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <AdminTile
+              href="/quan-tri/tai-khoan"
+              icon={<Users className="size-5" aria-hidden />}
+              title="Tài khoản"
+              body="Tạo, khóa, đặt lại mật khẩu."
             />
-          </Link>
+            <AdminTile
+              href="/quan-tri/dong-y-phu-huynh"
+              icon={<UserRoundCheck className="size-5" aria-hidden />}
+              title="Đồng ý của phụ huynh"
+              body={
+                consentWaiting === 0
+                  ? "Không có HV dưới 18 tuổi nào đang chờ."
+                  : `${String(consentWaiting)} HV dưới 18 tuổi đang chờ, chưa đăng nhập được.`
+              }
+              count={consentWaiting}
+            />
+          </div>
         ) : null}
 
         <ul className="mt-8 grid gap-4 sm:grid-cols-3">
@@ -149,6 +153,48 @@ async function Home() {
 
       <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
     </div>
+  );
+}
+
+/**
+ * [VI] Ô lối vào một màn hình quản trị, có số đếm nếu cần. / [EN] Entry tile for an admin screen, with an optional count.
+ * @req 10
+ */
+function AdminTile({
+  href,
+  icon,
+  title,
+  body,
+  count = 0,
+}: {
+  href: string;
+  icon: ReactNode;
+  title: string;
+  body: string;
+  count?: number;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-center gap-4 rounded-card border border-line bg-surface p-5 shadow-card transition-colors duration-150 hover:border-brand/40"
+    >
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-muted">{body}</span>
+      </span>
+      {count > 0 ? (
+        <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-sm font-bold text-warning">
+          {count}
+        </span>
+      ) : null}
+      <ChevronRight
+        className="size-5 text-muted transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+        aria-hidden
+      />
+    </Link>
   );
 }
 

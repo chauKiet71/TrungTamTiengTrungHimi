@@ -7,7 +7,11 @@
  *      send an SMS code to the guardian and type the code the guardian reads back (owner decision 17/12/2026: staff
  *      type the code). Once recorded, the waiting student account is activated in the same transaction, with an audit
  *      entry. Every use case checks policy first (`account.manage`: owner, staff).
- * @req 3A, 8.2, 3M
+ *      G1-11 thêm tạo tài khoản HV: tài khoản (qua module accounts) + hồ sơ HV tối thiểu + phụ huynh trong một
+ *      transaction; HV dưới 18 tuổi bắt đầu ở trạng thái "chờ đồng ý".
+ * [EN] G1-11 adds student account creation: the account (via the accounts module) + a minimal student profile + a
+ *      guardian in one transaction; students under 18 start as "awaiting consent".
+ * @req 3A, 3B, 8.2, 3M
  * @see ADR-0002
  */
 import { randomUUID } from "node:crypto";
@@ -18,15 +22,19 @@ import { z } from "zod";
 import {
   accountSummaries,
   activateAfterParentalConsent,
+  insertPreparedAccount,
+  prepareAccount,
   toActor,
+  type PrepareAccountFailure,
   type SessionView,
 } from "../accounts";
 import type { FileStore } from "../kernel/file-store";
-import type { DbClient, Transact } from "../kernel/runtime";
+import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import type { SmsSender } from "../kernel/sms";
 import type { ConsentOtpStore } from "./otp-store";
 import * as repo from "./repo";
 import {
+  ADULT_AGE,
   adultCutoff,
   ageOn,
   CONSENT_CODE_SECONDS,
@@ -37,6 +45,10 @@ import {
   MAX_SCAN_BYTES,
   parseIsoDate,
   SCAN_EXTENSION,
+  isPlausibleBirthDate,
+  MAX_RELATIONSHIP_LENGTH,
+  nextStudentCode,
+  normalizeVnPhone,
   sniffScanType,
   vnToday,
 } from "./rules";
@@ -408,4 +420,129 @@ export async function consentScanLink(
     metadata: { consentId: consent.id },
   });
   return { ok: true, url };
+}
+
+/** [VI] Kết quả tạo tài khoản HV. / [EN] Student account creation outcome. */
+export type CreateStudentAccountResult =
+  | {
+      ok: true;
+      userId: string;
+      username: string;
+      studentId: string;
+      studentCode: string;
+      temporaryPassword: string;
+      pendingConsent: boolean;
+    }
+  | PrepareAccountFailure
+  | { ok: false; reason: "invalid_birth_date" }
+  | { ok: false; reason: "guardian_required" | "invalid_guardian" | "invalid_guardian_phone" };
+
+/** [VI] Thông tin phụ huynh nhập trong form. / [EN] Guardian details typed in the form. */
+export interface GuardianInput {
+  fullName: string;
+  relationship: string;
+  phone: string;
+}
+
+/**
+ * [VI] Tạo tài khoản HV kèm hồ sơ tối thiểu (họ tên, ngày sinh, mã HV tự tăng) và phụ huynh. Dưới 18 tuổi thì bắt buộc
+ *      có phụ huynh (để còn xin đồng ý) và tài khoản ở trạng thái "chờ đồng ý", chưa đăng nhập được (3A). Từ 18 tuổi thì
+ *      hoạt động ngay, phụ huynh không bắt buộc.
+ * [EN] Creates a student account with a minimal profile (name, birth date, auto-incremented code) and a guardian. Under
+ *      18 a guardian is required (to ask for consent) and the account starts as "awaiting consent", unable to sign in
+ *      (3A). From 18 it is active at once and the guardian is optional.
+ * @req 3A, 3B
+ */
+export async function createStudentAccount(
+  deps: StudentsDeps,
+  session: SessionView,
+  input: {
+    fullName: string;
+    username: string;
+    dateOfBirth: string;
+    branchId?: string | null;
+    guardian?: GuardianInput | null;
+    ipAddress?: string;
+  },
+): Promise<CreateStudentAccountResult> {
+  // [VI] Kiểm quyền trước mọi kiểm tra dữ liệu. / [EN] Permission before any input check.
+  if (!allowed(deps, session)) return { ok: false, reason: "forbidden" };
+  const today = vnToday(deps.now());
+  const dateOfBirth = parseIsoDate(input.dateOfBirth);
+  if (!dateOfBirth || !isPlausibleBirthDate(dateOfBirth, today)) {
+    return { ok: false, reason: "invalid_birth_date" };
+  }
+  const minor = ageOn(dateOfBirth, today) < ADULT_AGE;
+
+  const typed = input.guardian;
+  const anyGuardianField = Boolean(
+    typed && (typed.fullName.trim() || typed.relationship.trim() || typed.phone.trim()),
+  );
+  let guardian: GuardianInput | null = null;
+  if (anyGuardianField && typed) {
+    const fullName = typed.fullName.trim().replace(/\s+/g, " ");
+    const relationship = typed.relationship.trim();
+    if (fullName.length < 2 || fullName.length > 80 || !relationship) {
+      return { ok: false, reason: "invalid_guardian" };
+    }
+    if (relationship.length > MAX_RELATIONSHIP_LENGTH)
+      return { ok: false, reason: "invalid_guardian" };
+    const phone = normalizeVnPhone(typed.phone);
+    if (!phone) return { ok: false, reason: "invalid_guardian_phone" };
+    guardian = { fullName, relationship, phone };
+  }
+
+  const prepared = await prepareAccount(deps, session, {
+    role: "STUDENT",
+    displayName: input.fullName,
+    username: input.username,
+    branchId: input.branchId,
+  });
+  if (!prepared.ok) return prepared;
+  if (minor && !guardian) return { ok: false, reason: "guardian_required" };
+  const { draft } = prepared;
+  const status = minor ? "PENDING_CONSENT" : "ACTIVE";
+
+  // [VI] Hai admin tạo HV cùng lúc có thể trùng mã HV: thử lại với mã kế tiếp. / [EN] Two admins at once may clash on the
+  //      student code: retry with the next one.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const created = await deps.transact(async (tx) => {
+        const now = deps.now();
+        const account = await insertPreparedAccount(tx, draft, {
+          status,
+          ipAddress: input.ipAddress,
+          now,
+        });
+        const student = await repo.insertStudent(tx, {
+          userId: account.userId,
+          code: nextStudentCode(await repo.latestStudentCode(tx)),
+          fullName: draft.displayName,
+          dateOfBirth,
+          createdById: session.user.id,
+          now,
+          guardian,
+        });
+        await recordAudit(tx, {
+          actor: { kind: "user", userId: session.user.id, role: primaryRole(session) },
+          action: "student.created",
+          resource: { type: "Student", id: student.id },
+          ip: input.ipAddress,
+          metadata: { code: student.code, minor, guardianAdded: guardian !== null },
+        });
+        return { ...account, studentId: student.id, studentCode: student.code };
+      });
+      return {
+        ok: true,
+        ...created,
+        temporaryPassword: draft.temporaryPassword,
+        pendingConsent: minor,
+      };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      if (attempt >= 3) {
+        return { ok: false, reason: "username_taken", suggestion: `${draft.username}2` };
+      }
+    }
+  }
 }

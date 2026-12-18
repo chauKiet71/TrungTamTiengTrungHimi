@@ -91,9 +91,12 @@ module.exports = {
     {
       name: "repo-only-from-service",
       comment:
-        "Chỉ service.ts (và test) được gọi repo.ts / only service.ts (and tests) may import repo.ts",
+        "Chỉ file service (service.ts, *-service.ts) và test được gọi repo.ts / only service files (service.ts, *-service.ts) and tests may import repo.ts",
       severity: "error",
-      from: { path: "^packages/domain/src/", pathNot: "/(service|repo)\\.ts$|\\.test\\.ts$" },
+      from: {
+        path: "^packages/domain/src/",
+        pathNot: "/[a-z-]*service\\.ts$|/repo\\.ts$|\\.test\\.ts$",
+      },
       to: { path: "^packages/domain/src/[^/]+/repo\\.ts$" },
     },
     {

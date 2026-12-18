@@ -76,6 +76,8 @@ enum SessionEndReason {
   ACCOUNT_LOCKED
   ACCOUNT_DEACTIVATED
   PASSWORD_CHANGED
+  PASSWORD_RESET
+  TWO_FACTOR_RESET
 }
 
 /// [VI] Ai gây ra hành động: người dùng hay tác vụ hệ thống. / [EN] Who acted: a user or a system job.
@@ -101,17 +103,25 @@ model Branch {
 /// [VI] Tài khoản đăng nhập. Không có trang đăng ký: admin tạo (3A). username luôn viết thường.
 /// [EN] Sign-in account. No public sign-up: admins create accounts (3A). username is always lower case.
 model User {
-  id                 String        @id @default(uuid(7)) @db.Uuid
-  username           String        @unique
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  username           String         @unique
   displayName        String
   passwordHash       String
-  mustChangePassword Boolean       @default(true)
-  passwordChangedAt  DateTime?     @db.Timestamptz(3)
-  status             AccountStatus @default(ACTIVE)
-  lastLoginAt        DateTime?     @db.Timestamptz(3)
-  deactivatedAt      DateTime?     @db.Timestamptz(3)
-  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+  mustChangePassword Boolean        @default(true)
+  passwordChangedAt  DateTime?      @db.Timestamptz(3)
+  status             AccountStatus  @default(ACTIVE)
+  lastLoginAt        DateTime?      @db.Timestamptz(3)
+  deactivatedAt      DateTime?      @db.Timestamptz(3)
+  /// [VI] Admin khóa tài khoản (G1-11): lúc khóa, ai khóa, lý do, và trạng thái trước khi khóa để mở lại đúng trạng thái
+  ///      (HV dưới 18 chưa có đồng ý mở khóa thì về lại "chờ đồng ý", không thành "hoạt động").
+  /// [EN] Admin lock (G1-11): when, by whom, why, and the status before the lock so unlocking restores it (a minor
+  ///      without consent goes back to "awaiting consent", never to "active").
+  lockedAt           DateTime?      @db.Timestamptz(3)
+  lockedById         String?        @db.Uuid
+  lockReason         String?        @db.VarChar(200)
+  statusBeforeLock   AccountStatus?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
   roleGrants       RoleGrant[]
   authSessions     AuthSession[]

@@ -1,8 +1,8 @@
 /**
  * [VI] API công khai của module students (ADR-0002). G1-10: đồng ý của phụ huynh cho HV dưới 18 tuổi (hàng chờ, phiếu
- *      giấy, mã SMS, xem scan) và `studentsRuntime()` nối sẵn DB, Redis, kho file, SMS cho app. Hồ sơ HV đầy đủ ở G2-01.
+ *      giấy, mã SMS, xem scan). G1-11: tạo tài khoản HV kèm hồ sơ tối thiểu và `studentsRuntime()` nối sẵn DB, Redis, kho file, SMS cho app. Hồ sơ HV đầy đủ ở G2-01.
  * [EN] Public API of the students module (ADR-0002). G1-10: parental consent for under-18 students (queue, paper form,
- *      SMS code, scan viewing) and `studentsRuntime()` wiring the DB, Redis, file store and SMS for apps. Full student
+ *      SMS code, scan viewing). G1-11: student account creation with a minimal profile and `studentsRuntime()` wiring the DB, Redis, file store and SMS for apps. Full student
  *      profiles arrive in G2-01.
  * @req 3A, 3B
  * @see ADR-0002
@@ -16,6 +16,7 @@ export {
   ADULT_AGE,
   CONSENT_CODE_SECONDS,
   CONSENT_RESEND_SECONDS,
+  GUARDIAN_RELATIONSHIPS,
   MAX_SCAN_BYTES,
   maskPhone,
 } from "./rules";
@@ -25,11 +26,14 @@ export {
   confirmConsentCode,
   consentQueue,
   consentScanLink,
+  createStudentAccount,
   recordPaperConsent,
   sendConsentCode,
   type AwaitingConsentView,
   type ConfirmCodeResult,
   type ConsentQueueResult,
+  type CreateStudentAccountResult,
+  type GuardianInput,
   type GuardianView,
   type PaperConsentResult,
   type RecentConsentView,

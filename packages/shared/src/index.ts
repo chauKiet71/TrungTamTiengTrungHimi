@@ -6,3 +6,4 @@
  * @req 2, 11
  */
 export { ROLES, ROLE_LABEL_VI, isAdminRole, isRole, type Role } from "./roles";
+export { stripAccents } from "./text";

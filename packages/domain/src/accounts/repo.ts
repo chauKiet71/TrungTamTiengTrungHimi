@@ -1,14 +1,14 @@
 /**
  * [VI] Truy cập DB của module tài khoản qua `ModuleDb<"accounts">`: chỉ chạm User, RoleGrant, AuthSession,
- *      TermsAcceptance, TotpSecret, TotpRecoveryCode.
- *      Chỉ service.ts được gọi file này (ADR-0002 mục 4).
+ *      TermsAcceptance, TotpSecret, TotpRecoveryCode, Branch.
+ *      Chỉ file service (service.ts, admin-service.ts) được gọi file này (ADR-0002 mục 4).
  * [EN] Database access for the accounts module through `ModuleDb<"accounts">`: touches only User, RoleGrant,
- *      AuthSession, TermsAcceptance, TotpSecret and TotpRecoveryCode. Only service.ts may call this file (ADR-0002
- *      section 4).
+ *      AuthSession, TermsAcceptance, TotpSecret, TotpRecoveryCode and Branch. Only service files (service.ts,
+ *      admin-service.ts) may call this file (ADR-0002 section 4).
  * @req 3A
  * @see ADR-0002
  */
-import type { ModuleDb, SessionEndReason } from "@ttt/db";
+import type { AccountStatus, ModuleDb, Role, SessionEndReason } from "@ttt/db";
 import { TERMS_VERSION } from "./terms";
 import type { SessionRecord } from "./views";
 
@@ -382,6 +382,11 @@ export async function activatePendingConsent(db: AccountsDb, userId: string): Pr
     where: { id: userId, status: "PENDING_CONSENT" },
     data: { status: "ACTIVE" },
   });
+  // [VI] Đang bị admin khóa: mở khóa sau này sẽ về "hoạt động" (G1-11). / [EN] Admin-locked: a later unlock restores "active" (G1-11).
+  await db.user.updateMany({
+    where: { id: userId, status: "LOCKED", statusBeforeLock: "PENDING_CONSENT" },
+    data: { statusBeforeLock: "ACTIVE" },
+  });
   return result.count === 1;
 }
 
@@ -394,4 +399,232 @@ export function findAccountStatuses(db: AccountsDb, userIds: readonly string[]) 
     where: { id: { in: [...userIds] } },
     select: { id: true, username: true, status: true },
   });
+}
+
+// ───────────── G1-11: quản lý tài khoản / account administration ─────────────
+
+const ADMIN_ACCOUNT_SELECT = {
+  id: true,
+  username: true,
+  displayName: true,
+  status: true,
+  lockReason: true,
+  lockedAt: true,
+  lastLoginAt: true,
+  createdAt: true,
+  mustChangePassword: true,
+  roleGrants: { select: { role: true } },
+  totpSecret: { select: { confirmedAt: true } },
+} as const;
+
+/** [VI] Bộ lọc danh sách tài khoản. / [EN] Account list filter. */
+export interface AccountListFilter {
+  search?: string;
+  role?: Role;
+  status?: AccountStatus;
+  skip: number;
+  take: number;
+}
+
+/**
+ * [VI] Một trang danh sách tài khoản, mới tạo trước, kèm tổng số. / [EN] One page of accounts, newest first, plus the total.
+ * @req 3A
+ */
+export async function listAccounts(db: AccountsDb, filter: AccountListFilter) {
+  const where = {
+    ...(filter.search
+      ? {
+          OR: [
+            { username: { contains: filter.search, mode: "insensitive" as const } },
+            { displayName: { contains: filter.search, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+    ...(filter.role ? { roleGrants: { some: { role: filter.role } } } : {}),
+    ...(filter.status ? { status: filter.status } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    db.user.findMany({
+      where,
+      select: ADMIN_ACCOUNT_SELECT,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: filter.skip,
+      take: filter.take,
+    }),
+    db.user.count({ where }),
+  ]);
+  return { rows, total };
+}
+
+/**
+ * [VI] Một tài khoản cho thao tác admin. / [EN] One account for an admin operation.
+ * @req 3A
+ */
+export function findAccountForAdmin(db: AccountsDb, userId: string) {
+  return db.user.findUnique({
+    where: { id: userId },
+    select: { ...ADMIN_ACCOUNT_SELECT, statusBeforeLock: true },
+  });
+}
+
+/**
+ * [VI] Các tên đăng nhập đã có bắt đầu bằng `prefix` (để gợi ý tên còn trống). / [EN] Taken usernames starting with `prefix`.
+ * @req 3A
+ */
+export async function takenUsernames(db: AccountsDb, prefix: string): Promise<Set<string>> {
+  const rows = await db.user.findMany({
+    where: { username: { startsWith: prefix } },
+    select: { username: true },
+  });
+  return new Set(rows.map((row) => row.username));
+}
+
+/**
+ * [VI] Danh sách cơ sở. / [EN] Branch list.
+ * @req 3A
+ */
+export function listBranches(db: AccountsDb) {
+  return db.branch.findMany({
+    select: { id: true, code: true, name: true },
+    orderBy: { code: "asc" },
+  });
+}
+
+/**
+ * [VI] Tạo tài khoản mới, bắt đổi mật khẩu ở lần đầu. / [EN] Creates an account that must change its password first.
+ * @req 3A
+ */
+export function insertAccount(
+  db: AccountsDb,
+  input: {
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    status: AccountStatus;
+    role: Role;
+    branchId: string | null;
+    grantedById: string | null;
+    now: Date;
+  },
+) {
+  return db.user.create({
+    data: {
+      username: input.username,
+      displayName: input.displayName,
+      passwordHash: input.passwordHash,
+      mustChangePassword: true,
+      status: input.status,
+      createdAt: input.now,
+      roleGrants: {
+        create: [
+          {
+            role: input.role,
+            branchId: input.branchId,
+            grantedById: input.grantedById,
+            grantedAt: input.now,
+          },
+        ],
+      },
+    },
+    select: { id: true, username: true },
+  });
+}
+
+/**
+ * [VI] Khóa tài khoản nếu vẫn ở trạng thái `from` (tránh hai admin khóa đè nhau). Lưu trạng thái cũ để mở lại.
+ * [EN] Locks the account if it is still in state `from` (so two admins do not overwrite each other). Keeps the old state.
+ * @req 3A
+ */
+export async function lockAccount(
+  db: AccountsDb,
+  input: { userId: string; from: AccountStatus; byId: string; reason: string | null; now: Date },
+): Promise<boolean> {
+  const result = await db.user.updateMany({
+    where: { id: input.userId, status: input.from },
+    data: {
+      status: "LOCKED",
+      statusBeforeLock: input.from,
+      lockedAt: input.now,
+      lockedById: input.byId,
+      lockReason: input.reason,
+    },
+  });
+  return result.count === 1;
+}
+
+/**
+ * [VI] Mở khóa: về trạng thái trước khi khóa. / [EN] Unlocks back to the status before the lock.
+ * @req 3A
+ */
+export async function unlockAccount(
+  db: AccountsDb,
+  userId: string,
+  restoreTo: AccountStatus,
+): Promise<boolean> {
+  const result = await db.user.updateMany({
+    where: { id: userId, status: "LOCKED" },
+    data: {
+      status: restoreTo,
+      statusBeforeLock: null,
+      lockedAt: null,
+      lockedById: null,
+      lockReason: null,
+    },
+  });
+  return result.count === 1;
+}
+
+/**
+ * [VI] Đặt mật khẩu tạm do admin cấp: lần đăng nhập sau phải đổi. / [EN] Sets an admin-issued temporary password.
+ * @req 3A
+ */
+export async function setTemporaryPassword(
+  db: AccountsDb,
+  userId: string,
+  passwordHash: string,
+): Promise<void> {
+  await db.user.update({
+    where: { id: userId },
+    data: { passwordHash, mustChangePassword: true },
+  });
+}
+
+/**
+ * [VI] Xóa 2FA của tài khoản (bí mật TOTP và mã dự phòng). Trả true nếu có 2FA để xóa.
+ * [EN] Removes an account's 2FA (TOTP secret and recovery codes). Returns true if there was 2FA to remove.
+ * @req 3A
+ */
+export async function deleteTwoFactor(db: AccountsDb, userId: string): Promise<boolean> {
+  const removed = await db.totpSecret.deleteMany({ where: { userId } });
+  await db.totpRecoveryCode.deleteMany({ where: { userId } });
+  return removed.count > 0;
+}
+
+/**
+ * [VI] Số Chủ TT còn đăng nhập được (để không khóa người cuối cùng). / [EN] Owners still able to sign in.
+ * @req 3A
+ */
+export function countActiveOwners(db: AccountsDb): Promise<number> {
+  return db.user.count({
+    where: { status: "ACTIVE", roleGrants: { some: { role: "OWNER" } } },
+  });
+}
+
+/**
+ * [VI] Tài khoản Chủ TT/Giáo vụ đang hoạt động (để kiểm khóa do sai mật khẩu). / [EN] Active owner/staff accounts.
+ * @req 3A
+ */
+export function listActiveAdmins(db: AccountsDb) {
+  return db.user.findMany({
+    where: { status: "ACTIVE", roleGrants: { some: { role: { in: ["OWNER", "STAFF"] } } } },
+    select: { id: true, username: true, displayName: true, roleGrants: { select: { role: true } } },
+  });
+}
+
+/**
+ * [VI] Tài khoản theo tên đăng nhập (lệnh CLI đặt lại 2FA). / [EN] Account by username (the 2FA reset CLI).
+ * @req 3A
+ */
+export function findAccountByUsername(db: AccountsDb, username: string) {
+  return db.user.findUnique({ where: { username }, select: { id: true, username: true } });
 }

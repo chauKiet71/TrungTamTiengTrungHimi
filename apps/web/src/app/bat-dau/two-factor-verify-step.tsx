@@ -16,10 +16,12 @@ import { noticeForTwoFactorFailure } from "@/lib/onboarding-messages";
 const INITIAL: TwoFactorVerifyState = { attempt: 0 };
 
 /**
- * [VI] Form nhập mã 2FA. / [EN] The 2FA code form.
+ * [VI] Form nhập mã 2FA. Chủ TT mất hết thì người quản trị kỹ thuật đặt lại trên máy chủ (không ai trên web làm được).
+ * [EN] The 2FA code form. An owner who lost everything is reset on the server by the technical admin (nobody on the web
+ *      can do it).
  * @req 3A, 10
  */
-export function TwoFactorVerifyStep({ next }: { next: string }) {
+export function TwoFactorVerifyStep({ next, isOwner }: { next: string; isOwner: boolean }) {
   const [state, formAction, pending] = useActionState(verifyTwoFactorAction, INITIAL);
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
@@ -105,7 +107,9 @@ export function TwoFactorVerifyStep({ next }: { next: string }) {
           {recovery ? "Dùng mã từ ứng dụng" : "Không có điện thoại? Dùng mã dự phòng"}
         </button>
         <p className="mt-1 text-muted">
-          Mất cả điện thoại lẫn mã dự phòng? Liên hệ Chủ trung tâm để được đặt lại xác thực hai lớp.
+          {isOwner
+            ? "Mất cả điện thoại lẫn mã dự phòng? Liên hệ người quản trị kỹ thuật để đặt lại xác thực hai lớp trên máy chủ."
+            : "Mất cả điện thoại lẫn mã dự phòng? Liên hệ Chủ trung tâm để được đặt lại xác thực hai lớp."}
         </p>
       </div>
     </form>

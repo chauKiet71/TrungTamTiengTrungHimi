@@ -17,10 +17,22 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
+/**
+ * [VI] Kiểu ô nhập dùng chung. Đặt ở file không có "use client" để cả Server Component dùng được (hằng số xuất từ file
+ *      client sẽ thành tham chiếu client, không còn là chuỗi).
+ * [EN] Shared input styling. Lives in a file without "use client" so Server Components can use it too (a constant
+ *      exported from a client file becomes a client reference, not a string).
+ * @req 10
+ */
+export const FIELD_CLASS =
+  "block w-full min-h-12 rounded-ctl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-ink/40 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand aria-invalid:border-danger";
+
 const BUTTON_VARIANT = {
   primary: "bg-primary text-primary-fg hover:opacity-90",
   secondary: "border border-line bg-surface text-ink hover:bg-surface-2",
   ghost: "text-ink hover:bg-surface-2",
+  // [VI] Việc khó hoàn tác (khóa, đặt lại mật khẩu; G1-11). / [EN] Hard-to-undo actions (lock, reset; G1-11).
+  danger: "bg-danger text-primary-fg hover:opacity-90",
 } as const;
 
 /**

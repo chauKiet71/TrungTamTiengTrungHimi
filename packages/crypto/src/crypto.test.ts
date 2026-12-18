@@ -8,6 +8,7 @@ import { hash } from "@node-rs/argon2";
 import { describe, expect, it } from "vitest";
 import {
   generateSessionToken,
+  generateTemporaryPassword,
   hashPassword,
   hashSessionToken,
   isWellFormedSessionToken,
@@ -62,5 +63,17 @@ describe("session token", () => {
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
     expect(hashSessionToken(token)).toBe(digest);
     expect(hashSessionToken(generateSessionToken())).not.toBe(digest);
+  });
+});
+
+describe("temporary password", () => {
+  it("is three groups of four unambiguous characters and differs each time", () => {
+    const seen = new Set<string>();
+    for (let index = 0; index < 200; index += 1) {
+      const password = generateTemporaryPassword();
+      expect(password).toMatch(/^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/);
+      seen.add(password);
+    }
+    expect(seen.size).toBe(200);
   });
 });

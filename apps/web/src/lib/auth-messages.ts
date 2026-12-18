@@ -10,7 +10,14 @@
 
 /** [VI] Lý do phiên kết thúc, như module accounts trả về. / [EN] Session end reasons as the accounts module returns them. */
 export type EndReason =
-  "SIGNED_OUT" | "IDLE" | "EXPIRED" | "ACCOUNT_LOCKED" | "ACCOUNT_DEACTIVATED" | "PASSWORD_CHANGED";
+  | "SIGNED_OUT"
+  | "IDLE"
+  | "EXPIRED"
+  | "ACCOUNT_LOCKED"
+  | "ACCOUNT_DEACTIVATED"
+  | "PASSWORD_CHANGED"
+  | "PASSWORD_RESET"
+  | "TWO_FACTOR_RESET";
 
 const END_REASON_PARAM: Record<EndReason, string> = {
   SIGNED_OUT: "da-dang-xuat",
@@ -19,6 +26,8 @@ const END_REASON_PARAM: Record<EndReason, string> = {
   ACCOUNT_LOCKED: "bi-khoa",
   ACCOUNT_DEACTIVATED: "ngung-hoat-dong",
   PASSWORD_CHANGED: "doi-mat-khau",
+  PASSWORD_RESET: "dat-lai-mat-khau",
+  TWO_FACTOR_RESET: "dat-lai-2fa",
 };
 
 /** [VI] Một lời nhắn có giọng điệu. / [EN] A message with a tone. */
@@ -50,6 +59,17 @@ const END_NOTICE: Record<EndReason, Notice> = {
     tone: "info",
     title: "Mật khẩu vừa được đổi.",
     body: "Đăng nhập lại bằng mật khẩu mới.",
+  },
+  // [VI] G1-11: admin đặt lại thay người dùng. / [EN] G1-11: an admin reset it for the user.
+  PASSWORD_RESET: {
+    tone: "info",
+    title: "Mật khẩu đã được trung tâm đặt lại.",
+    body: "Đăng nhập bằng mật khẩu tạm trung tâm đưa cho bạn, rồi đặt mật khẩu mới.",
+  },
+  TWO_FACTOR_RESET: {
+    tone: "info",
+    title: "Xác thực hai lớp đã được đặt lại.",
+    body: "Đăng nhập lại và bật xác thực hai lớp với điện thoại mới.",
   },
 };
 

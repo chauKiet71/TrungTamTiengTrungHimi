@@ -11,7 +11,7 @@
  * @see ADR-0001, ADR-0002
  */
 import { parseEncryptionKey } from "@ttt/crypto";
-import { createDbClient, type DbClient, type ModuleDb, type Prisma } from "@ttt/db";
+import { createDbClient, Prisma, type DbClient, type ModuleDb } from "@ttt/db";
 import { createClient } from "redis";
 import { createS3FileStore, type FileStore } from "./file-store";
 import { createFakeSmsSender, NO_SMS_PROVIDER, type SmsSender } from "./sms";
@@ -106,6 +106,15 @@ export type Transact = <T>(work: (tx: TxClient) => Promise<T>) => Promise<T>;
  */
 export function transactionRunner(db: DbClient): Transact {
   return (work) => db.$transaction((tx) => work(tx));
+}
+
+/**
+ * [VI] Lỗi trùng khóa duy nhất của Postgres (Prisma P2002), ví dụ hai admin cùng tạo một tên đăng nhập (G1-11).
+ * [EN] A Postgres unique-key violation (Prisma P2002), e.g. two admins creating the same username at once (G1-11).
+ * @req 11
+ */
+export function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
 /**

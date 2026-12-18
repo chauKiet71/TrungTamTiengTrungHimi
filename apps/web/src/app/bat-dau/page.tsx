@@ -88,7 +88,7 @@ async function Onboarding({ searchParams }: Pick<PageProps<"/bat-dau">, "searchP
           aria-label="Mã xác thực"
           className="mt-6 rounded-card border border-line bg-surface p-5 shadow-card sm:p-7"
         >
-          <TwoFactorVerifyStep next={next} />
+          <TwoFactorVerifyStep next={next} isOwner={user.roles.includes("OWNER")} />
         </section>
         <IdleGuard idleTimeoutSeconds={session.idleTimeoutSeconds} />
       </div>

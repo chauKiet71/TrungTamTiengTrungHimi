@@ -1,8 +1,8 @@
 /**
- * [VI] Truy cập DB của module students qua `ModuleDb<"students">`: Student, Guardian, ParentalConsent. Chỉ service.ts
- *      gọi file này (ADR-0002 mục 4).
- * [EN] DB access for the students module via `ModuleDb<"students">`: Student, Guardian, ParentalConsent. Only
- *      service.ts may call this file (ADR-0002 section 4).
+ * [VI] Truy cập DB của module students qua `ModuleDb<"students">`: Student, StudentStatusChange, Guardian,
+ *      ParentalConsent. Chỉ service.ts gọi file này (ADR-0002 mục 4).
+ * [EN] DB access for the students module via `ModuleDb<"students">`: Student, StudentStatusChange, Guardian,
+ *      ParentalConsent. Only service.ts may call this file (ADR-0002 section 4).
  * @req 3A, 3B
  * @see ADR-0002
  */
@@ -109,5 +109,70 @@ export function findConsentScan(db: StudentsDb, consentId: string) {
   return db.parentalConsent.findUnique({
     where: { id: consentId },
     select: { id: true, scanFileKey: true, studentId: true, student: { select: { code: true } } },
+  });
+}
+
+/**
+ * [VI] Mã HV có số lớn nhất. So chuỗi chỉ đúng khi cùng độ dài (sau HV9999 là HV10000 nhưng "HV9999" > "HV10000"),
+ *      nên lấy cả mã lớn nhất theo chuỗi lẫn 20 HV mới tạo gần nhất rồi so theo số.
+ * [EN] The student code with the largest number. String order only works at equal length ("HV9999" sorts after
+ *      "HV10000"), so it takes the largest code by string plus the 20 newest students and compares the numbers.
+ * @req 3B
+ */
+export async function latestStudentCode(db: StudentsDb): Promise<string | null> {
+  const where = { code: { startsWith: "HV" } };
+  // [VI] Chạy tuần tự vì thường nằm trong transaction. / [EN] Sequential, since it usually runs inside a transaction.
+  const byText = await db.student.findFirst({
+    where,
+    orderBy: { code: "desc" },
+    select: { code: true },
+  });
+  const newest = await db.student.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: { code: true },
+  });
+  const numberOf = (code: string) => Number(/^HV(\d+)$/.exec(code)?.[1] ?? "-1");
+  let best: string | null = null;
+  for (const { code } of [...(byText ? [byText] : []), ...newest]) {
+    if (numberOf(code) >= 0 && (best === null || numberOf(code) > numberOf(best))) best = code;
+  }
+  return best;
+}
+
+/**
+ * [VI] Tạo hồ sơ HV tối thiểu (G1-11) gắn với tài khoản, kèm mốc trạng thái đầu và phụ huynh (nếu có). Hồ sơ đầy đủ ở
+ *      G2-01.
+ * [EN] Creates a minimal student profile (G1-11) linked to the account, with the first status entry and a guardian (if
+ *      any). The full profile arrives in G2-01.
+ * @req 3B
+ */
+export function insertStudent(
+  db: StudentsDb,
+  data: {
+    userId: string;
+    code: string;
+    fullName: string;
+    dateOfBirth: Date;
+    createdById: string;
+    now: Date;
+    guardian: { fullName: string; relationship: string; phone: string } | null;
+  },
+) {
+  return db.student.create({
+    data: {
+      userId: data.userId,
+      code: data.code,
+      fullName: data.fullName,
+      dateOfBirth: data.dateOfBirth,
+      statusChangedAt: data.now,
+      createdAt: data.now,
+      statusChanges: {
+        create: [{ toStatus: "STUDYING", changedById: data.createdById, changedAt: data.now }],
+      },
+      guardians: data.guardian ? { create: [data.guardian] } : undefined,
+    },
+    select: { id: true, code: true },
   });
 }

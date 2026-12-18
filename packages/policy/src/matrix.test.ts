@@ -38,6 +38,8 @@ const TEACHES = { need: { teachesClass: true } } as const;
 // prettier-ignore
 const MATRIX: Row[] = [
   { label: "Tạo/khóa tài khoản", action: "account.manage", OWNER: "Y", STAFF: "Y", TEACHER: "N", STUDENT: "N" },
+  { label: "Tạo/khóa tài khoản Chủ TT, Giáo vụ (chốt G1-11)", action: "account.manageAdmin", OWNER: "Y", STAFF: "N", TEACHER: "N", STUDENT: "N" },
+  { label: "Đặt lại 2FA của người khác (chốt G1-11)", action: "account.resetTwoFactor", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },
   { label: "Xem hồ sơ HV (đầy đủ, có liên lạc)", action: "student.viewFull", OWNER: "L", STAFF: "L", TEACHER: "N", STUDENT: OWN },
   { label: "Xem hồ sơ HV tối thiểu", action: "student.viewMinimal", OWNER: "Y", STAFF: "Y", TEACHER: TEACHES, STUDENT: { need: { sharesClass: true } } },
   { label: "Xem hồ sơ GV", action: "teacher.viewProfile", OWNER: "Y", STAFF: "Y", TEACHER: OWN, STUDENT: "N" },

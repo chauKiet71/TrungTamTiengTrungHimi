@@ -14,12 +14,14 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\"",
-    "test:int": "vitest run int.test"
+    "test:int": "vitest run int.test",
+    "account:reset-2fa": "tsx src/accounts/cli-reset-two-factor.ts"
   },
   "devDependencies": {
     "@node-rs/argon2": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

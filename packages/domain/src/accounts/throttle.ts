@@ -34,6 +34,10 @@ export interface LoginThrottle {
   recordFailure(username: string, attempt: number): Promise<ThrottleState>;
   /** [VI] Đăng nhập đúng: xóa bộ đếm tên, trả lại chỗ cho IP. / [EN] Success: clear the name counter, give the IP slot back. */
   succeeded(username: string, ip?: string): Promise<void>;
+  /** [VI] Số giây khóa còn lại, null khi không bị khóa (G1-11). / [EN] Seconds left on the lock, null when unlocked (G1-11). */
+  lockedFor(username: string): Promise<number | null>;
+  /** [VI] Admin mở khóa sớm: xóa khóa và bộ đếm của tên (G1-11). / [EN] Admin early unlock: clears the name's lock and counter (G1-11). */
+  clear(username: string): Promise<void>;
 }
 
 /** [VI] Phần tối thiểu của Redis client cần dùng. / [EN] The minimal slice of a Redis client this needs. */
@@ -84,6 +88,12 @@ if ARGV[1] == '1' and redis.call('EXISTS', KEYS[2]) == 1 then
 end
 return 0
 `;
+
+// [VI] KEYS: lock. Trả TTL (giây), -2 khi không có khóa. / [EN] KEYS: lock. Returns the TTL in seconds, -2 when absent.
+const LOCK_TTL_SCRIPT = `return redis.call('TTL', KEYS[1])`;
+
+// [VI] KEYS: fail, lock. / [EN] KEYS: fail, lock.
+const CLEAR_SCRIPT = `redis.call('DEL', KEYS[1], KEYS[2]) return 0`;
 
 /**
  * [VI] Đổi cặp số Lua trả về thành Reservation. / [EN] Turns the Lua number pair into a Reservation.
@@ -151,6 +161,15 @@ export function createRedisLoginThrottle(redis: RedisEval, prefix = "auth"): Log
         keys: [fail(username), net(ip)],
         arguments: [ip ? "1" : "0"],
       });
+    },
+    async lockedFor(username) {
+      const ttl = Number(
+        await redis.eval(LOCK_TTL_SCRIPT, { keys: [lock(username)], arguments: [] }),
+      );
+      return ttl > 0 ? ttl : null;
+    },
+    async clear(username) {
+      await redis.eval(CLEAR_SCRIPT, { keys: [fail(username), lock(username)], arguments: [] });
     },
   };
 }
@@ -221,6 +240,15 @@ export function createMemoryLoginThrottle(now: () => Date): LoginThrottle {
         const entry = live(`ip:${ip}`);
         if (entry) counters.set(`ip:${ip}`, { ...entry, count: Math.max(0, entry.count - 1) });
       }
+      return Promise.resolve();
+    },
+    lockedFor(username) {
+      const left = secondsUntil(locks.get(username) ?? 0);
+      return Promise.resolve(left > 0 ? left : null);
+    },
+    clear(username) {
+      locks.delete(username);
+      counters.delete(`fail:${username}`);
       return Promise.resolve();
     },
   };

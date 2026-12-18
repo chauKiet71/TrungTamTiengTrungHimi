@@ -39,6 +39,12 @@ const ADMINS = { OWNER: ALWAYS, STAFF: ALWAYS } as const;
 export const RULES = {
   // ── Tài khoản, hồ sơ / Accounts, profiles ──
   "account.manage": { enforcedBy: "G1-11", roles: ADMINS },
+  // [VI] Chốt 17/12/2026 (G1-11): chỉ Chủ TT tạo, khóa, reset tài khoản Chủ TT/Giáo vụ và đặt lại 2FA. Giáo vụ quản lý
+  //      tài khoản GV và HV, để Giáo vụ không chiếm được tài khoản Chủ TT bằng cách reset mật khẩu.
+  // [EN] Decided 17/12/2026 (G1-11): only owners create, lock and reset owner/staff accounts and reset 2FA. Staff manage
+  //      teacher and student accounts, so staff cannot take over an owner account by resetting its password.
+  "account.manageAdmin": { enforcedBy: "G1-11", roles: { OWNER: ALWAYS } },
+  "account.resetTwoFactor": { enforcedBy: "G1-11", roles: { OWNER: { audit: true } } },
   "student.viewFull": {
     enforcedBy: "G2-01",
     // [VI] Mục 3M: mọi lần xem liên lạc của HV đều ghi log, kể cả Chủ TT. / [EN] 3M: every contact view is audited, owner included.

@@ -8,11 +8,7 @@
 "use client";
 import { Eye, EyeOff } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
-import { cx } from "./ui";
-
-/** [VI] Kiểu ô nhập dùng chung. / [EN] Shared input styling. */
-export const FIELD_CLASS =
-  "block w-full min-h-12 rounded-ctl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-ink/40 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand aria-invalid:border-danger";
+import { FIELD_CLASS, cx } from "./ui";
 
 /**
  * [VI] Ô mật khẩu có nhãn. `describedBy` nối thêm id lời nhắn lỗi của form; `hint` hiện dưới nhãn.

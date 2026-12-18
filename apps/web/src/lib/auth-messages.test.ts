@@ -43,6 +43,8 @@ describe("end reason notices", () => {
     "ACCOUNT_LOCKED",
     "ACCOUNT_DEACTIVATED",
     "PASSWORD_CHANGED",
+    "PASSWORD_RESET",
+    "TWO_FACTOR_RESET",
   ];
 
   it("round-trips every reason through its URL parameter", () => {

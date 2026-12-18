@@ -5,6 +5,7 @@
  *      (never by the extension), phone masking, accent-free SMS text that fits one message. No DB or network.
  * @req 3A, 8.2
  */
+import { stripAccents } from "@ttt/shared";
 
 /** [VI] Dưới tuổi này cần phụ huynh đồng ý. / [EN] Below this age, parental consent is required. */
 export const ADULT_AGE = 18;
@@ -129,16 +130,58 @@ export function maskPhone(phone: string): string {
   return `${digits.slice(0, 3)}•••${digits.slice(-3)}`;
 }
 
+export { stripAccents };
+
+/** [VI] Tuổi hợp lý của HV khi nhập học. / [EN] Plausible student age at enrolment. */
+export const MIN_STUDENT_AGE = 3;
+export const MAX_STUDENT_AGE = 99;
+
 /**
- * [VI] Bỏ dấu tiếng Việt (SMS có dấu tốn gấp đôi tin). / [EN] Strips Vietnamese accents (accented SMS cost double).
- * @req 3A
+ * [VI] Ngày sinh hợp lệ cho HV mới: không ở tương lai, tuổi 3–99 (bắt lỗi gõ nhầm năm). / [EN] A valid birth date for a
+ *      new student: not in the future, aged 3–99 (catches year typos).
+ * @req 3B
  */
-export function stripAccents(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D");
+export function isPlausibleBirthDate(dateOfBirth: Date, today: Date): boolean {
+  const age = ageOn(dateOfBirth, today);
+  return dateOfBirth <= today && age >= MIN_STUDENT_AGE && age <= MAX_STUDENT_AGE;
+}
+
+/**
+ * [VI] Chuẩn hóa số di động Việt Nam về dạng 10 số bắt đầu bằng 0: bỏ khoảng trắng, chấm, gạch; +84/84 thành 0.
+ *      Không hợp lệ thì trả null. "+84 90 123 4567" → "0901234567".
+ * [EN] Normalises a Vietnamese mobile number to 10 digits starting with 0: drops spaces, dots, dashes; +84/84 becomes 0.
+ *      Returns null when invalid. "+84 90 123 4567" → "0901234567".
+ * @req 3A, 3B
+ */
+export function normalizeVnPhone(raw: string): string | null {
+  let digits = raw.replace(/[\s.()-]/g, "");
+  if (digits.startsWith("+84")) digits = `0${digits.slice(3)}`;
+  else if (/^84\d{9}$/.test(digits)) digits = `0${digits.slice(2)}`;
+  return /^0[35789]\d{8}$/.test(digits) ? digits : null;
+}
+
+/** [VI] Quan hệ gợi ý trong form. / [EN] Relationships suggested in the form. */
+export const GUARDIAN_RELATIONSHIPS = [
+  "Bố",
+  "Mẹ",
+  "Ông",
+  "Bà",
+  "Anh",
+  "Chị",
+  "Người giám hộ",
+] as const;
+
+/** [VI] Độ dài tối đa của ô quan hệ. / [EN] Maximum relationship length. */
+export const MAX_RELATIONSHIP_LENGTH = 30;
+
+/**
+ * [VI] Mã HV kế tiếp: HV0001, HV0002, … từ mã lớn nhất hiện có. / [EN] Next student code: HV0001, HV0002, … from the
+ *      largest existing one.
+ * @req 3B
+ */
+export function nextStudentCode(latest: string | null): string {
+  const current = latest ? Number(/^HV(\d+)$/.exec(latest)?.[1] ?? "0") : 0;
+  return `HV${String(current + 1).padStart(4, "0")}`;
 }
 
 /**

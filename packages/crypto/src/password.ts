@@ -7,6 +7,7 @@
  * @req 3A, 11
  */
 import { hash, verify } from "@node-rs/argon2";
+import { randomInt } from "node:crypto";
 
 /**
  * [VI] Tham số argon2id: 19 MiB bộ nhớ, 2 vòng, 1 luồng (OWASP 2023+).
@@ -58,4 +59,26 @@ export function passwordNeedsRehash(storedHash: string): boolean {
     Number(t) !== PASSWORD_HASH_OPTIONS.timeCost ||
     Number(p) !== PASSWORD_HASH_OPTIONS.parallelism
   );
+}
+
+// [VI] Bỏ ký tự dễ nhầm (0/o, 1/l/i) để đọc qua điện thoại hay chép tay không sai. / [EN] No look-alikes (0/o, 1/l/i).
+const TEMPORARY_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+
+/**
+ * [VI] Mật khẩu tạm khi admin tạo tài khoản hoặc reset (3A, G1-11): 12 ký tự ngẫu nhiên (khoảng 59 bit), chia 3 nhóm
+ *      `xxxx-xxxx-xxxx` cho dễ đọc. Người dùng phải đổi ngay ở lần đăng nhập đầu.
+ * [EN] Temporary password for admin-created or reset accounts (3A, G1-11): 12 random characters (about 59 bits) in
+ *      three `xxxx-xxxx-xxxx` groups for easy reading. The user must change it on the first sign-in.
+ * @req 3A, 9
+ */
+export function generateTemporaryPassword(): string {
+  const groups: string[] = [];
+  for (let group = 0; group < 3; group += 1) {
+    let part = "";
+    for (let index = 0; index < 4; index += 1) {
+      part += TEMPORARY_ALPHABET.charAt(randomInt(TEMPORARY_ALPHABET.length));
+    }
+    groups.push(part);
+  }
+  return groups.join("-");
 }

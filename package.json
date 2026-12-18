@@ -20,6 +20,7 @@
     "check:deps": "depcruise apps packages tooling --config .dependency-cruiser.cjs",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
+    "account:reset-2fa": "pnpm --filter @ttt/domain account:reset-2fa",
     "db:generate": "pnpm --filter @ttt/db generate",
     "db:migrate": "pnpm --filter @ttt/db db:migrate",
     "db:deploy": "pnpm --filter @ttt/db db:deploy",
