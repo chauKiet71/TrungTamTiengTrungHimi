@@ -1,9 +1,11 @@
 /**
- * [VI] Mỗi model Prisma thuộc đúng một chủ: một module nghiệp vụ, `kernel` (outbox, consumer) hoặc `audit`.
+ * [VI] Mỗi model Prisma thuộc đúng một chủ: một module nghiệp vụ, `kernel` (outbox, consumer), `audit` hoặc `ops`
+ *      (giám sát hệ thống, G1-15).
  *      `ModuleDb<M>` chỉ để lộ các model của chủ M, nên repo của module này gọi model của module khác
  *      là lỗi biên dịch. `$queryRaw` và `$transaction` không có trong `ModuleDb` (ADR-0002 mục 4.3).
  *      Thêm model mới mà quên khai chủ ở đây thì `tsc` báo lỗi.
- * [EN] Every Prisma model has exactly one owner: a business module, `kernel` (outbox, consumers) or `audit`.
+ * [EN] Every Prisma model has exactly one owner: a business module, `kernel` (outbox, consumers), `audit` or `ops`
+ *      (system monitoring, G1-15).
  *      `ModuleDb<M>` exposes only M's models, so a repo touching another module's model fails to compile.
  *      `$queryRaw` and `$transaction` are not part of `ModuleDb` (ADR-0002 section 4.3).
  *      Adding a model without declaring its owner here is a `tsc` error.
@@ -45,7 +47,7 @@ export const DOMAIN_MODULES = [
 export type DomainModule = (typeof DOMAIN_MODULES)[number];
 
 /** [VI] Chủ của một model. / [EN] The owner of a model. */
-export type ModelOwner = DomainModule | "kernel" | "audit";
+export type ModelOwner = DomainModule | "kernel" | "audit" | "ops";
 
 /**
  * [VI] Bảng model → chủ. `satisfies` bắt buộc đủ mọi model, không thừa, không thiếu.
@@ -68,6 +70,8 @@ export const modelOwner = {
   Outbox: "kernel",
   ConsumedEvent: "kernel",
   DeadLetter: "kernel",
+  JobHeartbeat: "ops",
+  ErrorEvent: "ops",
 } as const satisfies Record<Prisma.ModelName, ModelOwner>;
 
 type OwnerMap = typeof modelOwner;

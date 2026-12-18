@@ -7,7 +7,22 @@
 #      step that runs before the apps start, and the nightly backup job. Postgres, Redis and the file store publish no
 #      host ports (they only talk on Docker's internal network). Only Caddy opens 80/443. Every secret comes from the
 #      VPS .env (never committed); see docs/van-hanh/trien-khai-vps.md.
-# @req 9, 10, 12 — ADR-0001
+#      G1-15: mọi container ghi nhật ký qua journald của VPS, journald xóa sau 30 ngày (xem docs/van-hanh/trien-khai-vps.md).
+#      Worker đọc kết quả sao lưu (chỉ đọc) và kiểm tra chứng chỉ HTTPS qua Caddy cho ô "Tình trạng hệ thống".
+#      Mỗi container có giới hạn CPU/RAM. Khi thêm LiveKit (G4-01) thì giới hạn `cpus: 2`, để video không làm nghẽn web,
+#      chat và webhook thanh toán (mục 9.1).
+# [EN] G1-15: every container logs through the VPS journald, which deletes entries after 30 days (see
+#      docs/van-hanh/trien-khai-vps.md). The worker reads the backup outcome (read-only) and checks the HTTPS certificate
+#      through Caddy for the system health tile. Every container has CPU/RAM limits. When LiveKit is added (G4-01) it gets
+#      `cpus: 2`, so video cannot starve web, chat and the payment webhook (section 9.1).
+# @req 9, 9.1, 10, 12 — ADR-0001
+
+# [VI] Nhật ký qua journald, gắn nhãn tên container. Máy không có journald (Docker Desktop) thì đặt LOG_DRIVER=json-file.
+# [EN] Logs go to journald, tagged with the container name. Hosts without journald (Docker Desktop) set LOG_DRIVER=json-file.
+x-logging: &logging
+  driver: ${LOG_DRIVER:-journald}
+  options:
+    tag: "ttt/{{.Name}}"
 
 x-app-env: &app-env
   NODE_ENV: production
@@ -20,15 +35,22 @@ x-app-env: &app-env
 
 services:
   postgres:
+    logging: *logging
     ports: !reset []
   redis:
+    logging: *logging
     ports: !reset []
   storage:
+    logging: *logging
     ports: !reset []
     environment:
       RUSTFS_CONSOLE_ENABLE: "false"
 
+  storage-init:
+    logging: *logging
+
   migrate:
+    logging: *logging
     build: { context: ., dockerfile: infra/docker/app.Dockerfile, target: migrate }
     image: ttt-migrate:${APP_VERSION:-local}
     env_file: .env
@@ -40,6 +62,7 @@ services:
     restart: "no"
 
   web:
+    logging: *logging
     build: { context: ., dockerfile: infra/docker/app.Dockerfile, target: web }
     image: ttt-web:${APP_VERSION:-local}
     restart: unless-stopped
@@ -53,6 +76,7 @@ services:
     mem_limit: 1g
 
   realtime:
+    logging: *logging
     build: { context: ., dockerfile: infra/docker/app.Dockerfile, target: realtime }
     image: ttt-realtime:${APP_VERSION:-local}
     restart: unless-stopped
@@ -65,11 +89,20 @@ services:
     mem_limit: 384m
 
   worker:
+    logging: *logging
     build: { context: ., dockerfile: infra/docker/app.Dockerfile, target: worker }
     image: ttt-worker:${APP_VERSION:-local}
     restart: unless-stopped
     env_file: .env
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # [VI] G1-15: file kết quả sao lưu, và chứng chỉ HTTPS đọc từ Caddy trong mạng nội bộ theo tên miền thật.
+      # [EN] G1-15: the backup outcome file, and the HTTPS certificate read from Caddy on the internal network by domain.
+      BACKUP_STATUS_FILE: /var/lib/ttt-backup/last-run.json
+      HEALTH_TLS_HOST: ${SITE_ADDRESS}
+      HEALTH_TLS_ADDRESS: caddy:443
+    volumes:
+      - backup_state:/var/lib/ttt-backup:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -77,6 +110,7 @@ services:
     mem_limit: 384m
 
   caddy:
+    logging: *logging
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS to the domain}
       WEB_UPSTREAM: web:3000
@@ -88,6 +122,7 @@ services:
   # [VI] Sao lưu mã hóa hằng đêm (02:30 giờ VN) sang kho S3 ở nhà cung cấp khác. Xem infra/backup/backup.sh.
   # [EN] Nightly encrypted backup (02:30 Vietnam time) to an S3 store at another provider. See infra/backup/backup.sh.
   backup:
+    logging: *logging
     build: { context: infra/backup }
     image: ttt-backup:${APP_VERSION:-local}
     restart: unless-stopped

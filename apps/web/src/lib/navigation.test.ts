@@ -11,6 +11,9 @@ describe("navigation", () => {
   it("menu theo vai trò, admin thắng khi nhiều vai trò / menus by role, admin wins", () => {
     expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/tai-khoan");
     expect(navFor(["STAFF", "TEACHER"]).map((i) => i.href)).toContain("/quan-tri/tai-khoan");
+    // [VI] Chỉ Chủ TT có mục "Hệ thống" (G1-15). / [EN] Only owners get "System" (G1-15).
+    expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/he-thong");
+    expect(navFor(["STAFF"]).map((i) => i.href)).not.toContain("/quan-tri/he-thong");
     expect(navFor(["TEACHER"]).map((i) => i.label)).toEqual(["Hôm nay", "Tôi"]);
     expect(navFor(["STUDENT"]).map((i) => i.href)).toEqual(["/", "/tai-khoan"]);
   });

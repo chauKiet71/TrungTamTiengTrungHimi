@@ -1,0 +1,68 @@
+/**
+ * [VI] Danh sách tác vụ định kỳ của worker và lịch chạy của từng tác vụ. Worker dùng danh sách này để hẹn giờ. Ô "Tình
+ *      trạng hệ thống" dùng nó để biết tác vụ nào chạy trễ. Các tác vụ ở G2, G2B (nhắc học phí, đối soát SePay…) thêm
+ *      dòng vào đây.
+ * [EN] The worker's scheduled jobs and their timing. The worker uses this list to schedule them; the system health tile
+ *      uses it to tell which jobs are late. G2/G2B jobs (tuition reminders, SePay reconciliation…) add their rows here.
+ * @req 9.1
+ */
+
+/** [VI] Lịch chạy: theo chu kỳ phút, hoặc mỗi ngày một lần lúc HH:MM giờ Việt Nam. / [EN] Every N minutes, or daily at HH:MM Vietnam time. */
+export type JobSchedule =
+  { kind: "interval"; minutes: number } | { kind: "daily"; at: `${number}:${number}` };
+
+/** [VI] Mô tả một tác vụ định kỳ. / [EN] Describes one scheduled job. */
+export interface JobDefinition {
+  /** [VI] Tên hiện cho Chủ TT. / [EN] Name shown to the owner. */
+  label: string;
+  schedule: JobSchedule;
+  /** [VI] Quá số phút này mà chưa chạy xong lần nào thì coi là trễ. / [EN] Late once no success for this many minutes. */
+  lateAfterMinutes: number;
+}
+
+/**
+ * [VI] Các tác vụ hiện có. Giờ chạy hằng ngày rơi vào 03:00–03:30, sau bản sao lưu 02:30, lúc trung tâm vắng nhất.
+ * [EN] Current jobs. Daily runs fall at 03:00–03:30, after the 02:30 backup, when the centre is quietest.
+ * @req 9.1, 8.1, 3M
+ */
+export const JOBS = {
+  "system-metrics": {
+    label: "Thu số liệu máy chủ",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 10,
+  },
+  "https-certificate": {
+    label: "Kiểm tra chứng chỉ HTTPS",
+    schedule: { kind: "interval", minutes: 60 },
+    lateAfterMinutes: 180,
+  },
+  "audit-partitions": {
+    label: "Tạo trước bảng nhật ký thao tác",
+    schedule: { kind: "daily", at: "03:00" },
+    lateAfterMinutes: 26 * 60,
+  },
+  "auth-session-cleanup": {
+    label: "Xóa phiên đăng nhập cũ",
+    schedule: { kind: "daily", at: "03:10" },
+    lateAfterMinutes: 26 * 60,
+  },
+  "error-log-cleanup": {
+    label: "Xóa nhật ký lỗi cũ",
+    schedule: { kind: "daily", at: "03:20" },
+    lateAfterMinutes: 26 * 60,
+  },
+} as const satisfies Record<string, JobDefinition>;
+
+/** [VI] Tên một tác vụ. / [EN] A job name. */
+export type JobName = keyof typeof JOBS;
+
+/** [VI] Mọi tên tác vụ, theo thứ tự khai báo. / [EN] Every job name, in declaration order. */
+export const JOB_NAMES = Object.keys(JOBS) as JobName[];
+
+/**
+ * [VI] Kiểm tra một chuỗi có phải tên tác vụ đã khai báo không. / [EN] Whether a string is a declared job name.
+ * @req 9.1
+ */
+export function isJobName(value: string): value is JobName {
+  return Object.hasOwn(JOBS, value);
+}

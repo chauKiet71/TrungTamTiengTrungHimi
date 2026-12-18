@@ -13,13 +13,21 @@ Tài liệu cho người vận hành. Mọi lệnh chạy trên VPS, trong thư 
 ## 2. Cài lần đầu
 
 1. Cài Docker Engine và plugin Compose. Mở cổng 22, 80 và 443 trên tường lửa, đóng mọi cổng khác.
+   Đặt journald giữ nhật ký tối đa 30 ngày (mục 8.1, 9.1). Mọi container ghi nhật ký qua journald:
+   ```sh
+   sudo mkdir -p /etc/systemd/journald.conf.d
+   printf '[Journal]\nStorage=persistent\nMaxRetentionSec=30day\nSystemMaxUse=2G\n' \
+     | sudo tee /etc/systemd/journald.conf.d/ttt.conf
+   sudo systemctl restart systemd-journald
+   ```
 2. Lấy mã nguồn về `/opt/ttt`. Chép `.env.example` thành `.env`.
 3. Thay **mọi** mật khẩu bằng chuỗi ngẫu nhiên chỉ có chữ và số, dài 32 ký tự: `openssl rand -hex 16`.
    - Các mật khẩu cần thay: Postgres, `APP_DB_PASSWORD`, `RETENTION_DB_PASSWORD`, Redis, S3.
    - `TWO_FACTOR_ENCRYPTION_KEY` sinh bằng lệnh ghi trong `.env.example`.
    - Ba chuỗi kết nối `*_DATABASE_URL` trong `.env` chỉ dùng trên máy dev. Trên VPS, compose tự ghép lại từ các mật khẩu ở trên.
 4. Điền các biến sau:
-   - `SITE_ADDRESS`: tên miền, ví dụ `app.example.vn`.
+   - `SITE_ADDRESS`: chỉ tên miền, không có `https://` hay cổng, ví dụ `app.example.vn`. Worker dùng tên này để
+     kiểm tra hạn chứng chỉ HTTPS.
    - `CADDY_HTTP_PORT=80` và `CADDY_HTTPS_PORT=443`.
    - `PUBLIC_APP_URL`: địa chỉ `https://` của tên miền.
    - Các biến `BACKUP_*`.
@@ -91,3 +99,28 @@ Bước `migrate` tự áp migration mới trước khi app khởi động lại
 - Mọi phản hồi có `noindex`, và `robots.txt` chặn toàn site.
 - `X-Forwarded-For` luôn được ghi đè bằng IP kết nối thật, để giới hạn số lần sai mật khẩu đếm đúng người.
 - Postgres, Redis và kho file không mở cổng ra ngoài.
+
+## 7. Giám sát (G1-15)
+
+Hệ thống không gửi cảnh báo qua email hay tin nhắn (đã chốt ở mục 14.1). Chủ TT xem ô **"Tình trạng hệ thống"** trên
+trang chủ, hoặc trang **Hệ thống** (`/quan-tri/he-thong`).
+
+- **Ai đo:** container `worker`, theo bảng `JOBS` trong `packages/domain/src/ops/jobs.ts`.
+  - Mỗi phút: ổ đĩa, RAM, CPU, hàng đợi, kết quả sao lưu.
+  - Mỗi giờ: hạn chứng chỉ HTTPS.
+  - Từ 03:00 giờ VN mỗi đêm:
+    - tạo trước bảng nhật ký thao tác cho 60 ngày tới;
+    - xóa phiên đăng nhập đã kết thúc quá 30 ngày;
+    - xóa lỗi cũ quá 30 ngày.
+- **Nhịp chạy:** mỗi lần chạy ghi vào bảng `JobHeartbeat`. Worker dừng quá 10 phút thì ô chuyển đỏ.
+- **Ngưỡng:** có bảng ngay trên trang Hệ thống, lấy từ `packages/domain/src/ops/health-rules.ts`.
+- **Sổ lỗi:** lỗi của web, worker và realtime nằm trong bảng `ErrorEvent`, gom theo loại.
+  - Trước khi ghi, hệ thống lọc tên, số điện thoại, email và giá trị người dùng nhập.
+  - Lỗi tự xóa sau 30 ngày.
+  - Không dùng Sentry hay GlitchTip, vì chúng tốn RAM vượt mức VPS 8GB cho phép.
+- **Nhật ký container:** đọc bằng `docker compose -f compose.yaml -f compose.prod.yaml logs <tên>`. Nhật ký không chứa
+  mật khẩu, mã OTP hay nội dung tin nhắn.
+- **Giới hạn của cách này:** khi cả VPS sập thì không ai được báo, cho tới khi có người mở web. Khi web vẫn mở được mà
+  ô trên trang chủ chuyển đỏ, chụp màn hình trang Hệ thống gửi người phụ trách kỹ thuật.
+- **Giới hạn tài nguyên:** mỗi container có `cpus` và `mem_limit` trong `compose.yaml` và `compose.prod.yaml`.
+  LiveKit (G4-01) sẽ được giới hạn 2 vCPU.

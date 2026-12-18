@@ -8,7 +8,8 @@
     "./accounts": "./src/accounts/index.ts",
     "./accounts/client": "./src/accounts/client.ts",
     "./students": "./src/students/index.ts",
-    "./students/client": "./src/students/client.ts"
+    "./students/client": "./src/students/client.ts",
+    "./ops": "./src/ops/index.ts"
   },
   "scripts": {
     "lint": "eslint .",

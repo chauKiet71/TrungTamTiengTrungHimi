@@ -26,8 +26,8 @@ describe("modelOwner", () => {
     expect([...DOMAIN_MODULES].sort()).toEqual(tierFile.tiers.flat().sort());
   });
 
-  it("only names real modules, kernel or audit", () => {
-    const allowed = new Set<string>([...DOMAIN_MODULES, "kernel", "audit"]);
+  it("only names real modules, kernel, audit or ops", () => {
+    const allowed = new Set<string>([...DOMAIN_MODULES, "kernel", "audit", "ops"]);
     for (const owner of Object.values(modelOwner)) expect(allowed.has(owner)).toBe(true);
   });
 });
@@ -40,6 +40,7 @@ describe("ModuleDb", () => {
     expectTypeOf<keyof ModuleDb<"kernel">>().toEqualTypeOf<
       "outbox" | "consumedEvent" | "deadLetter"
     >();
+    expectTypeOf<keyof ModuleDb<"ops">>().toEqualTypeOf<"jobHeartbeat" | "errorEvent">();
     // [VI] tuition chưa có model nào. / [EN] tuition owns no models yet.
     expectTypeOf<ModelsOf<"tuition">>().toBeNever();
   });

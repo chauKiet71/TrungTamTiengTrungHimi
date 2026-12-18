@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsup",
     "start": "node dist/index.js",
     "lint": "eslint .",
@@ -12,7 +12,16 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@ttt/shared": "workspace:*"
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
+    "@node-rs/argon2": "catalog:",
+    "@prisma/adapter-pg": "catalog:",
+    "@prisma/client": "catalog:",
+    "@ttt/domain": "workspace:*",
+    "@ttt/shared": "workspace:*",
+    "pg": "catalog:",
+    "redis": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

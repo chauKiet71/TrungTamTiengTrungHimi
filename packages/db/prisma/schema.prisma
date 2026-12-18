@@ -1,10 +1,12 @@
 // [VI] Schema lõi (G1-04): tài khoản, vai trò, cơ sở, học viên, phụ huynh, đồng ý của phụ huynh,
 //      giáo viên, audit log, outbox sự kiện. Mỗi model thuộc đúng một module, xem src/model-owner.ts (ADR-0002).
 //      Thời điểm lưu UTC (timestamptz). Ngày sinh lưu kiểu date. Khóa chính UUIDv7 để sắp theo thời gian.
+//      G1-15 thêm phần giám sát (chủ `ops`): nhịp chạy tác vụ và sổ lỗi.
 // [EN] Core schema (G1-04): accounts, roles, branches, students, guardians, parental consent,
 //      teachers, audit log, event outbox. Every model has exactly one owning module, see src/model-owner.ts (ADR-0002).
 //      Instants are stored as UTC timestamptz. Birth dates use date. UUIDv7 primary keys sort by time.
-// @req 2, 3A, 3B, 3C, 3M, 8.1 — ADR-0002, ADR-0003
+//      G1-15 adds monitoring (owner `ops`): job heartbeats and the error log.
+// @req 2, 3A, 3B, 3C, 3M, 8.1, 9.1 — ADR-0002, ADR-0003
 
 generator client {
   provider            = "prisma-client"
@@ -404,4 +406,54 @@ model DeadLetter {
 
   @@unique([eventId, consumer])
   @@index([resolvedAt])
+}
+
+// ───────────── ops: giám sát / monitoring (G1-15) ─────────────
+
+/// [VI] Kết quả lần chạy gần nhất của một tác vụ định kỳ trong worker.
+/// [EN] Outcome of a scheduled worker job's latest run.
+enum JobRunStatus {
+  RUNNING
+  OK
+  FAILED
+}
+
+/// [VI] Nhịp chạy của tác vụ định kỳ (9.1): mỗi tác vụ một dòng, worker ghi lúc bắt đầu và lúc xong. Ô "Tình trạng hệ
+///      thống" đọc bảng này để biết tác vụ có chạy đúng hẹn không. `details` chứa số liệu tác vụ đo được (ổ đĩa, RAM,
+///      CPU, hàng đợi, sao lưu, HTTPS), không chứa dữ liệu cá nhân. `lastError` đã lọc dữ liệu cá nhân.
+/// [EN] Scheduled job heartbeat (9.1): one row per job; the worker writes it at start and at finish. The system health
+///      tile reads it to tell whether jobs run on time. `details` holds the job's measurements (disk, RAM, CPU, queue,
+///      backup, HTTPS) and no personal data. `lastError` is scrubbed of personal data.
+model JobHeartbeat {
+  job                 String       @id @db.VarChar(64)
+  lastStatus          JobRunStatus
+  lastStartedAt       DateTime     @db.Timestamptz(3)
+  lastFinishedAt      DateTime?    @db.Timestamptz(3)
+  lastSuccessAt       DateTime?    @db.Timestamptz(3)
+  lastDurationMs      Int?
+  consecutiveFailures Int          @default(0)
+  lastError           String?      @db.VarChar(500)
+  details             Json?
+  updatedAt           DateTime     @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Sổ lỗi tự host (9.1): lỗi của web, realtime, worker gom theo dấu vân tay (cùng loại lỗi, cùng chỗ thì tăng
+///      `count`). Thông điệp và stack đã lọc tên, SĐT, email, chuỗi trong ngoặc kép trước khi ghi. Xóa sau 30 ngày
+///      kể từ lần gặp cuối (mục 8.1).
+/// [EN] Self-hosted error log (9.1): web, realtime and worker errors grouped by fingerprint (same error at the same
+///      place bumps `count`). Message and stack are scrubbed of names, phones, emails and quoted strings before
+///      writing. Deleted 30 days after last seen (section 8.1).
+model ErrorEvent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  fingerprint String   @unique @db.Char(64)
+  service     String   @db.VarChar(32)
+  name        String   @db.VarChar(120)
+  message     String   @db.VarChar(500)
+  location    String?  @db.VarChar(200)
+  stack       String?  @db.VarChar(4000)
+  count       Int      @default(1)
+  firstSeenAt DateTime @db.Timestamptz(3)
+  lastSeenAt  DateTime @db.Timestamptz(3)
+
+  @@index([lastSeenAt])
 }

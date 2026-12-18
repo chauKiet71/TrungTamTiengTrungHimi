@@ -2,15 +2,18 @@
  * [VI] Trang chủ sau khi đăng nhập (bản G1-07): thanh trên có tên người dùng và nút đăng xuất, lời chào theo giờ
  *      Việt Nam, vai trò, thời gian tự đăng xuất. G1-10 thêm ô "Đồng ý của phụ huynh" (kèm số HV đang chờ) cho Chủ TT
  *      và Giáo vụ. G1-11 thêm ô "Tài khoản" và cảnh báo Chủ TT khi tài khoản quản trị bị khóa vì sai mật khẩu. Bảng
- *      điều khiển riêng từng vai trò thay phần giữa ở G1-12.
+ *      điều khiển riêng từng vai trò thay phần giữa ở G1-12. G1-15: Chủ TT thấy thêm ô "Tình trạng hệ thống" (xanh/vàng/đỏ,
+ *      mục đỏ hiện thành dòng cảnh báo).
  * [EN] Signed-in home page (G1-07 version): top bar with the user's name and a sign-out button, a greeting by
  *      Vietnam time, roles and the idle sign-out time. G1-10 adds a "Parental consent" tile (with the waiting count)
  *      for owners and staff. G1-11 adds an "Accounts" tile and warns owners when an admin account is locked by wrong
  *      passwords. Per-role dashboards replace the middle part in G1-12.
- * @req 3A, 10
+ *      G1-15: owners also see the "System health" tile (green/yellow/red, red items listed as an alert).
+ * @req 3A, 10, 9.1
  */
 import { ROLE_LABEL_VI } from "@ttt/shared";
 import { accountsRuntime, lockedAdminAccounts } from "@ttt/domain/accounts";
+import { opsRuntime, systemHealth } from "@ttt/domain/ops";
 import { consentQueue, studentsRuntime } from "@ttt/domain/students";
 import {
   CalendarDays,
@@ -24,6 +27,7 @@ import {
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
+import { SystemHealthTile } from "@/components/system-health";
 import { requireSession } from "@/lib/session";
 
 /**
@@ -81,6 +85,8 @@ async function Home() {
   // [VI] Chỉ Chủ TT nhận cảnh báo (G1-11); người khác nhận danh sách rỗng. / [EN] Owners only (G1-11); others get [].
   const lockedAdmins =
     consentWaiting !== null ? await lockedAdminAccounts(await accountsRuntime(), session) : [];
+  // [VI] Chỉ Chủ TT nhận báo cáo (G1-15); người khác nhận null. / [EN] Owners only (G1-15); others get null.
+  const health = await systemHealth(opsRuntime(), session);
   const upcoming = [
     { icon: CalendarDays, title: "Lịch học", body: "Thời khóa biểu theo tuần và tháng." },
     { icon: MessagesSquare, title: "Tin nhắn", body: "Nhóm chat của lớp và tin nhắn riêng." },
@@ -100,6 +106,8 @@ async function Home() {
       </p>
 
       {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} showLink /> : null}
+
+      {health !== null ? <SystemHealthTile report={health} /> : null}
 
       {consentWaiting !== null ? (
         <div className="mt-8 grid gap-4 md:grid-cols-2">

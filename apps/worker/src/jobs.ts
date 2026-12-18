@@ -1,0 +1,91 @@
+/**
+ * [VI] Phần việc của từng tác vụ định kỳ. Mỗi hàm trả về số liệu để ghi vào `details` của nhịp chạy. Lịch chạy nằm ở
+ *      `JOBS` trong @ttt/domain/ops, để worker và ô "Tình trạng hệ thống" dùng cùng một danh sách.
+ * [EN] The work of each scheduled job. Each function returns the measurements stored in the heartbeat's `details`.
+ *      Timing lives in `JOBS` in @ttt/domain/ops, so the worker and the health tile share one list.
+ * @req 9.1, 8.1, 3M
+ */
+import { cpus } from "node:os";
+import { purgeEndedSessions } from "@ttt/domain/accounts";
+import {
+  maintainAuditPartitions,
+  pendingEventCount,
+  purgeOldErrors,
+  type JobDetails,
+  type JobName,
+  type OpsDeps,
+} from "@ttt/domain/ops";
+import {
+  createCpuSampler,
+  createHighTracker,
+  readBackupStatus,
+  readCertificate,
+  readDisk,
+  readMemory,
+} from "./probes";
+
+/** [VI] Cấu hình đọc từ biến môi trường. / [EN] Configuration read from the environment. */
+export interface WorkerConfig {
+  /** [VI] Thư mục đo dung lượng ổ đĩa. / [EN] Path whose filesystem is measured. */
+  diskPath: string;
+  /** [VI] File last-run.json của container sao lưu. / [EN] The backup container's last-run.json. */
+  backupStatusFile: string | undefined;
+  /** [VI] Tên miền cần kiểm tra chứng chỉ. / [EN] Domain whose certificate is checked. */
+  tlsHost: string | undefined;
+  /** [VI] Địa chỉ host:cổng để nối TLS (mặc định tên miền:443). / [EN] host:port to connect to (default domain:443). */
+  tlsAddress: string | undefined;
+}
+
+/**
+ * [VI] Đọc cấu hình worker từ biến môi trường. / [EN] Reads the worker configuration from the environment.
+ * @req 9.1
+ */
+export function readConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
+  const blank = (value: string | undefined) => (value?.trim() ? value.trim() : undefined);
+  return {
+    diskPath: blank(env.HEALTH_DISK_PATH) ?? "/",
+    backupStatusFile: blank(env.BACKUP_STATUS_FILE),
+    tlsHost: blank(env.HEALTH_TLS_HOST),
+    tlsAddress: blank(env.HEALTH_TLS_ADDRESS),
+  };
+}
+
+/**
+ * [VI] Tạo bảng tác vụ → phần việc. Bộ đo CPU và bộ theo dõi "cao liên tục" sống cùng tiến trình worker.
+ * [EN] Builds the job → work table. The CPU sampler and the "high since" trackers live as long as the worker process.
+ * @req 9.1
+ */
+export function createJobWork(
+  deps: OpsDeps,
+  config: WorkerConfig,
+): Record<JobName, () => Promise<JobDetails | null>> {
+  const sampleCpu = createCpuSampler();
+  const cpuHigh = createHighTracker();
+  const memoryHigh = createHighTracker();
+  // [VI] Lấy mốc CPU đầu tiên ngay, để lần đo đầu đã có số. / [EN] Take the CPU baseline now so the first run has a value.
+  sampleCpu();
+
+  return {
+    "system-metrics": async () => {
+      const now = deps.now();
+      const cpu = sampleCpu();
+      const memory = readMemory();
+      const [disk, pending, backup] = await Promise.all([
+        readDisk(config.diskPath),
+        pendingEventCount(deps),
+        readBackupStatus(config.backupStatusFile),
+      ]);
+      return {
+        disk,
+        memory: { ...memory, highSince: memoryHigh(memory.usedPct, now) },
+        cpu: { usedPct: cpu, cores: cpus().length, highSince: cpuHigh(cpu, now) },
+        queue: { pending },
+        backup,
+      };
+    },
+    "https-certificate": async () => readCertificate(config.tlsHost, config.tlsAddress),
+    "audit-partitions": async () => maintainAuditPartitions(deps),
+    "auth-session-cleanup": async () => ({ deleted: await purgeEndedSessions(deps) }),
+    "error-log-cleanup": async () => ({ deleted: await purgeOldErrors(deps) }),
+  };
+}

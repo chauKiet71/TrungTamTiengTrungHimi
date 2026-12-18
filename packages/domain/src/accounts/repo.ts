@@ -644,3 +644,27 @@ export function insertBranch(db: AccountsDb, input: { code: string; name: string
 export function findAccountByUsername(db: AccountsDb, username: string) {
   return db.user.findUnique({ where: { username }, select: { id: true, username: true } });
 }
+
+/**
+ * [VI] Xóa phiên đã kết thúc trước mốc cắt: bị thu hồi trước `cutoff`, hết hạn tuyệt đối trước `cutoff`, hoặc không
+ *      dùng tới từ trước `idleCutoff` (tức đã hết hạn vì nhàn rỗi trước `cutoff`). Trả về số dòng đã xóa.
+ * [EN] Deletes sessions that ended before the cutoff: revoked before `cutoff`, absolutely expired before `cutoff`, or
+ *      unused since before `idleCutoff` (so they idled out before `cutoff`). Returns the number of rows deleted.
+ * @req 3A, 8.1
+ */
+export async function deleteSessionsEndedBefore(
+  db: AccountsDb,
+  cutoff: Date,
+  idleCutoff: Date,
+): Promise<number> {
+  const result = await db.authSession.deleteMany({
+    where: {
+      OR: [
+        { revokedAt: { lt: cutoff } },
+        { expiresAt: { lt: cutoff } },
+        { lastSeenAt: { lt: idleCutoff } },
+      ],
+    },
+  });
+  return result.count;
+}

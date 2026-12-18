@@ -11,6 +11,7 @@
 import { isAdminRole, type Role } from "@ttt/shared";
 import type { CommandItem } from "@ttt/ui";
 import {
+  Activity,
   FileSignature,
   Home,
   Monitor,
@@ -43,15 +44,24 @@ const ADMIN_NAV: readonly NavItem[] = [
   ME,
 ];
 
+// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). Vẫn đủ 5 mục cho thanh dưới đáy.
+// [EN] Owners also get "System" (G1-15, owner only). Still 5 items for the bottom bar.
+const OWNER_NAV: readonly NavItem[] = [
+  ...ADMIN_NAV.slice(0, -1),
+  { href: "/quan-tri/he-thong", label: "Hệ thống", icon: Activity },
+  ME,
+];
+
 const TEACHER_NAV: readonly NavItem[] = [{ href: "/", label: "Hôm nay", icon: Home }, ME];
 const STUDENT_NAV: readonly NavItem[] = [{ href: "/", label: "Trang chủ", icon: Home }, ME];
 
 /**
- * [VI] Menu của một người theo vai trò. Người nhiều vai trò lấy menu của vai trò cao nhất (admin > GV > HV).
- * [EN] A person's menu by role. Someone with several roles gets the highest role's menu (admin > teacher > student).
+ * [VI] Menu của một người theo vai trò. Người nhiều vai trò lấy menu của vai trò cao nhất (Chủ TT > Giáo vụ > GV > HV).
+ * [EN] A person's menu by role. Someone with several roles gets the highest role's menu (owner > staff > teacher > student).
  * @req 10, 7
  */
 export function navFor(roles: readonly Role[]): readonly NavItem[] {
+  if (roles.includes("OWNER")) return OWNER_NAV;
   if (roles.some(isAdminRole)) return ADMIN_NAV;
   if (roles.includes("TEACHER")) return TEACHER_NAV;
   return STUDENT_NAV;

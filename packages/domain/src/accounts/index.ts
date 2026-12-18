@@ -63,6 +63,7 @@ export {
   type TargetFailure,
   type UnlockAccountResult,
 } from "./admin-service";
+export { ENDED_SESSION_RETENTION_DAYS, purgeEndedSessions } from "./maintenance-service";
 export {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
