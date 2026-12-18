@@ -34,6 +34,7 @@ import {
   resetPassword,
   resetTwoFactor,
   resetTwoFactorFromServer,
+  bootstrapOwnerFromServer,
   resolveSession,
   signIn,
   TERMS_VERSION,
@@ -370,5 +371,20 @@ describe.skipIf(!hasInfra)("account administration (integration)", () => {
       false,
     );
     expect(await actionsFor(user.id)).toContain("account.recoveryCodesRegenerated");
+  });
+
+  it("lệnh tạo Chủ TT đầu tiên từ chối khi đã có Chủ TT / first-owner CLI refuses once an owner exists", async () => {
+    await makeUser(["OWNER"]);
+    const before = await db.user.count();
+    expect(
+      await bootstrapOwnerFromServer(deps, { username: `chu${run}`, displayName: "Chủ Mới" }),
+    ).toEqual({ ok: false, reason: "owner_exists" });
+    expect(await bootstrapOwnerFromServer(deps, { username: "x", displayName: "Chủ Mới" })).toEqual(
+      { ok: false, reason: "invalid_username" },
+    );
+    expect(
+      await bootstrapOwnerFromServer(deps, { username: `chu${run}`, displayName: " " }),
+    ).toEqual({ ok: false, reason: "invalid_name" });
+    expect(await db.user.count()).toBe(before);
   });
 });

@@ -6,16 +6,28 @@
  * @req 9
  */
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+
+/** [VI] File đánh dấu gốc monorepo. / [EN] File marking the monorepo root. */
+const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /**
- * [VI] Đường dẫn tuyệt đối tới .env ở gốc repo. Tính khi gọi chứ không lúc nạp module: khi Next đóng gói gói này,
- *      `import.meta.url` không còn là URL file và phép tính ở cấp module làm hỏng build.
- * [EN] Absolute path of the repo-root .env. Computed on call, not at module load: once Next bundles this package,
- *      `import.meta.url` is no longer a file URL and a module-level computation breaks the build.
+ * [VI] Đường dẫn tuyệt đối tới .env ở gốc repo: đi ngược từ thư mục đang chạy lên tới thư mục có pnpm-workspace.yaml.
+ *      KHÔNG dùng `new URL("../.env", import.meta.url)`: Turbopack coi mẫu đó là tài nguyên cần đóng gói và chép
+ *      .env (chứa bí mật) vào `.next/static/media`, nơi ai cũng tải được (lỗi phát hiện ở G1-13).
+ * [EN] Absolute path of the repo-root .env: walks up from the working directory to the folder holding
+ *      pnpm-workspace.yaml. Do NOT use `new URL("../.env", import.meta.url)`: Turbopack treats that as an asset and
+ *      copies .env (secrets) into `.next/static/media`, which anyone can download (bug found in G1-13).
+ * @req 9
  */
-export function rootEnvFile(): string {
-  return fileURLToPath(new URL("../../../.env", import.meta.url));
+export function rootEnvFile(start: string = process.cwd()): string {
+  let dir = resolve(start);
+  for (;;) {
+    if (existsSync(join(dir, ROOT_MARKER))) return join(dir, ".env");
+    const parent = dirname(dir);
+    if (parent === dir) return join(resolve(start), ".env");
+    dir = parent;
+  }
 }
 
 /**

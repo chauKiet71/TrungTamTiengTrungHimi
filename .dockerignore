@@ -1,0 +1,19 @@
+# [VI] Không đưa vào ngữ cảnh build Docker: bí mật (.env), thư mục cài đặt và build trên máy, git, bản mẫu giao diện.
+#      Image tự cài lại phụ thuộc từ pnpm-lock.yaml nên không cần node_modules của máy.
+# [EN] Kept out of the Docker build context: secrets (.env), host install and build folders, git, UI prototypes.
+#      The image reinstalls dependencies from pnpm-lock.yaml, so host node_modules are not needed.
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+.git
+.github
+.claude
+prototypes
+docs
+**/.tmp-*

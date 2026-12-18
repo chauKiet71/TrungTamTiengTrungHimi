@@ -10,6 +10,10 @@ const rootEnv = fileURLToPath(new URL("../../.env", import.meta.url));
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const nextConfig: NextConfig = {
+  // [VI] Bản standalone cho image Docker (G1-13); gốc truy vết là gốc monorepo để lấy đủ gói @ttt/* và node_modules.
+  // [EN] Standalone output for the Docker image (G1-13); trace from the monorepo root to pick up @ttt/* and node_modules.
+  output: "standalone",
+  outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

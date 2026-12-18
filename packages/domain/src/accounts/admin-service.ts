@@ -594,6 +594,75 @@ export async function resetTwoFactorFromServer(
   return removeTwoFactor(deps, target, { actor: { kind: "system", job: "cli.resetTwoFactor" } });
 }
 
+/** [VI] Kết quả tạo Chủ TT đầu tiên. / [EN] First-owner bootstrap outcome. */
+export type BootstrapOwnerResult =
+  | { ok: true; username: string; temporaryPassword: string; branchCreated: boolean }
+  | { ok: false; reason: "owner_exists" | "invalid_name" | "invalid_username" };
+
+/**
+ * [VI] Lệnh CLI trên máy chủ mới (G1-13): tạo tài khoản Chủ TT ĐẦU TIÊN, và cơ sở đầu tiên nếu chưa có. Chỉ chạy được khi
+ *      chưa có Chủ TT nào, nên không thể dùng để chiếm quyền một hệ thống đang chạy. Mật khẩu tạm hiện một lần; lần đầu
+ *      đăng nhập bắt đổi mật khẩu và cài 2FA (G1-08, G1-09). Ghi audit là tác vụ hệ thống. Không có đường gọi từ web.
+ * [EN] Server CLI on a fresh install (G1-13): creates the FIRST owner account, plus the first branch if none exists. It
+ *      only works while no owner exists, so it cannot take over a running system. The temporary password is shown
+ *      once; the first sign-in forces a password change and 2FA setup (G1-08, G1-09). Audited as a system job. Not
+ *      reachable from the web.
+ * @req 3A, 9
+ */
+export async function bootstrapOwnerFromServer(
+  deps: AccountsDeps,
+  input: { username: string; displayName: string; branchName?: string },
+): Promise<BootstrapOwnerResult> {
+  const displayName = input.displayName.trim().replace(/\s+/g, " ");
+  if (displayName.length < NAME_MIN || displayName.length > NAME_MAX) {
+    return { ok: false, reason: "invalid_name" };
+  }
+  const username = normalizeUsername(input.username);
+  if (!isValidUsername(username)) return { ok: false, reason: "invalid_username" };
+  if (await repo.ownerExists(deps.db)) return { ok: false, reason: "owner_exists" };
+
+  const temporaryPassword = generateTemporaryPassword();
+  const passwordHash = await hashPassword(temporaryPassword);
+  const now = deps.now();
+  const actor = { kind: "system", job: "cli.bootstrapOwner" } as const;
+  const outcome = await deps.transact(async (tx) => {
+    // [VI] Kiểm lại trong transaction để hai lần chạy cùng lúc không tạo hai Chủ TT. / [EN] Re-check inside the transaction.
+    if (await repo.ownerExists(tx)) return null;
+    let branchCreated = false;
+    if ((await repo.listBranches(tx)).length === 0) {
+      const branch = await repo.insertBranch(tx, {
+        code: "CS1",
+        name: input.branchName?.trim() || "Cơ sở chính",
+      });
+      branchCreated = true;
+      await recordAudit(tx, {
+        actor,
+        action: "branch.created",
+        resource: { type: "Branch", id: branch.id },
+      });
+    }
+    const created = await repo.insertAccount(tx, {
+      username,
+      displayName,
+      passwordHash,
+      status: "ACTIVE",
+      role: "OWNER",
+      branchId: null,
+      grantedById: null,
+      now,
+    });
+    await recordAudit(tx, {
+      actor,
+      action: "account.created",
+      resource: { type: "User", id: created.id },
+      metadata: { role: "OWNER", status: "ACTIVE" },
+    });
+    return { username: created.username, branchCreated };
+  });
+  if (!outcome) return { ok: false, reason: "owner_exists" };
+  return { ok: true, ...outcome, temporaryPassword };
+}
+
 /** [VI] Một tài khoản admin đang bị khóa do sai mật khẩu. / [EN] An admin account under a wrong-password lock. */
 export interface LockedAdmin {
   userId: string;

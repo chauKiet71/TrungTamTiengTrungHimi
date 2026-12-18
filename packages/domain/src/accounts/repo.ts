@@ -622,6 +622,22 @@ export function listActiveAdmins(db: AccountsDb) {
 }
 
 /**
+ * [VI] Đã có tài khoản Chủ TT nào chưa (kể cả đang khóa). / [EN] Whether any owner account exists (locked ones included).
+ * @req 3A
+ */
+export async function ownerExists(db: AccountsDb): Promise<boolean> {
+  return (await db.roleGrant.count({ where: { role: "OWNER" } })) > 0;
+}
+
+/**
+ * [VI] Tạo cơ sở đầu tiên khi máy mới chưa có cơ sở nào. / [EN] Creates the first branch on a fresh install.
+ * @req 3A
+ */
+export function insertBranch(db: AccountsDb, input: { code: string; name: string }) {
+  return db.branch.create({ data: input, select: { id: true } });
+}
+
+/**
  * [VI] Tài khoản theo tên đăng nhập (lệnh CLI đặt lại 2FA). / [EN] Account by username (the 2FA reset CLI).
  * @req 3A
  */

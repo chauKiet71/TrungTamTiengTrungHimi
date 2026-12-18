@@ -15,9 +15,28 @@
 		X-Robots-Tag "noindex, nofollow, noarchive"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		# [VI] HSTS: trình duyệt chỉ dùng HTTPS trong 1 năm (chỉ có tác dụng khi chạy HTTPS, review G1-07).
+		# [EN] HSTS: browsers stick to HTTPS for 1 year (only takes effect over HTTPS, G1-07 review).
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# [VI] CSP: chỉ tải mã, kiểu, ảnh, font từ chính trang. Next cần 'unsafe-inline' cho script nhúng (nonce sẽ tắt
+		#      prerender tĩnh). LiveKit (G3) và ảnh VietQR (G2B) thêm nguồn riêng vào đây khi làm tới.
+		# [EN] CSP: code, styles, images and fonts from this site only. Next needs 'unsafe-inline' for its inline scripts
+		#      (nonces would disable static prerendering). LiveKit (G3) and VietQR images (G2B) add their sources here.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=()"
 		-Server
 		-X-Powered-By
 	}
+}
+
+# [VI] Ghi đè IP người dùng bằng IP kết nối thật: không tin X-Forwarded-For do trình duyệt gửi (đăng nhập đếm lần sai
+#      theo IP này, review G1-07). Nếu sau này đặt Cloudflare phía trước thì khai báo trusted_proxies.
+# [EN] Overwrite the client IP with the real connection IP: never trust a browser-sent X-Forwarded-For (sign-in counts
+#      failures by this IP, G1-07 review). If Cloudflare is put in front later, declare trusted_proxies.
+(client_ip) {
+	header_up X-Forwarded-For {remote_host}
+	header_up X-Real-IP {remote_host}
 }
 
 {$SITE_ADDRESS::80} {
@@ -32,11 +51,15 @@ Disallow: /
 
 	# [VI] Socket.IO đi tới apps/realtime. / [EN] Socket.IO goes to apps/realtime.
 	handle /socket.io/* {
-		reverse_proxy {$REALTIME_UPSTREAM}
+		reverse_proxy {$REALTIME_UPSTREAM} {
+			import client_ip
+		}
 	}
 
 	handle {
-		reverse_proxy {$WEB_UPSTREAM}
+		reverse_proxy {$WEB_UPSTREAM} {
+			import client_ip
+		}
 	}
 
 	handle_errors {

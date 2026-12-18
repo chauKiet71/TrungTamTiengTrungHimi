@@ -41,6 +41,8 @@ export {
   resetPassword,
   resetTwoFactor,
   resetTwoFactorFromServer,
+  bootstrapOwnerFromServer,
+  type BootstrapOwnerResult,
   securityOverview,
   suggestUsername,
   unlockAccount,
