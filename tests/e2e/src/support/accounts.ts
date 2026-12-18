@@ -1,0 +1,251 @@
+/**
+ * [VI] Dữ liệu thử cho test đầu-cuối: tạo tài khoản tạm (tên bắt đầu bằng "e2e-"), bật 2FA với bí mật biết trước, và
+ *      dọn sạch sau khi chạy. Chỉ chạy trên DB ở máy (localhost/127.0.0.1) để không bao giờ đụng dữ liệu thật; muốn
+ *      chạy nơi khác phải đặt E2E_ALLOW_REMOTE_DB=1. Mật khẩu sinh ngẫu nhiên mỗi lần, không in ra đâu cả.
+ * [EN] Test data for the end-to-end tests: creates throwaway accounts (names start with "e2e-"), turns on 2FA with a
+ *      known secret, and cleans everything up afterwards. Runs only against a local DB (localhost/127.0.0.1) so real
+ *      data is never touched; anything else needs E2E_ALLOW_REMOTE_DB=1. Passwords are random per run and never logged.
+ * @req 13
+ * @see implementation-plan G1-14
+ */
+import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { hashPassword } from "@ttt/crypto";
+import { createDbClient, type DbClient } from "@ttt/db";
+import {
+  accountsRuntime,
+  confirmTwoFactorSetup,
+  signIn,
+  signOut,
+  startTwoFactorSetup,
+  TERMS_VERSION,
+} from "@ttt/domain/accounts";
+import { randomBytes } from "node:crypto";
+import { TotpDevice } from "./totp";
+
+/** [VI] Mọi tài khoản thử đều bắt đầu bằng chuỗi này. / [EN] Every test account name starts with this. */
+export const E2E_PREFIX = "e2e-";
+
+type Role = "OWNER" | "STAFF" | "TEACHER" | "STUDENT";
+
+/** [VI] Một tài khoản thử. / [EN] One test account. */
+export interface TestAccount {
+  userId: string;
+  username: string;
+  displayName: string;
+  password: string;
+}
+
+/** [VI] Tài khoản thử đã bật 2FA. / [EN] A test account with 2FA on. */
+export interface TwoFactorAccount extends TestAccount {
+  device: TotpDevice;
+  recoveryCodes: string[];
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`[e2e] thiếu biến môi trường / missing env var: ${name}`);
+  return value;
+}
+
+/**
+ * [VI] Chặn chạy trên DB không ở máy, vì bước dọn dẹp xóa tài khoản. / [EN] Refuses a non-local DB, since cleanup deletes accounts.
+ * @req 9
+ */
+export function assertLocalDatabase(): void {
+  if (process.env.E2E_ALLOW_REMOTE_DB === "1") return;
+  const host = new URL(requireEnv("DATABASE_URL")).hostname;
+  if (!LOCAL_HOSTS.has(host)) {
+    throw new Error(
+      `[e2e] DB không ở máy (${host}); đặt E2E_ALLOW_REMOTE_DB=1 nếu chắc chắn / DB is not local; set E2E_ALLOW_REMOTE_DB=1 if sure`,
+    );
+  }
+}
+
+let client: DbClient | undefined;
+
+/**
+ * [VI] Client DB dùng chung trong một tiến trình test. / [EN] The shared DB client of one test process.
+ * @req 13
+ */
+export function testDb(): DbClient {
+  assertLocalDatabase();
+  client ??= createDbClient({ connectionString: requireEnv("DATABASE_URL"), maxConnections: 2 });
+  return client;
+}
+
+/**
+ * [VI] Mã lần chạy, do global-setup đặt, để tên tài khoản không trùng giữa các lần chạy.
+ * [EN] The run id set by global-setup, so account names never clash between runs.
+ */
+function runId(): string {
+  return process.env.E2E_RUN ?? "local";
+}
+
+/**
+ * [VI] Tên đăng nhập thử: "e2e-<lần chạy>-<d|p>.<tên><4 ký tự ngẫu nhiên>" (d = máy tính, p = điện thoại), tối đa 32
+ *      ký tự. Phần ngẫu nhiên giúp hook chạy lại sau test hỏng không tạo trùng tên.
+ * [EN] Test username: "e2e-<run>-<d|p>.<name><4 random chars>" (d = desktop, p = phone), at most 32 characters. The
+ *      random part keeps a hook that reruns after a failed test from reusing a name.
+ * @req 13
+ */
+export function testUsername(project: string, name: string): string {
+  const suffix = randomBytes(2).toString("hex");
+  return `${E2E_PREFIX}${runId()}-${project.charAt(0)}.${name}${suffix}`.toLowerCase();
+}
+
+/**
+ * [VI] Mật khẩu ngẫu nhiên đủ mạnh, có dấu và khoảng trắng như người dùng thật hay gõ.
+ * [EN] A random strong password with accents and spaces, the way real users type them.
+ * @req 13
+ */
+export function testPassword(): string {
+  return `Học tiếng Trung ${randomBytes(5).toString("hex")} mỗi ngày`;
+}
+
+async function mainBranchId(db: DbClient): Promise<string> {
+  const branch = await db.branch.findFirst({ orderBy: { createdAt: "asc" } });
+  if (!branch) {
+    throw new Error(
+      "[e2e] chưa có cơ sở nào, chạy `pnpm db:seed` / no branch yet, run `pnpm db:seed`",
+    );
+  }
+  return branch.id;
+}
+
+/**
+ * [VI] Tạo tài khoản thử. `onboarded` = đã đổi mật khẩu và đồng ý điều khoản (bỏ qua trang "Bắt đầu").
+ * [EN] Creates a test account. `onboarded` = password changed and terms accepted (skips the "Get started" page).
+ * @req 13
+ */
+export async function createTestAccount(input: {
+  project: string;
+  name: string;
+  role: Role;
+  onboarded?: boolean;
+}): Promise<TestAccount> {
+  const db = testDb();
+  const username = testUsername(input.project, input.name);
+  const displayName = `E2E ${input.name}`;
+  const password = testPassword();
+  const branchId = input.role === "OWNER" ? null : await mainBranchId(db);
+  const user = await db.user.create({
+    data: {
+      username,
+      displayName,
+      passwordHash: await hashPassword(password),
+      status: "ACTIVE",
+      roleGrants: { create: { role: input.role, branchId } },
+      ...(input.onboarded === true && {
+        mustChangePassword: false,
+        termsAcceptances: { create: { termsVersion: TERMS_VERSION, acceptedAt: new Date() } },
+      }),
+    },
+  });
+  return { userId: user.id, username, displayName, password };
+}
+
+/**
+ * [VI] Bật 2FA qua đúng hàm nghiệp vụ mà trang web dùng, giữ lại bí mật để test tự tính mã 6 số.
+ * [EN] Turns on 2FA through the same domain functions the web uses, keeping the secret so tests can compute codes.
+ * @req 13
+ */
+export async function enableTwoFactor(account: TestAccount): Promise<TwoFactorAccount> {
+  const deps = await accountsRuntime();
+  const signedIn = await signIn(deps, { username: account.username, password: account.password });
+  if (!signedIn.ok)
+    throw new Error(`[e2e] đăng nhập thất bại / sign-in failed: ${signedIn.reason}`);
+  const started = await startTwoFactorSetup(deps, signedIn.token);
+  if (!started.ok)
+    throw new Error(`[e2e] không bật được 2FA / 2FA setup failed: ${started.reason}`);
+  const device = new TotpDevice(started.secret);
+  const confirmed = await confirmTwoFactorSetup(deps, signedIn.token, {
+    code: await device.nextCode(),
+  });
+  if (!confirmed.ok) {
+    throw new Error(`[e2e] mã 2FA bị từ chối / 2FA code refused: ${confirmed.reason}`);
+  }
+  await signOut(deps, signedIn.token);
+  return { ...account, device, recoveryCodes: confirmed.recoveryCodes };
+}
+
+/**
+ * [VI] Tạo tài khoản quản trị (mặc định Giáo vụ) đã xong mọi bước và đã bật 2FA.
+ * [EN] Creates an admin account (staff by default) with every step done and 2FA on.
+ * @req 13
+ */
+export async function createAdminAccount(
+  project: string,
+  name: string,
+  role: "OWNER" | "STAFF" = "STAFF",
+): Promise<TwoFactorAccount> {
+  return enableTwoFactor(await createTestAccount({ project, name, role, onboarded: true }));
+}
+
+/**
+ * [VI] Ngày sinh (dạng ô date yyyy-mm-dd) để HV luôn đúng `years` tuổi so với hôm nay.
+ * [EN] A birth date (date-input format yyyy-mm-dd) that keeps a student exactly `years` old today.
+ * @req 13
+ */
+export function birthDateForAge(years: number, today: Date = new Date()): string {
+  return `${String(today.getUTCFullYear() - years)}-01-15`;
+}
+
+async function deleteScans(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const s3 = new S3Client({
+    endpoint: requireEnv("S3_ENDPOINT"),
+    region: process.env.S3_REGION ?? "us-east-1",
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: requireEnv("S3_ACCESS_KEY"),
+      secretAccessKey: requireEnv("S3_SECRET_KEY"),
+    },
+  });
+  const Bucket = requireEnv("S3_BUCKET");
+  for (const Key of keys) await s3.send(new DeleteObjectCommand({ Bucket, Key }));
+  s3.destroy();
+}
+
+/**
+ * [VI] Xóa mọi dữ liệu thử: tài khoản "e2e-", hồ sơ HV của họ, đồng ý phụ huynh và file scan. Audit log giữ nguyên
+ *      (chỉ ghi thêm, mục 9). Trả số tài khoản đã xóa.
+ * [EN] Deletes all test data: "e2e-" accounts, their student records, parental consents and scan files. The audit log
+ *      stays (append-only, section 9). Returns how many accounts were deleted.
+ * @req 13
+ */
+export async function deleteTestData(): Promise<number> {
+  const db = testDb();
+  const users = await db.user.findMany({
+    where: { username: { startsWith: E2E_PREFIX } },
+    select: { id: true },
+  });
+  const userIds = users.map((user) => user.id);
+  if (userIds.length === 0) return 0;
+  const students = await db.student.findMany({
+    where: { userId: { in: userIds } },
+    select: { id: true },
+  });
+  const studentIds = students.map((student) => student.id);
+  const consents = await db.parentalConsent.findMany({
+    where: { studentId: { in: studentIds } },
+    select: { scanFileKey: true },
+  });
+  await deleteScans(
+    consents.flatMap((consent) => (consent.scanFileKey ? [consent.scanFileKey] : [])),
+  );
+  await db.parentalConsent.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.student.deleteMany({ where: { id: { in: studentIds } } });
+  const deleted = await db.user.deleteMany({ where: { id: { in: userIds } } });
+  return deleted.count;
+}
+
+/**
+ * [VI] Đóng kết nối DB của tiến trình. / [EN] Closes the process DB connection.
+ * @req 13
+ */
+export async function closeTestDb(): Promise<void> {
+  await client?.$disconnect();
+  client = undefined;
+}

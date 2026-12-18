@@ -23,6 +23,8 @@ const ALLOWED = {
   "packages/shared": [],
   "packages/ui": ["shared"],
   "tooling/check-comments": [],
+  // [VI] Test đầu-cuối tạo và dọn dữ liệu thử qua hàm nghiệp vụ. / [EN] E2E tests create and clean test data via domain functions.
+  "tests/e2e": ["crypto", "db", "domain"],
 };
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
@@ -36,7 +38,7 @@ const packageRules = Object.entries(ALLOWED).map(([from, allowed]) => {
     severity: "error",
     from: { path: `^${esc(from)}/` },
     to: {
-      path: "^(apps|packages|tooling)/",
+      path: "^(apps|packages|tooling|tests)/",
       pathNot: [`^${esc(from)}/`, ...(ok ? [`^packages/(${ok})/`] : [])],
     },
   };

@@ -1,0 +1,22 @@
+{
+  "name": "@ttt/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@playwright/test": "catalog:",
+    "@ttt/crypto": "workspace:*",
+    "@ttt/db": "workspace:*",
+    "@ttt/domain": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "redis": "catalog:",
+    "typescript": "catalog:"
+  }
+}

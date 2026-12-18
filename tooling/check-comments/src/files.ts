@@ -1,14 +1,14 @@
 /**
  * [VI] Tìm file cần kiểm chú thích: mọi .ts/.tsx trong apps/<tên>/src, packages/<tên>/src, tooling/<tên>/src,
- *      trừ file test, file khai báo kiểu và thư mục sinh tự động.
+ *      tests/<tên>/src, trừ file test, file khai báo kiểu và thư mục sinh tự động.
  * [EN] Find files subject to the comment check: every .ts/.tsx under apps/<name>/src, packages/<name>/src,
- *      tooling/<name>/src, except tests, type declarations and generated folders.
+ *      tooling/<name>/src, tests/<name>/src, except tests, type declarations and generated folders.
  * @req 11
  */
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-const ROOT_GROUPS = ["apps", "packages", "tooling"];
+const ROOT_GROUPS = ["apps", "packages", "tooling", "tests"];
 const SKIP_DIRS = new Set(["node_modules", "generated", "__generated__", ".next", "dist"]);
 
 /**

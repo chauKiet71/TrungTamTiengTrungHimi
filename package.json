@@ -17,7 +17,7 @@
     "format:check": "prettier --check .",
     "verify": "pnpm check:comments && pnpm check:deps && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "prepare": "simple-git-hooks",
-    "check:deps": "depcruise apps packages tooling --config .dependency-cruiser.cjs",
+    "check:deps": "depcruise apps packages tooling tests --config .dependency-cruiser.cjs",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "account:reset-2fa": "pnpm --filter @ttt/domain account:reset-2fa",
@@ -27,7 +27,8 @@
     "db:deploy": "pnpm --filter @ttt/db db:deploy",
     "db:roles": "pnpm --filter @ttt/db db:roles",
     "db:seed": "pnpm --filter @ttt/db db:seed",
-    "test:int": "turbo run test:int --concurrency=1"
+    "test:int": "turbo run test:int --concurrency=1",
+    "test:e2e": "pnpm --filter @ttt/e2e test:e2e"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm check:comments && pnpm check:deps"

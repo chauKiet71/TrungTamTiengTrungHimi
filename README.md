@@ -32,21 +32,22 @@ Ba tài khoản DB (G1-05): `ttt` chỉ để chạy migration, app dùng `ttt_a
 
 ## Lệnh thường dùng
 
-| Lệnh                                                        | Làm gì                                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `pnpm install`                                              | Cài thư viện, gắn git hook pre-commit                                  |
-| `pnpm dev`                                                  | Chạy web (cổng 3000), realtime (3001), worker cùng lúc                 |
-| `pnpm verify`                                               | Chạy đủ cổng chất lượng: chú thích, định dạng, lint, kiểu, test, build |
-| `pnpm check:comments`                                       | Kiểm chú thích song ngữ `[VI]` + `[EN]` (ADR 0004)                     |
-| `pnpm check:deps`                                           | Kiểm ranh giới gói và module, tầng, vòng phụ thuộc (ADR 0002)          |
-| `pnpm test` / `pnpm lint` / `pnpm typecheck` / `pnpm build` | Từng bước riêng                                                        |
-| `pnpm format`                                               | Định dạng lại mã bằng Prettier                                         |
-| `pnpm infra:up` / `pnpm infra:down`                         | Bật / tắt hạ tầng Docker (`compose.yaml`)                              |
-| `pnpm db:migrate`                                           | Tạo migration mới khi sửa schema và áp vào DB dev                      |
-| `pnpm db:deploy`                                            | Chỉ áp migration có sẵn (CI, VPS)                                      |
-| `pnpm db:roles`                                             | Đặt mật khẩu cho tài khoản DB `ttt_app` và `retention_owner` (G1-05)   |
-| `pnpm db:seed`                                              | Nạp dữ liệu mẫu, chạy lại không tạo trùng                              |
-| `pnpm test:int`                                             | Test tích hợp với Postgres thật (cần `infra:up`)                       |
+| Lệnh                                                        | Làm gì                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `pnpm install`                                              | Cài thư viện, gắn git hook pre-commit                                    |
+| `pnpm dev`                                                  | Chạy web (cổng 3000), realtime (3001), worker cùng lúc                   |
+| `pnpm verify`                                               | Chạy đủ cổng chất lượng: chú thích, định dạng, lint, kiểu, test, build   |
+| `pnpm check:comments`                                       | Kiểm chú thích song ngữ `[VI]` + `[EN]` (ADR 0004)                       |
+| `pnpm check:deps`                                           | Kiểm ranh giới gói và module, tầng, vòng phụ thuộc (ADR 0002)            |
+| `pnpm test` / `pnpm lint` / `pnpm typecheck` / `pnpm build` | Từng bước riêng                                                          |
+| `pnpm format`                                               | Định dạng lại mã bằng Prettier                                           |
+| `pnpm infra:up` / `pnpm infra:down`                         | Bật / tắt hạ tầng Docker (`compose.yaml`)                                |
+| `pnpm db:migrate`                                           | Tạo migration mới khi sửa schema và áp vào DB dev                        |
+| `pnpm db:deploy`                                            | Chỉ áp migration có sẵn (CI, VPS)                                        |
+| `pnpm db:roles`                                             | Đặt mật khẩu cho tài khoản DB `ttt_app` và `retention_owner` (G1-05)     |
+| `pnpm db:seed`                                              | Nạp dữ liệu mẫu, chạy lại không tạo trùng                                |
+| `pnpm test:int`                                             | Test tích hợp với Postgres thật (cần `infra:up`)                         |
+| `pnpm test:e2e`                                             | Test đầu-cuối Playwright (cần `infra:up`, `db:seed`), tự xóa dữ liệu thử |
 
 ## Cấu trúc
 
@@ -66,6 +67,8 @@ packages/
   ui/         Design system hướng A                         (G1-12)
 tooling/
   check-comments/  Công cụ kiểm chú thích song ngữ
+tests/
+  e2e/        Playwright: đăng nhập, đổi mật khẩu, 2FA, đồng ý PH  (G1-14)
 infra/        Cấu hình Caddy (compose.yaml ở gốc)           (G1-03)
 prototypes/   Bản mẫu, đứng ngoài workspace
 ```
