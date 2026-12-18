@@ -26,7 +26,7 @@ import {
   verifyTotp,
 } from "@ttt/crypto";
 import { can } from "@ttt/policy";
-import type { Role } from "@ttt/shared";
+import { toSearchText, type Role } from "@ttt/shared";
 import { isUniqueViolation, type TxClient } from "../kernel/runtime";
 import * as repo from "./repo";
 import {
@@ -123,7 +123,8 @@ export async function listAccountsForAdmin(
   const scope = scopeOf(deps, session);
   if (!scope.manage) return { ok: false, reason: "forbidden" };
   const page = Math.max(1, Math.floor(query.page ?? 1));
-  const search = query.search?.trim().slice(0, 64) ?? "";
+  // [VI] Tìm không dấu (G2-01). / [EN] Accent-free search (G2-01).
+  const search = toSearchText(query.search?.slice(0, 64) ?? "");
   const { rows, total } = await repo.listAccounts(deps.db, {
     search: search || undefined,
     role: query.role,

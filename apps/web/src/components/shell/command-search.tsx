@@ -1,17 +1,17 @@
 /**
  * [VI] Tìm nhanh `Ctrl+K` (mục 2A.2): mở bằng Ctrl+K / ⌘K hoặc phím "/" (khi không đang gõ chữ), hoặc bấm ô tìm ở
  *      thanh trên. Gõ để lọc trang và thao tác có sẵn (không cần dấu: "bao mat" ra "Bảo mật"); admin gõ từ 2 ký tự còn
- *      tìm cả tài khoản trên máy chủ. Chọn một dòng thì chuyển trang hoặc đổi giao diện.
+ *      tìm cả học viên và tài khoản trên máy chủ (G2-01). Chọn một dòng thì chuyển trang hoặc đổi giao diện.
  * [EN] `Ctrl+K` quick search (section 2A.2): opens with Ctrl+K / ⌘K or "/" (when not typing), or by clicking the
  *      top-bar search box. Typing filters built-in pages and actions (accent-free: "bao mat" finds "Bảo mật"); admins
- *      typing 2+ characters also search accounts on the server. Picking a row navigates or switches the theme.
+ *      typing 2+ characters also search students and accounts on the server (G2-01). Picking a row navigates or switches the theme.
  * @req 10
  * @see implementation-plan 2A.2
  */
 "use client";
 import type { Role } from "@ttt/shared";
 import { CommandPalette, type CommandItem } from "@ttt/ui";
-import { Search, UserRound } from "lucide-react";
+import { GraduationCap, Search, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { commandsFor, THEME_COMMANDS } from "@/lib/navigation";
@@ -33,7 +33,7 @@ function isOpenShortcut(event: KeyboardEvent): boolean {
 /** [VI] Tìm trên máy chủ, gắn biểu tượng ở trình duyệt. / [EN] Server search, icons attached in the browser. */
 async function remoteSearch(query: string): Promise<CommandItem[]> {
   const rows = await quickSearchAction(query);
-  return rows.map((row) => ({ ...row, icon: UserRound }));
+  return rows.map((row) => ({ ...row, icon: row.kind === "student" ? GraduationCap : UserRound }));
 }
 
 /**

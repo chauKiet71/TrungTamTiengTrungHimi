@@ -13,6 +13,7 @@ import type { CommandItem } from "@ttt/ui";
 import {
   Activity,
   FileSignature,
+  GraduationCap,
   Home,
   Monitor,
   Moon,
@@ -36,11 +37,16 @@ export const BOTTOM_NAV_MAX = 5;
 
 const ME: NavItem = { href: "/tai-khoan", label: "Tôi", icon: UserRound };
 
-// [VI] Menu admin (Chủ TT, Giáo vụ). Quyền thật vẫn kiểm ở từng trang (ma trận mục 7). / [EN] Admin menu; each page still checks permissions (section 7 matrix).
+// [VI] Menu admin (Chủ TT, Giáo vụ). Quyền thật vẫn kiểm ở từng trang (ma trận mục 7). G2-01 thêm "Học viên"; trang
+//      "Đồng ý phụ huynh" chuyển thành lối tắt (thẻ việc ở trang chủ, nút trong trang Học viên, lệnh `Ctrl+K`) để
+//      menu Chủ TT vẫn vừa 5 mục.
+// [EN] Admin menu; each page still checks permissions (section 7 matrix). G2-01 adds "Students"; the parental consent
+//      page becomes a shortcut (home task card, a button on the Students page, a `Ctrl+K` command) so the owner menu
+//      still fits 5 items.
 const ADMIN_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
+  { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
-  { href: "/quan-tri/dong-y-phu-huynh", label: "Đồng ý PH", icon: FileSignature },
   ME,
 ];
 
@@ -124,6 +130,14 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: UserPlus,
             href: "/quan-tri/tai-khoan/tao-moi",
             keywords: "them nguoi dung hoc vien giao vien moi",
+          },
+          {
+            id: "action:parental-consent",
+            label: "Đồng ý phụ huynh",
+            group: "Thao tác",
+            icon: FileSignature,
+            href: "/quan-tri/dong-y-phu-huynh",
+            keywords: "dong y phu huynh duoi 18 tuoi phieu giay ma sms",
           },
         ]
       : []),

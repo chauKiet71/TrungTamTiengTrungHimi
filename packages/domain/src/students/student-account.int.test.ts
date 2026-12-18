@@ -142,7 +142,10 @@ describe.skipIf(!hasInfra)("student account creation (integration)", () => {
     const user = await db.user.findUniqueOrThrow({ where: { id: first.userId } });
     expect(user.status).toBe("ACTIVE");
     const number = (code: string) => Number(code.slice(2));
-    expect(number(second.studentCode)).toBe(number(first.studentCode) + 1);
+    // [VI] Lớn hơn, không đòi đúng +1: file test khác (G2-01) chạy song song cũng tạo HV và chen số vào giữa.
+    // [EN] Greater, not exactly +1: another test file (G2-01) runs in parallel and also creates students in between.
+    expect(second.studentCode).toMatch(/^HV\d{4,}$/);
+    expect(number(second.studentCode)).toBeGreaterThan(number(first.studentCode));
   });
 
   it("rejects bad input and anyone who may not manage accounts", async () => {

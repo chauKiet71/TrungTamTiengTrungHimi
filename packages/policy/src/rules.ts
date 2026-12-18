@@ -50,6 +50,9 @@ export const RULES = {
     // [VI] Mục 3M: mọi lần xem liên lạc của HV đều ghi log, kể cả Chủ TT. / [EN] 3M: every contact view is audited, owner included.
     roles: { OWNER: { audit: true }, STAFF: { audit: true }, STUDENT: OWN },
   },
+  // [VI] Sửa hồ sơ, đổi trạng thái HV (G2-01). Xem liên lạc vẫn theo `student.viewFull` (ghi audit).
+  // [EN] Edit a student profile and change status (G2-01). Seeing contacts still follows `student.viewFull` (audited).
+  "student.manage": { enforcedBy: "G2-01", roles: ADMINS },
   "student.viewMinimal": {
     enforcedBy: "G2-01",
     roles: {

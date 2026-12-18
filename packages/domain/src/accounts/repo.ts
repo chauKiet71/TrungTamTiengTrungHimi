@@ -391,13 +391,71 @@ export async function activatePendingConsent(db: AccountsDb, userId: string): Pr
 }
 
 /**
+ * [VI] Vô hiệu tài khoản khi HV nghỉ học hoặc hoàn thành (G2-01, bảng vòng đời mục 5). Đang bị admin khóa thì giữ khóa,
+ *      mở khóa sau này về "vô hiệu". Trả true nếu có đổi.
+ * [EN] Deactivates an account when the student drops out or completes (G2-01, lifecycle table in section 5). An
+ *      admin-locked account stays locked and a later unlock restores "deactivated". Returns true if it changed.
+ * @req 3B, 5
+ */
+export async function deactivateAccount(
+  db: AccountsDb,
+  userId: string,
+  now: Date,
+): Promise<boolean> {
+  const result = await db.user.updateMany({
+    where: { id: userId, status: { in: ["ACTIVE", "PENDING_CONSENT"] } },
+    data: { status: "DEACTIVATED", deactivatedAt: now },
+  });
+  const locked = await db.user.updateMany({
+    where: { id: userId, status: "LOCKED", statusBeforeLock: { not: "DEACTIVATED" } },
+    data: { statusBeforeLock: "DEACTIVATED", deactivatedAt: now },
+  });
+  return result.count + locked.count > 0;
+}
+
+/**
+ * [VI] Mở lại tài khoản đã vô hiệu khi HV học lại (G2-01): về `to` ("hoạt động", hoặc "chờ đồng ý" nếu HV dưới 18 chưa
+ *      có đồng ý). Đang bị admin khóa thì chỉ đổi trạng thái sẽ về khi mở khóa.
+ * [EN] Reopens a deactivated account when the student comes back (G2-01): to `to` ("active", or "awaiting consent" for
+ *      a minor without consent). An admin-locked account only changes the status it returns to on unlock.
+ * @req 3B, 5
+ */
+export async function reactivateAccount(
+  db: AccountsDb,
+  userId: string,
+  to: "ACTIVE" | "PENDING_CONSENT",
+): Promise<boolean> {
+  const result = await db.user.updateMany({
+    where: { id: userId, status: "DEACTIVATED" },
+    data: { status: to, deactivatedAt: null },
+  });
+  const locked = await db.user.updateMany({
+    where: { id: userId, status: "LOCKED", statusBeforeLock: "DEACTIVATED" },
+    data: { statusBeforeLock: to, deactivatedAt: null },
+  });
+  return result.count + locked.count > 0;
+}
+
+/**
+ * [VI] Đổi tên hiển thị (khi sửa họ tên HV ở G2-01). / [EN] Changes the display name (when a student's name is edited, G2-01).
+ * @req 3B
+ */
+export async function updateDisplayName(
+  db: AccountsDb,
+  userId: string,
+  displayName: string,
+): Promise<void> {
+  await db.user.updateMany({ where: { id: userId }, data: { displayName } });
+}
+
+/**
  * [VI] Trạng thái của nhiều tài khoản. / [EN] Status of several accounts.
  * @req 3A
  */
 export function findAccountStatuses(db: AccountsDb, userIds: readonly string[]) {
   return db.user.findMany({
     where: { id: { in: [...userIds] } },
-    select: { id: true, username: true, status: true },
+    select: { id: true, username: true, displayName: true, status: true },
   });
 }
 
@@ -434,9 +492,10 @@ export async function listAccounts(db: AccountsDb, filter: AccountListFilter) {
   const where = {
     ...(filter.search
       ? {
+          // [VI] `search` đã chuẩn hóa không dấu (G2-01): "chu" ra "Chủ". / [EN] `search` is already accent-free (G2-01).
           OR: [
             { username: { contains: filter.search, mode: "insensitive" as const } },
-            { displayName: { contains: filter.search, mode: "insensitive" as const } },
+            { searchName: { contains: filter.search } },
           ],
         }
       : {}),

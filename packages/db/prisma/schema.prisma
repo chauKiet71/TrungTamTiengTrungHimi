@@ -2,10 +2,13 @@
 //      giáo viên, audit log, outbox sự kiện. Mỗi model thuộc đúng một module, xem src/model-owner.ts (ADR-0002).
 //      Thời điểm lưu UTC (timestamptz). Ngày sinh lưu kiểu date. Khóa chính UUIDv7 để sắp theo thời gian.
 //      G1-15 thêm phần giám sát (chủ `ops`): nhịp chạy tác vụ và sổ lỗi.
+//      G2-01 thêm cột tìm không dấu `searchName` (trigger trong DB điền) cho HV và tài khoản, lý do đổi trạng thái HV.
 // [EN] Core schema (G1-04): accounts, roles, branches, students, guardians, parental consent,
 //      teachers, audit log, event outbox. Every model has exactly one owning module, see src/model-owner.ts (ADR-0002).
 //      Instants are stored as UTC timestamptz. Birth dates use date. UUIDv7 primary keys sort by time.
 //      G1-15 adds monitoring (owner `ops`): job heartbeats and the error log.
+//      G2-01 adds the accent-free `searchName` column (filled by a DB trigger) on students and accounts, and the
+//      student status change reason.
 // @req 2, 3A, 3B, 3C, 3M, 8.1, 9.1 — ADR-0002, ADR-0003
 
 generator client {
@@ -108,6 +111,9 @@ model User {
   id                 String         @id @default(uuid(7)) @db.Uuid
   username           String         @unique
   displayName        String
+  /// [VI] Tên hiển thị bỏ dấu, chữ thường, để tìm không dấu (G2-01). Trigger trong DB tự điền, app không ghi.
+  /// [EN] Display name without accents, lower case, for accent-free search (G2-01). Filled by a DB trigger, never by the app.
+  searchName         String         @default("")
   passwordHash       String
   mustChangePassword Boolean        @default(true)
   passwordChangedAt  DateTime?      @db.Timestamptz(3)
@@ -236,6 +242,9 @@ model Student {
   userId          String?       @unique @db.Uuid
   code            String        @unique
   fullName        String
+  /// [VI] Họ tên bỏ dấu, chữ thường, để tìm "nguyen" ra "Nguyễn" (G2-01). Trigger trong DB tự điền, app không ghi.
+  /// [EN] Full name without accents, lower case, so "nguyen" finds "Nguyễn" (G2-01). Filled by a DB trigger, never by the app.
+  searchName      String        @default("")
   dateOfBirth     DateTime      @db.Date
   phone           String?
   email           String?
@@ -255,6 +264,7 @@ model Student {
   statusChanges StudentStatusChange[]
 
   @@index([status])
+  @@index([searchName])
 }
 
 /// [VI] Lịch sử đổi trạng thái HV (3B). Chỉ thêm, không sửa. / [EN] Student status history (3B). Append-only.
@@ -263,6 +273,8 @@ model StudentStatusChange {
   studentId   String         @db.Uuid
   fromStatus  StudentStatus?
   toStatus    StudentStatus
+  /// [VI] Lý do đổi trạng thái do admin nhập (G2-01). / [EN] Reason typed by the admin (G2-01).
+  reason      String?        @db.VarChar(300)
   changedById String?        @db.Uuid
   changedAt   DateTime       @default(now()) @db.Timestamptz(3)
 

@@ -16,3 +16,14 @@ export function stripAccents(text: string): string {
     .replace(/đ/g, "d")
     .replace(/Đ/g, "D");
 }
+
+/**
+ * [VI] Chuẩn hóa chữ để tìm không dấu (G2-01): NFC, bỏ dấu, chữ thường, gộp khoảng trắng. Khớp với hàm SQL
+ *      `ttt_search_text` mà trigger dùng để điền cột `searchName`, nên "Nguyen  van" tìm ra "Nguyễn Văn".
+ * [EN] Normalises text for accent-free search (G2-01): NFC, accents removed, lower case, collapsed spaces. Matches the
+ *      SQL function `ttt_search_text` the trigger uses to fill `searchName`, so "Nguyen  van" finds "Nguyễn Văn".
+ * @req 3B, 10
+ */
+export function toSearchText(text: string): string {
+  return stripAccents(text.normalize("NFC")).toLowerCase().replace(/\s+/g, " ").trim();
+}

@@ -31,6 +31,7 @@ import {
 import type { FileStore } from "../kernel/file-store";
 import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import type { SmsSender } from "../kernel/sms";
+import type { StudentClassDirectory } from "./class-directory";
 import type { ConsentOtpStore } from "./otp-store";
 import * as repo from "./repo";
 import {
@@ -63,6 +64,11 @@ export interface StudentsDeps {
   /** [VI] Địa chỉ app ghi trong SMS. / [EN] App address used in SMS text. */
   appUrl: string;
   now: () => Date;
+  /**
+   * [VI] Dữ liệu lớp (G2-01); không truyền thì coi như chưa có lớp. G2-03 nối bản thật.
+   * [EN] Class data (G2-01); absent means no classes yet. G2-03 wires the real one.
+   */
+  classes?: StudentClassDirectory;
 }
 
 /** [VI] Một phụ huynh trên màn hình quản trị. / [EN] One guardian on the admin screen. */

@@ -15,6 +15,15 @@ describe("navigation", () => {
     expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/he-thong");
     expect(navFor(["STAFF"]).map((i) => i.href)).not.toContain("/quan-tri/he-thong");
     expect(navFor(["TEACHER"]).map((i) => i.label)).toEqual(["Hôm nay", "Tôi"]);
+    // [VI] G2-01: admin có "Học viên"; GV, HV thì không. / [EN] G2-01: admins get "Students"; teachers, students do not.
+    expect(navFor(["STAFF"]).map((i) => i.label)).toEqual([
+      "Trang chủ",
+      "Học viên",
+      "Tài khoản",
+      "Tôi",
+    ]);
+    expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/hoc-vien");
+    expect(navFor(["TEACHER"]).map((i) => i.href)).not.toContain("/quan-tri/hoc-vien");
     expect(navFor(["STUDENT"]).map((i) => i.href)).toEqual(["/", "/tai-khoan"]);
   });
 
@@ -45,6 +54,8 @@ describe("navigation", () => {
     const ids = (roles: Parameters<typeof commandsFor>[0]) => commandsFor(roles).map((c) => c.id);
     expect(ids(["STAFF"])).toContain("action:create-account");
     expect(ids(["STUDENT"])).not.toContain("action:create-account");
+    expect(ids(["OWNER"])).toContain("action:parental-consent");
+    expect(ids(["TEACHER"])).not.toContain("action:parental-consent");
     expect(ids(["STUDENT"])).toContain("theme:dark");
     expect(
       commandsFor(["TEACHER"]).every((c) => c.href !== undefined || c.id.startsWith("theme:")),

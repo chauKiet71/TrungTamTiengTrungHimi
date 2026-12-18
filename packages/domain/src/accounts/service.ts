@@ -617,10 +617,53 @@ export function activateAfterParentalConsent(db: AccountsDb, userId: string): Pr
   return repo.activatePendingConsent(db, userId);
 }
 
+/**
+ * [VI] Gọi từ module students khi HV nghỉ học hoặc hoàn thành (G2-01), trong cùng transaction: vô hiệu tài khoản và
+ *      thu hồi mọi phiên, nên HV bị đăng xuất ngay (bảng vòng đời mục 5). Trả true nếu có đổi.
+ * [EN] Called by the students module when a student drops out or completes (G2-01), inside the same transaction:
+ *      deactivates the account and revokes every session, so the student is signed out at once (lifecycle table,
+ *      section 5). Returns true if it changed.
+ * @req 3B, 5
+ */
+export async function deactivateStudentAccount(
+  db: AccountsDb,
+  userId: string,
+  now: Date,
+): Promise<boolean> {
+  const changed = await repo.deactivateAccount(db, userId, now);
+  await repo.revokeUserSessions(db, userId, "ACCOUNT_DEACTIVATED", now);
+  return changed;
+}
+
+/**
+ * [VI] Gọi từ module students khi HV đã nghỉ/hoàn thành quay lại học (G2-01): mở lại tài khoản. HV dưới 18 chưa có
+ *      đồng ý của phụ huynh thì về "chờ đồng ý", không thành "hoạt động". Trả true nếu có đổi.
+ * [EN] Called by the students module when a dropped/completed student comes back (G2-01): reopens the account. A minor
+ *      without parental consent returns to "awaiting consent", never "active". Returns true if it changed.
+ * @req 3A, 3B, 5
+ */
+export function reactivateStudentAccount(
+  db: AccountsDb,
+  userId: string,
+  awaitingConsent: boolean,
+): Promise<boolean> {
+  return repo.reactivateAccount(db, userId, awaitingConsent ? "PENDING_CONSENT" : "ACTIVE");
+}
+
+/**
+ * [VI] Đổi tên hiển thị của tài khoản theo họ tên mới trên hồ sơ HV (G2-01). / [EN] Renames the account to match the
+ *      student's edited full name (G2-01).
+ * @req 3B
+ */
+export function renameAccount(db: AccountsDb, userId: string, displayName: string): Promise<void> {
+  return repo.updateDisplayName(db, userId, displayName);
+}
+
 /** [VI] Tóm tắt tài khoản cho module khác. / [EN] Account summary for other modules. */
 export interface AccountSummary {
   id: string;
   username: string;
+  displayName: string;
   status: "ACTIVE" | "PENDING_CONSENT" | "LOCKED" | "DEACTIVATED";
 }
 

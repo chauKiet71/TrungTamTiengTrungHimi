@@ -1,10 +1,13 @@
 /**
  * [VI] API công khai của module students (ADR-0002). G1-10: đồng ý của phụ huynh cho HV dưới 18 tuổi (hàng chờ, phiếu
- *      giấy, mã SMS, xem scan). G1-11: tạo tài khoản HV kèm hồ sơ tối thiểu và `studentsRuntime()` nối sẵn DB, Redis, kho file, SMS cho app. Hồ sơ HV đầy đủ ở G2-01.
+ *      giấy, mã SMS, xem scan). G1-11: tạo tài khoản HV kèm hồ sơ tối thiểu và `studentsRuntime()` nối sẵn DB, Redis,
+ *      kho file, SMS cho app. G2-01: hồ sơ HV đầy đủ theo vai trò (admin, GV, chính HV), xem liên lạc có ghi audit,
+ *      đổi trạng thái kèm vô hiệu/mở lại tài khoản.
  * [EN] Public API of the students module (ADR-0002). G1-10: parental consent for under-18 students (queue, paper form,
- *      SMS code, scan viewing). G1-11: student account creation with a minimal profile and `studentsRuntime()` wiring the DB, Redis, file store and SMS for apps. Full student
- *      profiles arrive in G2-01.
- * @req 3A, 3B
+ *      SMS code, scan viewing). G1-11: student account creation with a minimal profile and `studentsRuntime()` wiring
+ *      the DB, Redis, file store and SMS for apps. G2-01: full role-based student profiles (admin, teacher, the student
+ *      themself), audited contact views, status changes that deactivate/reopen the account.
+ * @req 3A, 3B, 3M
  * @see ADR-0002
  */
 import { getDb, getFileStore, getRedis, getSmsSender, transactionRunner } from "../kernel/runtime";
@@ -21,6 +24,48 @@ export {
   maskPhone,
 } from "./rules";
 export type { FakeSms } from "../kernel/sms";
+export {
+  NO_CLASS_DIRECTORY,
+  type ClassHistoryEntry,
+  type StudentClassDirectory,
+} from "./class-directory";
+export {
+  CHINESE_LEVELS,
+  MAX_GUARDIANS,
+  MAX_STATUS_REASON,
+  PROFILE_LIMITS,
+  STATUS_TRANSITIONS,
+  STUDENT_STATUSES,
+  STUDENTS_PAGE_SIZE,
+  statusNeedsReason,
+  type ChineseLevelId,
+  type FieldIssue,
+  type GuardianEditInput,
+  type StudentProfileInput,
+  type StudentStatusId,
+} from "./profile-rules";
+export {
+  changeStudentStatus,
+  listStudents,
+  myStudentProfile,
+  revealStudentContact,
+  searchStudents,
+  studentForEdit,
+  studentForTeacher,
+  studentProfile,
+  updateStudentProfile,
+  type ChangeStatusResult,
+  type MyStudentProfileView,
+  type StatusChangeView,
+  type StudentContactView,
+  type StudentEditView,
+  type StudentListResult,
+  type StudentMinimalView,
+  type StudentProfileView,
+  type StudentRow,
+  type StudentSearchHit,
+  type UpdateStudentResult,
+} from "./profile-service";
 export { createRedisConsentOtpStore, type ConsentOtpStore } from "./otp-store";
 export {
   confirmConsentCode,

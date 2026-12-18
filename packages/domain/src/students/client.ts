@@ -4,7 +4,7 @@
  * [EN] The slice of the students module that can run in the browser: scan file limits, SMS code timings, the age
  *      calculation and guardian relationships for the create-student form (G1-11), so forms can warn before
  *      submitting. The server re-checks everything via `index.ts`.
- * @req 3A
+ * @req 3A, 3B
  */
 export {
   ADULT_AGE,
@@ -20,3 +20,11 @@ export {
   parseIsoDate,
   vnToday,
 } from "./rules";
+// [VI] G2-01: giới hạn form hồ sơ và luật lý do đổi trạng thái. / [EN] G2-01: profile form limits and status reason rule.
+export {
+  CHINESE_LEVELS,
+  MAX_GUARDIANS,
+  MAX_STATUS_REASON,
+  PROFILE_LIMITS,
+  statusNeedsReason,
+} from "./profile-rules";

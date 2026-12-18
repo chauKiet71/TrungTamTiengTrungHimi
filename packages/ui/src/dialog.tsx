@@ -60,12 +60,14 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
       className={cx(
-        "m-0 mt-auto max-h-[92dvh] w-full max-w-none rounded-t-card border border-line bg-surface p-0 text-left text-ink shadow-card backdrop:bg-ink/40 backdrop:backdrop-blur-[2px] sm:m-auto sm:rounded-card",
+        // [VI] overflow-hidden: chỉ phần thân cuộn, khung ngoài không hiện thanh cuộn thứ hai.
+        // [EN] overflow-hidden: only the body scrolls; the outer frame never shows a second scrollbar.
+        "m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-card border border-line bg-surface p-0 text-left text-ink shadow-card backdrop:bg-ink/40 backdrop:backdrop-blur-[2px] sm:m-auto sm:rounded-card",
         wide ? "sm:max-w-2xl" : "sm:max-w-md",
       )}
     >
       {open ? (
-        <div className="flex max-h-[92dvh] flex-col">
+        <div className="flex max-h-[calc(92dvh-2px)] flex-col">
           <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
             <div className="min-w-0">
               <h2 id={titleId} className="font-heading text-xl leading-snug">
