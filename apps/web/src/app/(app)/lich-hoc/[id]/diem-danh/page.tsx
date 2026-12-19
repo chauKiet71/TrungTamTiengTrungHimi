@@ -115,6 +115,7 @@ async function AttendanceScreen({ params, searchParams }: PageProps<"/lich-hoc/[
             code: student.code,
             status: student.status,
             left: student.left,
+            guest: student.guest,
           }))}
         />
       ) : sheet.state !== "cancelled" ? (
@@ -244,6 +245,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheetView }) {
                 <p className="text-xs text-muted">
                   {student.code}
                   {student.left ? " · Đã rời lớp" : ""}
+                  {student.guest ? " · Học bù" : ""}
                 </p>
               </div>
               {student.status ? (

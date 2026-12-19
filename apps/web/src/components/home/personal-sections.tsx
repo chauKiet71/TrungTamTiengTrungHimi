@@ -169,6 +169,7 @@ export function UpcomingList({
                   {showTeacher && entry.teacherName ? ` · ${entry.teacherName}` : ""}
                 </span>
               </span>
+              {entry.guest ? <Badge tone="success">Học bù</Badge> : null}
               {entry.moved ? <Badge tone="warning">Đã dời</Badge> : null}
               <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
             </Link>

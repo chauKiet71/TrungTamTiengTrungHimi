@@ -33,6 +33,8 @@ import { vnToday } from "../kernel/vn";
 import {
   classSessions,
   findSession,
+  guestSessionIdsOf,
+  sessionGuests,
   sessionsBetween,
   sessionsByIds,
   type ScheduleSession,
@@ -142,6 +144,8 @@ export interface SheetStudent {
   status: AttendanceStatusId | null;
   /** [VI] Đã rời lớp sau buổi này (vẫn giữ điểm danh cũ). / [EN] Left the class after this session (mark kept). */
   left: boolean;
+  /** [VI] HV lớp khác học bù buổi này (G2-20). / [EN] A student from another class making up here (G2-20). */
+  guest: boolean;
 }
 
 /** [VI] Thông tin buổi trên phiếu. / [EN] The session as shown on the sheet. */
@@ -212,15 +216,21 @@ async function sheetSession(db: DbClient, row: ScheduleSession): Promise<SheetSe
   };
 }
 
-/** [VI] HV trên phiếu: danh sách lớp ngày học + HV đã có điểm danh. / [EN] Roster plus anyone already marked. */
+/**
+ * [VI] HV trên phiếu: danh sách lớp ngày học + HV học bù (khách của buổi, G2-20) + HV đã có điểm danh.
+ * [EN] Roster plus make-up guests (G2-20) plus anyone already marked.
+ */
 async function rosterOf(db: DbClient, row: ScheduleSession) {
-  const [roster, records] = await Promise.all([
+  const [roster, guestRows, records] = await Promise.all([
     sessionRoster(db, row.classId, sessionDay(row)),
+    sessionGuests(db, row.id),
     repo.recordsOf(db, row.id),
   ]);
   const onRoster = new Set(roster.map((member) => member.studentId));
-  const ids = [...onRoster, ...records.map((r) => r.studentId).filter((id) => !onRoster.has(id))];
-  return { ids, onRoster, records };
+  const guests = new Set(guestRows.map((g) => g.studentId).filter((id) => !onRoster.has(id)));
+  const listed = new Set([...onRoster, ...guests]);
+  const ids = [...listed, ...records.map((r) => r.studentId).filter((id) => !listed.has(id))];
+  return { ids, onRoster, guests, records };
 }
 
 /**
@@ -257,7 +267,8 @@ export async function attendanceSheet(
         code: brief?.code ?? "—",
         fullName: brief?.fullName ?? "Học viên",
         status: marks.get(id) ?? null,
-        left: !roster.onRoster.has(id),
+        left: !roster.onRoster.has(id) && !roster.guests.has(id),
+        guest: roster.guests.has(id),
       };
     })
     .sort(byGivenName);
@@ -718,7 +729,11 @@ export async function sessionAttendanceSummary(
   if (!viewer.studentId) return null;
   const records = await repo.recordsOfStudent(deps.db, viewer.studentId, [row.id]);
   const own = can(viewer.actor, "attendance.view", { ownerUserId: viewer.userId }).allowed;
-  const inClass = (await classIdsOfStudent(deps.db, viewer.studentId)).includes(row.classId);
+  const [classIds, guestOf] = await Promise.all([
+    classIdsOfStudent(deps.db, viewer.studentId),
+    guestSessionIdsOf(deps.db, viewer.studentId),
+  ]);
+  const inClass = classIds.includes(row.classId) || guestOf.includes(row.id);
   if (!own || (!inClass && records.length === 0)) return null;
   return { view: "own", state, status: records[0]?.status ?? null };
 }
@@ -927,5 +942,35 @@ export async function teachingToday(
       state: sheetState(row, sheet, now),
       taken: sheet !== null,
     };
+  });
+}
+
+// ───────────── Cổng cho học bù / Make-up port ─────────────
+
+/** [VI] Một lượt vắng của HV. / [EN] One student absence. */
+export interface AbsenceRow {
+  sessionId: string;
+  studentId: string;
+  status: AttendanceStatusId;
+}
+
+/**
+ * [VI] Các lượt vắng có phép (và không phép nếu được yêu cầu) từ một mốc, cho academic xếp học bù (G2-20). Không kiểm
+ *      quyền: academic đã kiểm.
+ * [EN] Excused (and, when asked, unexcused) absences since a moment, for academic to book make-ups (G2-20). No
+ *      permission check: academic already did.
+ * @req R, 3F
+ */
+export async function absencesSince(
+  db: DbClient,
+  input: { since: Date; includeUnexcused: boolean; studentId?: string },
+): Promise<AbsenceRow[]> {
+  const statuses: AttendanceStatusId[] = input.includeUnexcused
+    ? ["EXCUSED", "ABSENT"]
+    : ["EXCUSED"];
+  return repo.absencesSince(db, {
+    since: input.since,
+    statuses,
+    ...(input.studentId ? { studentId: input.studentId } : {}),
   });
 }

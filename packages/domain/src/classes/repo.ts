@@ -336,6 +336,9 @@ export function classAccessRows(db: ClassesDb, ids: readonly string[]) {
       name: true,
       status: true,
       endedOn: true,
+      courseId: true,
+      maxStudents: true,
+      enrolledCount: true,
       course: { select: { name: true } },
     },
   });

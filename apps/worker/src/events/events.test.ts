@@ -53,6 +53,8 @@ describe("lịch thử lại / retry schedule", () => {
       "notifications.photoReviewed",
       "notifications.notifyClass",
       "notifications.holidayAdded",
+      "academic.recheckMakeups",
+      "academic.reviewMovedMakeups",
     ]);
     expect(() => consumerRoutes(CONSUMERS)).not.toThrow();
   });

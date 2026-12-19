@@ -10,6 +10,7 @@
  * @req 11
  * @see ADR-0003
  */
+import { ACADEMIC_CONSUMERS } from "@ttt/domain/academic";
 import type { EventConsumer } from "@ttt/domain/events";
 import { NOTIFICATIONS_CONSUMERS } from "@ttt/domain/notifications";
 import { TUITION_CONSUMERS } from "@ttt/domain/tuition";
@@ -17,12 +18,15 @@ import { TUITION_CONSUMERS } from "@ttt/domain/tuition";
 /**
  * [VI] Mọi consumer đang chạy. `tuition.createCharge`, `tuition.billOpenedClass` có từ G2-07;
  *      `notifications.notifyOwners`, `notifications.photoReviewed` từ G2-13; `tuition.shiftDueDates`,
- *      `notifications.notifyClass`, `notifications.holidayAdded` từ G2-19.
+ *      `notifications.notifyClass`, `notifications.holidayAdded` từ G2-19; `academic.recheckMakeups`,
+ *      `academic.reviewMovedMakeups` từ G2-20.
  * [EN] Every live consumer. `tuition.createCharge` and `tuition.billOpenedClass` arrived with G2-07;
  *      `notifications.notifyOwners` and `notifications.photoReviewed` with G2-13; `tuition.shiftDueDates`,
- *      `notifications.notifyClass` and `notifications.holidayAdded` with G2-19.
+ *      `notifications.notifyClass` and `notifications.holidayAdded` with G2-19; `academic.recheckMakeups` and
+ *      `academic.reviewMovedMakeups` with G2-20.
  */
 export const CONSUMERS: readonly EventConsumer[] = [
   ...TUITION_CONSUMERS,
   ...NOTIFICATIONS_CONSUMERS,
+  ...ACADEMIC_CONSUMERS,
 ];

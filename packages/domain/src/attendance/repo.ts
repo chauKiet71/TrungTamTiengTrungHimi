@@ -207,3 +207,24 @@ export async function unconfirmSheet(db: AttendanceDb, sessionId: string): Promi
   });
   return count === 1;
 }
+
+/**
+ * [VI] Các lượt vắng (theo trạng thái) ghi từ một mốc, cho hàng chờ học bù (G2-20).
+ * [EN] Absences (by status) recorded since a moment, for the make-up queue (G2-20).
+ * @req R
+ */
+export function absencesSince(
+  db: AttendanceDb,
+  input: { since: Date; statuses: readonly AttendanceStatusId[]; studentId?: string },
+) {
+  return db.attendanceRecord.findMany({
+    where: {
+      status: { in: [...input.statuses] },
+      recordedAt: { gte: input.since },
+      ...(input.studentId ? { studentId: input.studentId } : {}),
+    },
+    select: { sessionId: true, studentId: true, status: true },
+    orderBy: { recordedAt: "asc" },
+    take: 500,
+  });
+}

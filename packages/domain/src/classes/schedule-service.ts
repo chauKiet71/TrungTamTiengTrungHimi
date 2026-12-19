@@ -20,10 +20,12 @@ import {
   clashFlags,
   classSessions,
   findSession,
+  guestSessionIdsOf,
   makeupSuggestion,
   mayManageSchedule,
   roomKeyOf,
   sessionsBetween,
+  sessionsByIds,
   timetableRange,
   type Clash,
   type ScheduleSession,
@@ -100,6 +102,11 @@ export interface TimetableEntry {
   cancelReason: string | null;
   /** [VI] Chỉ admin thấy; null khi không trùng. / [EN] Admins only; null when no clash. */
   clash: { teacher: boolean; room: boolean } | null;
+  /**
+   * [VI] HV xem: đây là buổi học bù ở lớp khác (G2-20), không phải lớp mình.
+   * [EN] Student view: a make-up sitting in another class (G2-20), not the student's own class.
+   */
+  guest: boolean;
 }
 
 /** [VI] Ai đang xem lịch. / [EN] Who is looking at the timetable. */
@@ -136,6 +143,7 @@ export interface TimetableResult {
 async function toEntries(
   db: DbClient,
   rows: readonly ScheduleSession[],
+  guestIds: ReadonlySet<string> = new Set(),
 ): Promise<TimetableEntry[]> {
   const [classes, teachers] = await Promise.all([
     repo.classNames(db, [...new Set(rows.map((row) => row.classId))]),
@@ -161,6 +169,7 @@ async function toEntries(
     moved: row.movedFrom !== null,
     cancelReason: row.cancelReason,
     clash: null,
+    guest: guestIds.has(row.id),
   }));
 }
 
@@ -171,7 +180,7 @@ async function scopeOf(
 ): Promise<
   | { scope: "admin" }
   | { scope: "teacher"; teacherId: string; classIds: string[] }
-  | { scope: "student"; classIds: string[] }
+  | { scope: "student"; classIds: string[]; guestSessionIds: string[] }
 > {
   if (mayManageSchedule(deps, session)) return { scope: "admin" };
   const roles = session.user.roles;
@@ -187,10 +196,32 @@ async function scopeOf(
   const studentId = roles.includes("STUDENT")
     ? await studentIdOfUser(deps.db, session.user.id)
     : null;
-  const classIds = studentId
-    ? (await repo.activeClassIdsOfStudent(deps.db, studentId)).map((row) => row.classId)
-    : [];
-  return { scope: "student", classIds };
+  const [classIds, guestSessionIds] = studentId
+    ? await Promise.all([
+        repo
+          .activeClassIdsOfStudent(deps.db, studentId)
+          .then((rows) => rows.map((row) => row.classId)),
+        guestSessionIdsOf(deps.db, studentId),
+      ])
+    : [[], []];
+  return { scope: "student", classIds, guestSessionIds };
+}
+
+/**
+ * [VI] Buổi HV học bù ở lớp khác, rơi vào khoảng [from, to), bỏ buổi đã có trong lịch lớp mình.
+ * [EN] Make-up sessions in other classes within [from, to), skipping ones already in the student's own list.
+ */
+async function guestSessionsBetween(
+  db: DbClient,
+  guestSessionIds: readonly string[],
+  range: { from: Date; to: Date },
+  own: readonly ScheduleSession[],
+): Promise<ScheduleSession[]> {
+  if (guestSessionIds.length === 0) return [];
+  const seen = new Set(own.map((row) => row.id));
+  return (await sessionsByIds(db, guestSessionIds)).filter(
+    (row) => !seen.has(row.id) && row.startsAt >= range.from && row.startsAt < range.to,
+  );
 }
 
 /**
@@ -216,16 +247,21 @@ export async function timetable(
   };
 
   if (who.scope !== "admin") {
-    const rows = await sessionsBetween(
+    const own = await sessionsBetween(
       deps.db,
       who.scope === "teacher"
         ? { from: range.from, to: range.to, teacherId: who.teacherId }
         : { from: range.from, to: range.to, classIds: who.classIds },
     );
+    const guests =
+      who.scope === "student"
+        ? await guestSessionsBetween(deps.db, who.guestSessionIds, range, own)
+        : [];
+    const rows = [...own, ...guests].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
     return {
       ...base,
       scope: who.scope,
-      entries: await toEntries(deps.db, rows),
+      entries: await toEntries(deps.db, rows, new Set(guests.map((row) => row.id))),
       clashCount: 0,
       options: null,
       filters: {},
@@ -299,21 +335,27 @@ export async function upcomingSessions(
   const now = deps.now();
   const who = await scopeOf(deps, session);
   if (who.scope === "admin") return [];
-  if (who.scope === "student" && who.classIds.length === 0) return [];
+  if (who.scope === "student" && who.classIds.length === 0 && who.guestSessionIds.length === 0) {
+    return [];
+  }
   // [VI] Lấy từ 1 ngày trước để không sót buổi đang diễn ra. / [EN] Start a day back so a running session is kept.
   const from = new Date(now.getTime() - 86_400_000);
   const to = new Date(now.getTime() + UPCOMING_DAYS * 86_400_000);
-  const rows = await sessionsBetween(
+  const own = await sessionsBetween(
     deps.db,
     who.scope === "teacher"
       ? { from, to, teacherId: who.teacherId }
       : { from, to, classIds: who.classIds },
   );
-  const next = rows
+  const guests =
+    who.scope === "student"
+      ? await guestSessionsBetween(deps.db, who.guestSessionIds, { from, to }, own)
+      : [];
+  const next = [...own, ...guests]
     .filter((row) => row.status === "SCHEDULED" && row.endsAt.getTime() > now.getTime())
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
     .slice(0, Math.max(1, Math.min(limit, 10)));
-  return toEntries(deps.db, next);
+  return toEntries(deps.db, next, new Set(guests.map((row) => row.id)));
 }
 
 /** [VI] Chi tiết một buổi. / [EN] One session in detail. */
@@ -351,11 +393,15 @@ export async function sessionDetail(
     who.scope === "admin" ||
     (who.scope === "teacher" &&
       (row.teacherId === who.teacherId || who.classIds.includes(row.classId))) ||
-    (who.scope === "student" && who.classIds.includes(row.classId));
+    (who.scope === "student" &&
+      (who.classIds.includes(row.classId) || who.guestSessionIds.includes(row.id)));
   if (!allowed) return { ok: false, reason: "not_found" };
   const canManage = who.scope === "admin";
+  const guestIds = new Set(
+    who.scope === "student" && !who.classIds.includes(row.classId) ? [row.id] : [],
+  );
   const [entries, original, suggestion] = await Promise.all([
-    toEntries(deps.db, [row]),
+    toEntries(deps.db, [row], guestIds),
     row.makeupForId ? findSession(deps.db, row.makeupForId) : Promise.resolve(null),
     canManage && row.status === "CANCELLED" && !row.makeup
       ? makeupSuggestion(deps.db, row, deps.now())

@@ -80,6 +80,10 @@ describe("schedule messages", () => {
       entryLook({ ...base, kind: "MAKEUP", clash: { teacher: true, room: true } }),
     ).toMatchObject({ tone: "danger", note: "Trùng GV và phòng" });
     expect(entryLook({ ...base, clash: { teacher: false, room: true } }).note).toBe("Trùng phòng");
+    expect(entryLook({ ...base, guest: true, moved: true })).toMatchObject({
+      tone: "success",
+      note: "Học bù",
+    });
     expect(
       entryLook({ ...base, status: "CANCELLED", clash: { teacher: true, room: false } }),
     ).toEqual({ tone: "neutral", note: "Đã nghỉ", struck: true });

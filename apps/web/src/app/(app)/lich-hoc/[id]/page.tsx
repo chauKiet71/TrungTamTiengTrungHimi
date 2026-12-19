@@ -231,6 +231,7 @@ function StateBadges({ detail, now }: { detail: SessionDetail; now: Date }) {
       )}
       {detail.kind === "MAKEUP" ? <Badge tone="warning">Buổi dạy bù</Badge> : null}
       {detail.moved ? <Badge tone="info">Đã dời giờ</Badge> : null}
+      {detail.guest ? <Badge tone="success">Bạn học bù buổi này</Badge> : null}
     </>
   );
 }

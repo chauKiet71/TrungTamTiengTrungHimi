@@ -245,3 +245,56 @@ export async function moveSession(
   });
   return count === 1;
 }
+
+// ───────────── Khách của buổi (G2-20) / Session guests (G2-20) ─────────────
+
+/**
+ * [VI] Thêm một HV ngồi học ké buổi (học bù). / [EN] Adds a student sitting in on a session (make-up).
+ * @req R
+ */
+export function insertGuest(
+  db: ScheduleDb,
+  data: { sessionId: string; studentId: string; refId: string },
+) {
+  return db.sessionGuest.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Bỏ khách theo mã lượt học bù; trả số dòng xóa. / [EN] Removes a guest by booking id; returns rows deleted.
+ * @req R
+ */
+export async function deleteGuest(db: ScheduleDb, refId: string): Promise<number> {
+  return (await db.sessionGuest.deleteMany({ where: { refId } })).count;
+}
+
+/**
+ * [VI] Khách của một buổi. / [EN] A session's guests.
+ * @req R
+ */
+export function guestsOf(db: ScheduleDb, sessionId: string) {
+  return db.sessionGuest.findMany({
+    where: { sessionId },
+    select: { studentId: true, refId: true },
+  });
+}
+
+/**
+ * [VI] Các buổi mà HV ngồi học ké. / [EN] Sessions a student sits in on.
+ * @req R
+ */
+export function guestSessionsOf(db: ScheduleDb, studentId: string) {
+  return db.sessionGuest.findMany({ where: { studentId }, select: { sessionId: true } });
+}
+
+/**
+ * [VI] Đếm khách theo buổi. / [EN] Guest counts per session.
+ * @req R
+ */
+export function guestCountsOf(db: ScheduleDb, sessionIds: readonly string[]) {
+  if (sessionIds.length === 0) return Promise.resolve([]);
+  return db.sessionGuest.groupBy({
+    by: ["sessionId"],
+    where: { sessionId: { in: [...sessionIds] } },
+    _count: { _all: true },
+  });
+}

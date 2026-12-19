@@ -181,11 +181,15 @@ export interface EntryLike {
   kind: "REGULAR" | "MAKEUP";
   moved: boolean;
   clash: { teacher: boolean; room: boolean } | null;
+  /** [VI] HV học bù ở lớp khác (G2-20). / [EN] The student makes up in another class (G2-20). */
+  guest?: boolean;
 }
 
 /**
- * [VI] Màu và nhãn của một buổi: đã nghỉ (xám, gạch tên) > trùng lịch (đỏ) > dạy bù (cam) > đã dời (xanh) > thường.
- * [EN] A session's tone and label: cancelled (grey, struck) > clash (red) > make-up (orange) > moved (blue) > normal.
+ * [VI] Màu và nhãn của một buổi: đã nghỉ (xám, gạch tên) > trùng lịch (đỏ) > HV học bù ở lớp khác (xanh lá) > dạy bù
+ *      (cam) > đã dời (xanh) > thường.
+ * [EN] A session's tone and label: cancelled (grey, struck) > clash (red) > student make-up in another class (green) >
+ *      make-up (orange) > moved (blue) > normal.
  * @req 3E
  */
 export function entryLook(entry: EntryLike): { tone: Tone; note?: string; struck: boolean } {
@@ -199,6 +203,7 @@ export function entryLook(entry: EntryLike): { tone: Tone; note?: string; struck
           : "Trùng phòng";
     return { tone: "danger", note, struck: false };
   }
+  if (entry.guest) return { tone: "success", note: "Học bù", struck: false };
   if (entry.kind === "MAKEUP") return { tone: "warning", note: "Buổi bù", struck: false };
   if (entry.moved) return { tone: "info", note: "Đã dời", struck: false };
   return { tone: "brand", struck: false };
@@ -209,6 +214,7 @@ export const TIMETABLE_LEGEND: readonly { tone: Tone; label: string }[] = [
   { tone: "danger", label: "Trùng lịch" },
   { tone: "warning", label: "Buổi dạy bù" },
   { tone: "info", label: "Đã dời giờ" },
+  { tone: "success", label: "Học bù ở lớp khác" },
   { tone: "neutral", label: "Đã báo nghỉ" },
 ];
 

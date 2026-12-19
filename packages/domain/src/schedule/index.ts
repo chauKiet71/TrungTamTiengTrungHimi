@@ -35,6 +35,14 @@ export {
   type WeeklySlot,
 } from "./rules";
 export {
+  addSessionGuest,
+  guestCounts,
+  guestSessionIdsOf,
+  removeSessionGuest,
+  sessionGuests,
+  type SessionGuestRow,
+} from "./guest-service";
+export {
   holidayImpactCount,
   holidayImpacts,
   moveForHoliday,

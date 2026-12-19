@@ -27,6 +27,7 @@ import {
   Banknote,
   BookOpen,
   CalendarDays,
+  CalendarHeart,
   CalendarOff,
   ChevronRight,
   ClipboardCheck,
@@ -49,6 +50,7 @@ import { CONFIRM_PAGE } from "@/lib/attendance-messages";
 import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction-messages";
 import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
 import { HOLIDAYS_PAGE } from "@/lib/holiday-messages";
+import { MAKEUPS_PAGE } from "@/lib/makeup-messages";
 import { monthTrend, rateText, rateTone, vnMonthLabel } from "@/lib/home-messages";
 import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
 import { TIMETABLE_PAGE } from "@/lib/schedule-messages";
@@ -241,6 +243,8 @@ export function todayTasks(input: {
   consent: number | null;
   /** [VI] Buổi rơi vào ngày nghỉ chưa dời (G2-19). / [EN] Sessions on days off not yet moved (G2-19). */
   holidays?: number | null;
+  /** [VI] Học bù chờ xếp và cần xem lại (G2-20). / [EN] Make-ups awaiting booking and review (G2-20). */
+  makeups?: { waiting: number; review: number } | null;
 }): TodayTask[] {
   const tasks: TodayTask[] = [];
   if (input.holidays) {
@@ -253,6 +257,22 @@ export function todayTasks(input: {
       href: HOLIDAYS_PAGE,
       action: "Dời buổi",
       urgent: true,
+    });
+  }
+  if (input.makeups && input.makeups.waiting + input.makeups.review > 0) {
+    const { waiting, review } = input.makeups;
+    tasks.push({
+      key: "makeups",
+      icon: CalendarHeart,
+      title: "Học bù",
+      body:
+        review > 0
+          ? `${String(review)} buổi bù vừa đổi giờ cần xem lại${waiting > 0 ? ` · ${String(waiting)} HV chờ xếp bù` : ""}`
+          : `${String(waiting)} học viên vắng có phép chờ xếp buổi bù`,
+      count: waiting + review,
+      href: MAKEUPS_PAGE,
+      action: "Xếp học bù",
+      urgent: review > 0,
     });
   }
   if (input.confirm && input.confirm.ready + input.confirm.blocked > 0) {

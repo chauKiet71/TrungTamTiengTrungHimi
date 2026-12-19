@@ -29,6 +29,8 @@ export interface FormStudent {
   code: string;
   status: AttendanceStatusId | null;
   left: boolean;
+  /** [VI] HV lớp khác học bù buổi này (G2-20). / [EN] A make-up student from another class (G2-20). */
+  guest: boolean;
 }
 
 /**
@@ -103,6 +105,7 @@ export function AttendanceForm({
                 <p className="text-xs text-muted">
                   {student.code}
                   {student.left ? " · Đã rời lớp" : ""}
+                  {student.guest ? " · Học bù" : ""}
                 </p>
               </div>
               <fieldset className="flex w-full gap-1 sm:w-auto">

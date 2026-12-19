@@ -300,13 +300,15 @@ model Student {
   createdAt       DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
 
-  user          User?                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  guardians     Guardian[]
-  consents      ParentalConsent[]
-  statusChanges StudentStatusChange[]
-  enrollments   Enrollment[]
-  attendance    AttendanceRecord[]
-  charges       Charge[]
+  user           User?                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guardians      Guardian[]
+  consents       ParentalConsent[]
+  statusChanges  StudentStatusChange[]
+  enrollments    Enrollment[]
+  attendance     AttendanceRecord[]
+  charges        Charge[]
+  sessionGuests  SessionGuest[]
+  makeupBookings MakeupBooking[]
 
   @@index([status])
   @@index([searchName])
@@ -717,12 +719,15 @@ model ClassSession {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
 
-  class      Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
-  teacher    Teacher?           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
-  makeupFor  ClassSession?      @relation("SessionMakeup", fields: [makeupForId], references: [id], onDelete: SetNull)
-  makeup     ClassSession?      @relation("SessionMakeup")
-  attendance AttendanceRecord[]
-  sheet      AttendanceSheet?
+  class       Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher     Teacher?           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  makeupFor   ClassSession?      @relation("SessionMakeup", fields: [makeupForId], references: [id], onDelete: SetNull)
+  makeup      ClassSession?      @relation("SessionMakeup")
+  attendance  AttendanceRecord[]
+  sheet       AttendanceSheet?
+  guests      SessionGuest[]
+  makeupsFrom MakeupBooking[]    @relation("MakeupAbsent")
+  makeupsInto MakeupBooking[]    @relation("MakeupTarget")
 
   @@index([classId, startsAt])
   @@index([teacherId, startsAt])
@@ -1307,4 +1312,85 @@ model Holiday {
   kind        HolidayKind
   createdById String      @db.Uuid
   createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+}
+
+/// [VI] HV ngoài lớp ngồi học một buổi (G2-20): hiện nay chỉ có HV học bù do academic xếp. Lịch HV, trang buổi và danh
+///      sách điểm danh lớp kia đọc từ bảng này. `refId` là mã lượt học bù. Xóa buổi thì xóa theo.
+/// [EN] A student from outside the class sitting in on one session (G2-20): today only make-up students placed by
+///      academic. The student's timetable, the session page and the other class's attendance read this table. `refId` is
+///      the make-up booking id. Deleted with the session.
+model SessionGuest {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  sessionId String   @db.Uuid
+  studentId String   @db.Uuid
+  refId     String   @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  session ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+}
+
+/// [VI] Hết hạn bảo lưu mà HV không quay lại thì làm gì (mục R, 14.1). / [EN] What happens when a reservation expires.
+enum ReservationExpiryOutcome {
+  KEEP_BALANCE
+  PARTIAL_REFUND
+  CANCEL
+}
+
+/// [VI] Quy định học vụ, chỉ một dòng (mục R, 14.1). Chủ TT sửa (ghi log). Mặc định: bù tối đa 2 buổi mỗi khóa, vắng
+///      không phép không được bù, bảo lưu tối đa 6 tháng, phí hủy 0%, hết hạn bảo lưu thì giữ số dư.
+/// [EN] Academic policy, a single row (section R, 14.1). Owners edit it (logged). Defaults: up to 2 make-ups per course,
+///      no make-up for unexcused absences, reservations up to 6 months, 0% cancellation fee, keep the balance on expiry.
+model AcademicPolicy {
+  id                     Int                      @id @default(1)
+  makeupMaxPerCourse     Int                      @default(2)
+  makeupForUnexcused     Boolean                  @default(false)
+  reservationMaxMonths   Int                      @default(6)
+  cancellationFeePercent Int                      @default(0)
+  reservationExpiry      ReservationExpiryOutcome @default(KEEP_BALANCE)
+  updatedById            String?                  @db.Uuid
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Trạng thái lượt học bù. / [EN] Make-up booking state.
+enum MakeupStatus {
+  SCHEDULED
+  CANCELLED
+}
+
+/// [VI] Vì sao lượt học bù bị hủy. / [EN] Why a make-up booking was cancelled.
+enum MakeupCancelCause {
+  MANUAL
+  SESSION_CANCELLED
+}
+
+/// [VI] Một lượt học bù (mục R, G2-20): HV vắng buổi `absentSession` được xếp vào buổi cùng bài `targetSession` của lớp
+///      khác cùng khóa. Mỗi buổi vắng chỉ một lượt đang hiệu lực (khóa riêng trong migration). Buổi đích bị dời thì
+///      `needsReview` bật để Giáo vụ xem lại.
+/// [EN] One make-up booking (section R, G2-20): a student who missed `absentSession` sits in the same lesson
+///      `targetSession` of another class of the same course. One live booking per missed session (partial unique index
+///      in the migration). When the target moves, `needsReview` is set for staff.
+model MakeupBooking {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  studentId       String             @db.Uuid
+  absentSessionId String             @db.Uuid
+  targetSessionId String             @db.Uuid
+  status          MakeupStatus       @default(SCHEDULED)
+  needsReview     Boolean            @default(false)
+  createdById     String             @db.Uuid
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  cancelledAt     DateTime?          @db.Timestamptz(3)
+  cancelledById   String?            @db.Uuid
+  cancelCause     MakeupCancelCause?
+
+  student       Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  absentSession ClassSession @relation("MakeupAbsent", fields: [absentSessionId], references: [id], onDelete: Cascade)
+  targetSession ClassSession @relation("MakeupTarget", fields: [targetSessionId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, status])
+  @@index([targetSessionId, status])
+  @@index([absentSessionId])
 }

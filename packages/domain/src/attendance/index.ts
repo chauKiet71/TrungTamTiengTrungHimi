@@ -31,6 +31,7 @@ export {
   type Tally,
 } from "./rules";
 export {
+  absencesSince,
   attendanceSheet,
   classAttendanceRates,
   classOverview,
@@ -44,6 +45,7 @@ export {
   sessionAttendanceSummary,
   teachingToday,
   unconfirmSession,
+  type AbsenceRow,
   type AttendanceDeps,
   type AttendanceFailure,
   type AttendanceSheetResult,

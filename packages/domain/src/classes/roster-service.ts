@@ -74,6 +74,10 @@ export interface ClassAccessFacts {
   status: "RECRUITING" | "ACTIVE" | "ENDED" | "CANCELLED";
   /** [VI] Ngày kết thúc thật (lớp đã kết thúc). / [EN] Actual end day (ended classes). */
   endedOn: Date | null;
+  /** [VI] G2-20: khóa học, sĩ số tối đa và hiện tại (tính chỗ học bù). / [EN] G2-20: course, capacity, head count. */
+  courseId: string;
+  maxStudents: number;
+  enrolledCount: number;
 }
 
 /**
@@ -95,6 +99,9 @@ export async function classAccessFacts(
         courseName: row.course.name,
         status: row.status,
         endedOn: row.endedOn,
+        courseId: row.courseId,
+        maxStudents: row.maxStudents,
+        enrolledCount: row.enrolledCount,
       },
     ]),
   );

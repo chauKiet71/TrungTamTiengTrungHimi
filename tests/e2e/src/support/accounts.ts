@@ -289,6 +289,9 @@ export async function deleteTestData(): Promise<number> {
   });
   await db.outbox.deleteMany({ where: { aggregateId: { in: holidayIds } } });
   await db.holiday.deleteMany({ where: { id: { in: holidayIds } } });
+  // [VI] G2-20: lượt học bù và khách của buổi chặn xóa HV (Restrict). / [EN] G2-20: make-ups and guests block students.
+  await db.makeupBooking.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.sessionGuest.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({
