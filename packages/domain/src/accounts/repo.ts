@@ -751,3 +751,14 @@ export async function deleteSessionsEndedBefore(
   });
   return result.count;
 }
+
+/**
+ * [VI] Tên hiển thị của nhiều tài khoản (G2-07: ai ghi nhận tiền, ai đề xuất). / [EN] Display names of several accounts.
+ * @req I.2
+ */
+export function findDisplayNames(db: AccountsDb, ids: readonly string[]) {
+  return db.user.findMany({
+    where: { id: { in: [...ids] } },
+    select: { id: true, displayName: true },
+  });
+}

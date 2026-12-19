@@ -30,6 +30,7 @@ import {
   UserPlus,
   UserRound,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -55,11 +56,14 @@ const ME: NavItem = { href: "/tai-khoan", label: "Tôi", icon: UserRound };
 //      "Giáo viên" và "Tài khoản" vào "Thêm".
 // [EN] G2-02 adds "Teachers". G2-03 adds "Classes" right after Home (staff use it daily); on phones "Teachers" and
 //      "Accounts" go under "More".
+// [VI] G2-07 thêm "Học phí" sau "Học viên" (công nợ, thu tiền, duyệt giảm giá/hủy). / [EN] G2-07 adds "Tuition" after
+//      "Students" (debts, cash, discount/void approvals).
 const ADMIN_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
   { href: "/quan-tri/lop-hoc", label: "Lớp học", icon: School },
   { href: "/lich-hoc", label: "Lịch học", icon: CalendarDays },
   { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
+  { href: "/quan-tri/hoc-phi", label: "Học phí", icon: Wallet },
   { href: "/quan-tri/giao-vien", label: "Giáo viên", icon: Presentation },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
   ME,
@@ -83,10 +87,12 @@ const TEACHER_NAV: readonly NavItem[] = [
   MY_CLASSES,
   ME,
 ];
+// [VI] G2-07: HV có "Học phí" (vẫn vừa 5 nút dưới đáy). / [EN] G2-07: students get "Tuition" (still 5 bottom buttons).
 const STUDENT_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
   { href: "/lich-hoc", label: "Lịch học", icon: CalendarDays },
   MY_CLASSES,
+  { href: "/hoc-phi", label: "Học phí", icon: Wallet },
   ME,
 ];
 
@@ -199,6 +205,14 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: ClipboardCheck,
             href: "/quan-tri/xac-nhan-buoi",
             keywords: "xac nhan buoi day diem danh luong giao vien",
+          },
+          {
+            id: "action:tuition-approvals",
+            label: "Duyệt giảm giá, hủy khoản thu",
+            group: "Thao tác",
+            icon: Wallet,
+            href: "/quan-tri/hoc-phi?tab=cho-duyet",
+            keywords: "hoc phi cong no giam gia huy khoan thu cho duyet",
           },
           {
             id: "action:parental-consent",

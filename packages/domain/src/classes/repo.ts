@@ -354,5 +354,36 @@ export function enrollmentsOn(db: ClassesDb, classId: string, day: Date) {
   });
 }
 
+const BILLING_SELECT = {
+  id: true,
+  studentId: true,
+  classId: true,
+  status: true,
+  billing: true,
+  joinedOn: true,
+  class: { select: { status: true, tuitionVnd: true, openedOn: true, endsOn: true } },
+} as const;
+
+/**
+ * [VI] Dữ kiện tính học phí của một lượt xếp lớp (G2-07). / [EN] Billing facts of one enrollment (G2-07).
+ * @req I.2
+ */
+export function enrollmentBilling(db: ClassesDb, id: string) {
+  return db.enrollment.findUnique({ where: { id }, select: BILLING_SELECT });
+}
+
+/**
+ * [VI] Các lượt xếp lớp đang học, tự tính học phí của một lớp (G2-07: lớp vừa mở).
+ * [EN] A class's active auto-billed enrollments (G2-07: a class just opened).
+ * @req I.2, Q
+ */
+export function billableEnrollments(db: ClassesDb, classId: string) {
+  return db.enrollment.findMany({
+    where: { classId, status: "ACTIVE", billing: "AUTO" },
+    select: BILLING_SELECT,
+    orderBy: [{ joinedOn: "asc" }, { createdAt: "asc" }],
+  });
+}
+
 /** [VI] Kiểu lớp đọc từ DB. / [EN] The class row type. */
 export type ClassRow = NonNullable<Awaited<ReturnType<typeof findClass>>>;

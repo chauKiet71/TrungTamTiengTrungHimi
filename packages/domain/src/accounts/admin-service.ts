@@ -27,7 +27,7 @@ import {
 } from "@ttt/crypto";
 import { can } from "@ttt/policy";
 import { toSearchText, type Role } from "@ttt/shared";
-import { isUniqueViolation, type TxClient } from "../kernel/runtime";
+import { isUniqueViolation, type DbClient, type TxClient } from "../kernel/runtime";
 import * as repo from "./repo";
 import {
   firstFreeUsername,
@@ -800,4 +800,21 @@ export async function suggestUsername(
   if (!scopeOf(deps, session).manage) return null;
   const base = suggestUsernameBase(input.fullName, input.role);
   return firstFreeUsername(base, await repo.takenUsernames(deps.db, base));
+}
+
+/**
+ * [VI] Tên hiển thị của nhiều tài khoản cho module tầng trên (G2-07: người ghi nhận tiền, người đề xuất, người duyệt).
+ *      Hàm nhận DB, không nhận phiên: module gọi tự kiểm quyền trước.
+ * [EN] Display names of several accounts for higher-tier modules (G2-07: who recorded, proposed, approved). Takes the
+ *      DB, not a session: callers check permissions first.
+ * @req I.2
+ */
+export async function userDisplayNames(
+  db: DbClient | TxClient,
+  ids: readonly (string | null)[],
+): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (wanted.length === 0) return new Map();
+  const rows = await repo.findDisplayNames(db, wanted);
+  return new Map(rows.map((row) => [row.id, row.displayName]));
 }

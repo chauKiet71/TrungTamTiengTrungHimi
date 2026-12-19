@@ -27,6 +27,7 @@ export {
   TOUCH_INTERVAL_SECONDS,
 } from "./rules";
 export {
+  userDisplayNames,
   ACCOUNTS_PAGE_SIZE,
   MAX_LOCK_REASON,
   accountFormOptions,

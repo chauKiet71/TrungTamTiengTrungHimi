@@ -269,6 +269,7 @@ model Student {
   statusChanges StudentStatusChange[]
   enrollments   Enrollment[]
   attendance    AttendanceRecord[]
+  charges       Charge[]
 
   @@index([status])
   @@index([searchName])
@@ -556,6 +557,7 @@ model Class {
   teachers    ClassTeacher[]
   enrollments Enrollment[]
   sessions    ClassSession[]
+  charges     Charge[]
 
   @@index([status])
   @@index([courseId])
@@ -617,6 +619,7 @@ model Enrollment {
 
   class   Class   @relation(fields: [classId], references: [id], onDelete: Restrict)
   student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  charge  Charge?
 
   @@index([classId, status])
   @@index([studentId, status])
@@ -734,6 +737,192 @@ model AttendanceSheet {
 
   @@index([confirmedAt])
   @@index([teacherId, confirmedAt])
+}
+
+// ───────────── tuition ─────────────
+
+/// [VI] Cài đặt học phí (I.1), một dòng duy nhất id = 1. G2-07 dùng giá trị mặc định; G2-12 làm trang cho Chủ TT sửa.
+/// [EN] Tuition settings (I.1), a single row with id = 1. G2-07 uses the defaults; G2-12 adds the owner's page.
+model TuitionSettings {
+  id                      Int      @id @default(1)
+  /// [VI] Số đợt chia mặc định. / [EN] Default number of installments.
+  installmentCount        Int      @default(1)
+  /// [VI] Hạn đợt 1 = ngày bắt đầu tính phí + số ngày này. / [EN] First due date = billing start + these days.
+  firstDueDays            Int      @default(7)
+  /// [VI] Khoảng cách giữa các đợt (ngày). / [EN] Days between installments.
+  installmentGapDays      Int      @default(30)
+  /// [VI] Giáo vụ tự áp giảm giá tối đa bao nhiêu % giá gốc. / [EN] Max discount (% of list price) staff may apply.
+  staffDiscountMaxPercent Int      @default(10)
+  cashEnabled             Boolean  @default(true)
+  updatedById             String?  @db.Uuid
+  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Trạng thái khoản thu: còn nợ, đã đóng đủ, đã hủy (Chủ TT duyệt). / [EN] Charge status: open, paid, voided.
+enum ChargeStatus {
+  OPEN
+  PAID
+  VOID
+}
+
+/// [VI] Khoản thu học phí: đúng 1 cho mỗi lượt xếp lớp (I.2, ADR-0003: unique `enrollmentId`). Giá gốc lấy từ học phí
+///      của lớp lúc tạo; số phải đóng = giá gốc − giảm giá.
+/// [EN] A tuition charge: exactly one per enrollment (I.2, ADR-0003: unique `enrollmentId`). The list price is the
+///      class fee at creation; the amount due = list price − discounts.
+model Charge {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  enrollmentId String       @unique @db.Uuid
+  studentId    String       @db.Uuid
+  classId      String       @db.Uuid
+  listPriceVnd Int
+  discountVnd  Int          @default(0)
+  amountVnd    Int
+  paidVnd      Int          @default(0)
+  status       ChargeStatus @default(OPEN)
+  /// [VI] Ngày bắt đầu tính phí (ngày mở lớp hoặc ngày vào lớp nếu muộn hơn). / [EN] The billing start day.
+  billedFrom   DateTime     @db.Date
+  voidedAt     DateTime?    @db.Timestamptz(3)
+  voidedById   String?      @db.Uuid
+  voidReason   String?      @db.VarChar(300)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+
+  enrollment   Enrollment        @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  student      Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  class        Class             @relation(fields: [classId], references: [id], onDelete: Restrict)
+  installments Installment[]
+  discounts    ChargeDiscount[]
+  payments     TuitionPayment[]
+  approvals    ApprovalRequest[]
+
+  @@index([studentId])
+  @@index([classId])
+  @@index([status])
+}
+
+/// [VI] Một đợt của khoản thu: số tiền, đã đóng, hạn. Gia hạn thì giữ hạn gốc và đếm số lần.
+/// [EN] One installment of a charge: amount, paid, due date. Extensions keep the original due date and a count.
+model Installment {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  chargeId      String    @db.Uuid
+  seq           Int
+  amountVnd     Int
+  paidVnd       Int       @default(0)
+  dueOn         DateTime  @db.Date
+  originalDueOn DateTime  @db.Date
+  extendedCount Int       @default(0)
+  paidAt        DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  charge   Charge           @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  payments TuitionPayment[]
+
+  @@unique([chargeId, seq])
+  @@index([dueOn])
+}
+
+/// [VI] Loại giảm giá (I.1): đóng một lần, anh chị em, HV cũ, mã khuyến mãi, khác. / [EN] Discount kinds (I.1).
+enum DiscountKind {
+  PAY_ONCE
+  SIBLING
+  RETURNING
+  PROMO
+  OTHER
+}
+
+/// [VI] Một lần giảm giá đã áp vào khoản thu (trong mức của Giáo vụ, hoặc Chủ TT áp/duyệt).
+/// [EN] A discount applied to a charge (within the staff limit, or applied/approved by an owner).
+model ChargeDiscount {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  chargeId    String       @db.Uuid
+  kind        DiscountKind
+  amountVnd   Int
+  note        String?      @db.VarChar(200)
+  appliedById String       @db.Uuid
+  approvalId  String?      @unique @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+
+  charge Charge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+
+  @@index([chargeId])
+}
+
+/// [VI] Việc vượt quyền Giáo vụ chờ Chủ TT duyệt (I.1): giảm giá vượt mức, hủy khoản thu. Hoàn tiền thêm ở G2-21.
+/// [EN] Actions beyond staff rights awaiting an owner (I.1): over-limit discounts, voiding a charge. Refunds: G2-21.
+enum ApprovalKind {
+  DISCOUNT
+  VOID
+}
+
+/// [VI] Trạng thái yêu cầu duyệt. / [EN] Approval request status.
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// [VI] Yêu cầu Giáo vụ gửi Chủ TT duyệt. Mỗi khoản thu chỉ có một yêu cầu đang chờ cho mỗi loại (index một phần).
+/// [EN] A staff request awaiting an owner. At most one pending request per charge and kind (partial index).
+model ApprovalRequest {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  kind          ApprovalKind
+  chargeId      String         @db.Uuid
+  status        ApprovalStatus @default(PENDING)
+  discountKind  DiscountKind?
+  amountVnd     Int?
+  reason        String         @db.VarChar(300)
+  requestedById String         @db.Uuid
+  requestedAt   DateTime       @db.Timestamptz(3)
+  decidedById   String?        @db.Uuid
+  decidedAt     DateTime?      @db.Timestamptz(3)
+  decisionNote  String?        @db.VarChar(300)
+
+  charge Charge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+
+  @@index([status, requestedAt])
+  @@index([chargeId])
+}
+
+/// [VI] Cách đóng: tiền mặt, chuyển khoản đã khớp (G2-16), trừ từ số dư (G2-21). / [EN] How a payment was made.
+enum TuitionPaymentMethod {
+  CASH
+  BANK_TRANSFER
+  BALANCE
+}
+
+/// [VI] Một khoản đóng vào một đợt. Chuyển khoản thì unique theo giao dịch ngân hàng (ADR-0003 lớp chặn thứ hai).
+/// [EN] One payment into one installment. Bank transfers are unique per bank transaction (ADR-0003 second guard).
+model TuitionPayment {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  chargeId          String               @db.Uuid
+  installmentId     String               @db.Uuid
+  studentId         String               @db.Uuid
+  amountVnd         Int
+  method            TuitionPaymentMethod
+  receivedAt        DateTime             @db.Timestamptz(3)
+  recordedById      String?              @db.Uuid
+  bankTransactionId String?              @unique @db.Uuid
+  note              String?              @db.VarChar(200)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+
+  charge      Charge      @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  installment Installment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
+  receipt     Receipt?
+
+  @@index([chargeId])
+  @@index([studentId, receivedAt])
+}
+
+/// [VI] Biên nhận của một khoản đóng; số biên nhận tăng dần, in dạng BN-000123.
+/// [EN] The receipt of a payment; receipt numbers increase, printed as BN-000123.
+model Receipt {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  number    Int      @unique @default(autoincrement())
+  paymentId String   @unique @db.Uuid
+  issuedAt  DateTime @db.Timestamptz(3)
+
+  payment TuitionPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 }
 
 // ───────────── audit ─────────────

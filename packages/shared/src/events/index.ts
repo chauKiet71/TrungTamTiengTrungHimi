@@ -3,7 +3,7 @@
  *      `version`. Thêm sự kiện thì thêm vào đây và vào bảng danh mục của ADR-0003 trong cùng thay đổi.
  * [EN] The event contract catalog (ADR-0003). Consumers import from here, never from the emitting module. Keyed by
  *      `type`, then `version`. A new event goes here and into the ADR-0003 catalog table in the same change.
- * @req 3D, 3E, 11
+ * @req 3D, 3E, I.2, 11
  * @see ADR-0003
  */
 import type { z } from "zod";
@@ -18,9 +18,11 @@ import {
   EnrollmentRemovedV1,
 } from "./classes";
 import { SessionCancelledV1, SessionRescheduledV1 } from "./schedule";
+import { TuitionPaymentRecordedV1 } from "./tuition";
 
 export { ENROLLMENT_BILLINGS, ENROLLMENT_ORIGINS, ENROLLMENT_REMOVAL_REASONS } from "./classes";
 export { SESSION_CHANGE_CAUSES } from "./schedule";
+export { INSTALLMENT_PAYMENT_STATUSES, TUITION_PAYMENT_METHODS } from "./tuition";
 
 /**
  * [VI] Mọi hợp đồng đang dùng: tên sự kiện → version → schema Zod của payload.
@@ -37,6 +39,7 @@ export const EVENT_CONTRACTS = {
   "enrollment.removed": { 1: EnrollmentRemovedV1 },
   "session.cancelled": { 1: SessionCancelledV1 },
   "session.rescheduled": { 1: SessionRescheduledV1 },
+  "tuitionPayment.recorded": { 1: TuitionPaymentRecordedV1 },
 } as const;
 
 /** [VI] Tên một sự kiện. / [EN] An event name. */
@@ -54,6 +57,7 @@ export const CURRENT_VERSION = {
   "enrollment.removed": 1,
   "session.cancelled": 1,
   "session.rescheduled": 1,
+  "tuitionPayment.recorded": 1,
 } as const satisfies { [T in EventType]: keyof (typeof EVENT_CONTRACTS)[T] };
 
 /** [VI] Payload của version đang phát. / [EN] The payload of the emitted version. */

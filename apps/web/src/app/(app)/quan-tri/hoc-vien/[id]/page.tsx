@@ -7,9 +7,12 @@
  *      consent (under 18), status history (who and why) and class history. Contacts sit behind "Show contacts"
  *      (audited). "Edit profile" and "Change status" buttons. A notice shows after saving or changing. Anyone else, or
  *      an unknown student, gets a 404.
- * @req 3B, 3M, 10
+ * [VI] G2-07: thẻ "Học phí" liệt kê các khoản thu của HV (còn lại, trạng thái), bấm vào mở khoản thu.
+ * [EN] G2-07: a "Tuition" card lists the student's charges (remaining, state); each opens the charge.
+ * @req 3B, 3M, 10, I.2
  */
 import { studentProfile, type StudentProfileView } from "@ttt/domain/students";
+import { studentCharges, tuitionRuntime, type ChargeView } from "@ttt/domain/tuition";
 import { formatCalendarDate, formatVnTimestamp } from "@ttt/shared";
 import { Avatar, Badge, NoticeBox } from "@ttt/ui";
 import {
@@ -21,6 +24,7 @@ import {
   History,
   KeyRound,
   Pencil,
+  Wallet,
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -37,6 +41,7 @@ import {
   STUDENTS_PAGE,
   type StudentStatusKey,
 } from "@/lib/student-messages";
+import { CHARGE_STATE, chargeHref, formatVnd } from "@/lib/tuition-messages";
 import { ContactCard } from "./contact-card";
 import { StatusChange } from "./status-change";
 import { studentsDeps } from "@/lib/runtime";
@@ -68,6 +73,7 @@ async function StudentScreen({ params, searchParams }: PageProps<"/quan-tri/hoc-
   const result = await studentProfile(await studentsDeps(), session, id);
   if (!result.ok) notFound();
   const profile = result.profile;
+  const tuition = await studentCharges(tuitionRuntime(), session, profile.id);
   const status = STUDENT_STATUS[profile.status];
 
   const saved = first(query["da-luu"]);
@@ -142,6 +148,7 @@ async function StudentScreen({ params, searchParams }: PageProps<"/quan-tri/hoc-
         </div>
         <div className="space-y-5 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <ContactCard studentId={profile.id} />
+          {tuition.ok ? <TuitionCard charges={tuition.charges} /> : null}
           {profile.minor ? <ConsentCard profile={profile} /> : null}
         </div>
         <div className="space-y-5 xl:col-start-1">
@@ -308,6 +315,43 @@ function ClassHistory({ profile }: { profile: StudentProfileView }) {
               <Badge tone={ENROLLMENT_STATE[entry.state].tone}>
                 {ENROLLMENT_STATE[entry.state].label}
               </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * [VI] Các khoản học phí của HV (G2-07). / [EN] The student's tuition charges (G2-07).
+ * @req I.2
+ */
+function TuitionCard({ charges }: { charges: readonly ChargeView[] }) {
+  return (
+    <Card title="Học phí" icon={<Wallet className="size-5 text-brand" aria-hidden />}>
+      {charges.length === 0 ? (
+        <p className="text-sm text-muted">Chưa có khoản học phí nào.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {charges.map((charge) => (
+            <li key={charge.id}>
+              <Link
+                href={chargeHref(charge.id)}
+                className="flex min-h-11 items-center justify-between gap-3 py-2.5 hover:text-brand"
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold">{charge.className}</span>
+                  <span className="block text-sm text-muted tabular-nums">
+                    {charge.state === "open" || charge.state === "overdue"
+                      ? `Còn ${formatVnd(charge.remainingVnd)}`
+                      : formatVnd(charge.amountVnd)}
+                  </span>
+                </span>
+                <Badge tone={CHARGE_STATE[charge.state].tone}>
+                  {CHARGE_STATE[charge.state].label}
+                </Badge>
+              </Link>
             </li>
           ))}
         </ul>

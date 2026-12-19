@@ -72,6 +72,11 @@ export {
 } from "./service";
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
 export {
+  billableEnrollmentsOf,
+  enrollmentBillingFacts,
+  type EnrollmentBillingFacts,
+} from "./billing-service";
+export {
   classIdsOfStudent,
   classIdsOfTeacher,
   classNamesById,

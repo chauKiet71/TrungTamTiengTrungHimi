@@ -1,0 +1,144 @@
+/**
+ * [VI] Test luật học phí với số cụ thể (G2-07): chia đợt, ngày bắt đầu tính phí, trạng thái đợt, mức giảm của Giáo vụ,
+ *      trải giảm giá, tiền mặt, gia hạn, số biên nhận, đọc số tiền bằng chữ.
+ * [EN] Tuition rule tests with concrete numbers (G2-07): splitting, billing start, installment states, the staff
+ *      discount limit, discount spreading, cash, extensions, receipt numbers and amounts in words.
+ * @req I.1, I.2, I.3
+ */
+import { describe, expect, it } from "vitest";
+import {
+  billingStart,
+  chargeState,
+  extensionIssue,
+  installmentPlan,
+  installmentState,
+  paymentIssue,
+  receiptCode,
+  splitAmount,
+  spreadDiscount,
+  vndInWords,
+  withinStaffLimit,
+} from "./rules";
+
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const iso = (date: Date) => date.toISOString().slice(0, 10);
+
+describe("splitAmount / installmentPlan", () => {
+  it("chia tròn nghìn, phần lẻ vào đợt 1", () => {
+    expect(splitAmount(7_200_000, 3)).toEqual([2_400_000, 2_400_000, 2_400_000]);
+    expect(splitAmount(7_250_500, 3)).toEqual([2_418_500, 2_416_000, 2_416_000]);
+    expect(splitAmount(4_500_000, 1)).toEqual([4_500_000]);
+    expect(splitAmount(1_500, 3)).toEqual([1_500]);
+  });
+
+  it("hạn đợt 1 = ngày bắt đầu + 7, các đợt sau cách 30 ngày", () => {
+    const plan = installmentPlan(6_000_000, day("2026-12-01"), {
+      installmentCount: 2,
+      firstDueDays: 7,
+      installmentGapDays: 30,
+    });
+    expect(plan.map((row) => [row.seq, row.amountVnd, iso(row.dueOn)])).toEqual([
+      [1, 3_000_000, "2026-12-08"],
+      [2, 3_000_000, "2027-01-07"],
+    ]);
+  });
+
+  it("tính phí từ ngày mở lớp, HV vào sau thì từ ngày vào lớp", () => {
+    expect(iso(billingStart(day("2026-12-01"), day("2026-11-20")))).toBe("2026-12-01");
+    expect(iso(billingStart(day("2026-12-01"), day("2026-12-10")))).toBe("2026-12-10");
+    expect(iso(billingStart(null, day("2026-12-10")))).toBe("2026-12-10");
+  });
+});
+
+describe("installmentState / chargeState", () => {
+  const today = day("2026-12-19");
+  it("đủ, thiếu, quá hạn, chờ đóng", () => {
+    expect(
+      installmentState({ amountVnd: 100, paidVnd: 100, dueOn: day("2026-12-01") }, today),
+    ).toBe("paid");
+    expect(installmentState({ amountVnd: 100, paidVnd: 40, dueOn: day("2026-12-18") }, today)).toBe(
+      "overdue",
+    );
+    expect(installmentState({ amountVnd: 100, paidVnd: 40, dueOn: day("2026-12-19") }, today)).toBe(
+      "partial",
+    );
+    expect(installmentState({ amountVnd: 100, paidVnd: 0, dueOn: day("2026-12-20") }, today)).toBe(
+      "due",
+    );
+  });
+
+  it("khoản thu quá hạn khi có một đợt quá hạn", () => {
+    const rows = [
+      { amountVnd: 100, paidVnd: 100, dueOn: day("2026-11-01") },
+      { amountVnd: 100, paidVnd: 0, dueOn: day("2026-12-10") },
+    ];
+    expect(chargeState({ status: "OPEN" }, rows, today)).toBe("overdue");
+    expect(chargeState({ status: "OPEN" }, rows.slice(0, 1), today)).toBe("open");
+    expect(chargeState({ status: "VOID" }, rows, today)).toBe("void");
+    expect(chargeState({ status: "PAID" }, rows, today)).toBe("paid");
+  });
+});
+
+describe("giảm giá / discounts", () => {
+  it("Giáo vụ giảm tối đa 10% giá gốc, tính cả lần giảm trước", () => {
+    const base = { listPriceVnd: 4_500_000, maxPercent: 10 };
+    expect(withinStaffLimit({ ...base, discountVnd: 0, addVnd: 450_000 })).toBe(true);
+    expect(withinStaffLimit({ ...base, discountVnd: 0, addVnd: 451_000 })).toBe(false);
+    expect(withinStaffLimit({ ...base, discountVnd: 300_000, addVnd: 200_000 })).toBe(false);
+  });
+
+  it("trải từ đợt cuối ngược lên, không đụng phần đã đóng", () => {
+    const rows = [
+      { id: "a", seq: 1, amountVnd: 2_400_000, paidVnd: 2_400_000 },
+      { id: "b", seq: 2, amountVnd: 2_400_000, paidVnd: 1_000_000 },
+      { id: "c", seq: 3, amountVnd: 2_400_000, paidVnd: 0 },
+    ];
+    expect([...(spreadDiscount(rows, 500_000) ?? [])]).toEqual([["c", 1_900_000]]);
+    expect([...(spreadDiscount(rows, 3_000_000) ?? [])]).toEqual([
+      ["c", 0],
+      ["b", 1_800_000],
+    ]);
+    expect(spreadDiscount(rows, 3_800_001)).toBeNull();
+    expect(spreadDiscount(rows, 0)).toBeNull();
+  });
+});
+
+describe("tiền mặt, gia hạn / cash, extensions", () => {
+  it("không đóng quá phần còn thiếu", () => {
+    const row = { amountVnd: 2_400_000, paidVnd: 400_000 };
+    expect(paymentIssue(row, 2_000_000)).toBeNull();
+    expect(paymentIssue(row, 2_000_001)).toBe("too_much");
+    expect(paymentIssue(row, 0)).toBe("amount_invalid");
+    expect(paymentIssue(row, null)).toBe("amount_invalid");
+    expect(paymentIssue({ amountVnd: 1, paidVnd: 1 }, 1)).toBe("already_paid");
+  });
+
+  it("hạn mới phải sau hạn cũ, không trong quá khứ, không quá 180 ngày", () => {
+    const today = day("2026-12-19");
+    const row = { amountVnd: 100, paidVnd: 0, dueOn: day("2026-12-10") };
+    expect(extensionIssue(row, day("2026-12-31"), today)).toBeNull();
+    expect(extensionIssue(row, day("2026-12-10"), today)).toBe("not_later");
+    expect(extensionIssue(row, day("2026-12-15"), today)).toBe("past");
+    expect(extensionIssue(row, day("2027-06-18"), today)).toBe("too_far");
+    expect(extensionIssue(row, null, today)).toBe("date_invalid");
+    expect(extensionIssue({ ...row, paidVnd: 100 }, day("2026-12-31"), today)).toBe("already_paid");
+  });
+});
+
+describe("biên nhận / receipts", () => {
+  it("số biên nhận 6 chữ số", () => {
+    expect(receiptCode(12)).toBe("BN-000012");
+    expect(receiptCode(1_234_567)).toBe("BN-1234567");
+  });
+
+  it("đọc số tiền bằng chữ", () => {
+    expect(vndInWords(2_400_000)).toBe("Hai triệu bốn trăm nghìn đồng");
+    expect(vndInWords(2_250_000)).toBe("Hai triệu hai trăm năm mươi nghìn đồng");
+    expect(vndInWords(1_005_000)).toBe("Một triệu không trăm linh năm nghìn đồng");
+    expect(vndInWords(15_000)).toBe("Mười lăm nghìn đồng");
+    expect(vndInWords(21_000_000)).toBe("Hai mươi mốt triệu đồng");
+    expect(vndInWords(105)).toBe("Một trăm linh năm đồng");
+    expect(vndInWords(1_000_000_000)).toBe("Một tỷ đồng");
+    expect(vndInWords(0)).toBe("Không đồng");
+  });
+});

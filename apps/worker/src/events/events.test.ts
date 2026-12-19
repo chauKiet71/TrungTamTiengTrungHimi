@@ -7,6 +7,7 @@
  * @see ADR-0003
  */
 import { describe, expect, it } from "vitest";
+import { consumerRoutes } from "@ttt/domain/events";
 import { RETRY_DELAYS_MS, eventIdOfJob, queueName, retryDelay } from "./bus";
 import { createDispatcher } from "./dispatcher";
 import { CONSUMERS } from "./registry";
@@ -43,8 +44,12 @@ describe("lịch thử lại / retry schedule", () => {
     expect(eventIdOfJob(null, undefined)).toBeNull();
   });
 
-  it("registry starts empty until modules add consumers", () => {
-    expect(CONSUMERS).toEqual([]);
+  it("registry lists the tuition consumers with unique names (G2-07)", () => {
+    expect(CONSUMERS.map((consumer) => consumer.name)).toEqual([
+      "tuition.createCharge",
+      "tuition.billOpenedClass",
+    ]);
+    expect(() => consumerRoutes(CONSUMERS)).not.toThrow();
   });
 });
 

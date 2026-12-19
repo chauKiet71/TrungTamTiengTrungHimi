@@ -41,8 +41,16 @@ describe("ModuleDb", () => {
       "outbox" | "consumedEvent" | "deadLetter"
     >();
     expectTypeOf<keyof ModuleDb<"ops">>().toEqualTypeOf<"jobHeartbeat" | "errorEvent">();
-    // [VI] tuition chưa có model nào. / [EN] tuition owns no models yet.
-    expectTypeOf<ModelsOf<"tuition">>().toBeNever();
+    // [VI] G2-07: tuition có bảng học phí riêng. / [EN] G2-07: tuition owns its tuition tables.
+    expectTypeOf<ModelsOf<"tuition">>().toEqualTypeOf<
+      | "tuitionSettings"
+      | "charge"
+      | "installment"
+      | "chargeDiscount"
+      | "approvalRequest"
+      | "tuitionPayment"
+      | "receipt"
+    >();
   });
 
   it("has no raw SQL escape hatch", () => {

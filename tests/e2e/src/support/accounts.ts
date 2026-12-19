@@ -242,7 +242,32 @@ export async function deleteTestData(): Promise<number> {
     select: { id: true },
   });
   const enrollmentIds = enrollments.map((item) => item.id);
-  await db.outbox.deleteMany({ where: { aggregateId: { in: [...classIds, ...enrollmentIds] } } });
+  // [VI] G2-07: khoản thu chặn xóa ghi danh/HV/lớp, khoản đóng và biên nhận chặn xóa khoản thu (Restrict). Xóa biên
+  //      nhận → khoản đóng → khoản thu (đợt, giảm giá, yêu cầu duyệt xóa theo).
+  // [EN] G2-07: charges block enrollment/student/class deletion, payments and receipts block charge deletion
+  //      (Restrict). Delete receipts → payments → charges (installments, discounts, approvals cascade).
+  const charges = await db.charge.findMany({
+    where: {
+      OR: [
+        { enrollmentId: { in: enrollmentIds } },
+        { studentId: { in: studentIds } },
+        { classId: { in: classIds } },
+      ],
+    },
+    select: { id: true },
+  });
+  const chargeIds = charges.map((item) => item.id);
+  const payments = await db.tuitionPayment.findMany({
+    where: { chargeId: { in: chargeIds } },
+    select: { id: true },
+  });
+  const paymentIds = payments.map((item) => item.id);
+  await db.receipt.deleteMany({ where: { paymentId: { in: paymentIds } } });
+  await db.tuitionPayment.deleteMany({ where: { id: { in: paymentIds } } });
+  await db.charge.deleteMany({ where: { id: { in: chargeIds } } });
+  await db.outbox.deleteMany({
+    where: { aggregateId: { in: [...classIds, ...enrollmentIds, ...chargeIds, ...paymentIds] } },
+  });
   await db.enrollment.deleteMany({ where: { id: { in: enrollmentIds } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });

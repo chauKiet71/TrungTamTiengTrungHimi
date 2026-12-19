@@ -26,6 +26,7 @@ describe("navigation", () => {
       "Lớp học",
       "Lịch học",
       "Học viên",
+      "Học phí",
       "Giáo viên",
       "Tài khoản",
       "Tôi",
@@ -36,8 +37,15 @@ describe("navigation", () => {
       "/",
       "/lich-hoc",
       "/lop-cua-toi",
+      "/hoc-phi",
       "/tai-khoan",
     ]);
+    // [VI] G2-07: HV có "Học phí" riêng; admin có trang công nợ; GV không có. / [EN] G2-07: students get their own
+    //      tuition page; admins the debt page; teachers neither.
+    expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/hoc-phi");
+    expect(navFor(["TEACHER"]).map((i) => i.href)).not.toContain("/hoc-phi");
+    expect(navFor(["TEACHER"]).map((i) => i.href)).not.toContain("/quan-tri/hoc-phi");
+    expect(navFor(["STUDENT"]).length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
     // [VI] G2-05: cả 4 vai trò có thời khóa biểu. / [EN] G2-05: all 4 roles get the timetable.
     for (const role of ["OWNER", "STAFF", "TEACHER", "STUDENT"] as const) {
       expect(navFor([role]).map((i) => i.href)).toContain("/lich-hoc");

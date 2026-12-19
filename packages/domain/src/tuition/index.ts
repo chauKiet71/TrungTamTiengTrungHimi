@@ -1,0 +1,94 @@
+/**
+ * [VI] API công khai của module tuition (ADR-0002, G2-07): tự tạo khoản thu khi HV vào lớp đang học hoặc lớp mở, công
+ *      nợ, tiền mặt + biên nhận, gia hạn, giảm giá trong mức, đề xuất → Chủ TT duyệt (giảm vượt mức, hủy khoản thu). Phát
+ *      `tuitionPayment.recorded` (ADR-0003). Cài đặt học phí: G2-12; nhắc học phí: G2-14; sổ số dư, hoàn phí: G2-21.
+ *      `tuitionRuntime()` nối sẵn DB cho app.
+ * [EN] Public API of the tuition module (ADR-0002, G2-07): automatic charges when a student joins a running class or a
+ *      class opens, debts, cash + receipts, extensions, discounts within the limit, propose → owner approves
+ *      (over-limit discounts, voids). Emits `tuitionPayment.recorded` (ADR-0003). Settings: G2-12; reminders: G2-14;
+ *      balance ledger and refunds: G2-21. `tuitionRuntime()` wires the DB for apps.
+ * @req I.1, I.2, I.3
+ * @see ADR-0002, ADR-0003
+ */
+import { getDb, transactionRunner } from "../kernel/runtime";
+import type { TuitionDeps } from "./service";
+
+export {
+  DISCOUNT_KINDS,
+  TUITION_DEFAULTS,
+  TUITION_LIMITS,
+  addDays,
+  billingStart,
+  chargeState,
+  extensionIssue,
+  installmentPlan,
+  installmentState,
+  isDiscountKind,
+  paymentIssue,
+  receiptCode,
+  splitAmount,
+  spreadDiscount,
+  vndInWords,
+  withinStaffLimit,
+  type ChargeState,
+  type DiscountKindId,
+  type ExtensionIssue,
+  type InstallmentState,
+  type PaymentIssue,
+  type TuitionSettingsData,
+} from "./rules";
+export {
+  DEBT_TABS,
+  applyDiscount,
+  approvalQueue,
+  billEnrollment,
+  billOpenedClass,
+  chargeDetail,
+  debtList,
+  decideApproval,
+  extendInstallment,
+  myTuition,
+  receiptView,
+  recordCashPayment,
+  requestVoid,
+  studentCharges,
+  tuitionCounts,
+  type ApprovalQueueResult,
+  type ApprovalView,
+  type BillOutcome,
+  type ChargeDetailResult,
+  type ChargeDetailView,
+  type ChargeView,
+  type DebtList,
+  type DebtListResult,
+  type DebtRow,
+  type DebtTab,
+  type DecideResult,
+  type DiscountResult,
+  type DiscountView,
+  type ExtendResult,
+  type InstallmentView,
+  type MyTuitionResult,
+  type MyTuitionView,
+  type PaymentMethodId,
+  type PaymentView,
+  type ReceiptResult,
+  type ReceiptView,
+  type RecordPaymentResult,
+  type StudentChargesResult,
+  type TuitionCounts,
+  type TuitionDeps,
+  type TuitionFailure,
+  type TuitionFailureReason,
+  type VoidResult,
+} from "./service";
+export { TUITION_CONSUMERS, billOpenedClassConsumer, createChargeConsumer } from "./consumers";
+
+/**
+ * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.
+ * @req I.2
+ */
+export function tuitionRuntime(): TuitionDeps {
+  const db = getDb();
+  return { db, transact: transactionRunner(db), now: () => new Date() };
+}

@@ -9,3 +9,30 @@
 @import "tailwindcss";
 @import "@ttt/ui/tokens.css";
 @source "../../../../packages/ui/src";
+
+/*
+ * [VI] In biên nhận (G2-07): khi in chỉ hiện khung #receipt, ẩn thanh bên, thanh dưới đáy và nút; nền trắng chữ đen.
+ * [EN] Receipt printing (G2-07): only the #receipt frame prints; sidebar, bottom bar and buttons are hidden; white
+ *      background, black text.
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #receipt,
+  #receipt * {
+    visibility: visible;
+    color: #000 !important;
+  }
+  #receipt {
+    position: absolute;
+    inset: 0 0 auto 0;
+    margin: 0;
+    border: none;
+    box-shadow: none;
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
