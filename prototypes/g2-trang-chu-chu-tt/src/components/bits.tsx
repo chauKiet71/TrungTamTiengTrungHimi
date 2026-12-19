@@ -70,7 +70,7 @@ type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 /** [VI] Nút theo cẩm nang: CTA chính màu đỏ, nút phụ viền. [EN] Brand button: red primary CTA, outlined secondary. */
 export function Btn({ variant = "primary", icon: Icon, size = "md", className = "", children, ...rest }: BtnProps) {
   const base =
-    "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
   const sz = size === "md" ? "min-h-11 px-4.5 text-[15px]" : "min-h-10 px-3.5 text-sm";
   const tone = {
     primary: "bg-red-ink text-white hover:bg-red-deep shadow-[0_6px_16px_-8px_rgb(217_58_43/0.7)]",

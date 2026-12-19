@@ -4,6 +4,8 @@ Bản mẫu để chọn phong cách chính cho giao diện.
 
 **Đã chọn (19/12/2026): bản 2 "Bảng điều hành"** làm phong cách chính cho toàn bộ app. Các bản 1, 3, 4 giữ lại để tham khảo. Cả 4 bản dùng chung dữ liệu mẫu (hôm nay cố định Thứ Bảy 19/12/2026, tên người là tên giả), khác nhau ở bố cục và cảm giác. Không có cơ sở dữ liệu hay đăng nhập.
 
+**Các màn đã có code, làm lại theo bản 2:** mở `http://localhost:3200/man-hinh`. Có 21 màn: đăng nhập, mã 2FA, bắt đầu, điều khoản, trang chủ Giáo vụ / Giáo viên / Học viên, tài khoản, tạo tài khoản, học viên (danh sách, hồ sơ, sửa), giáo viên (danh sách, hồ sơ, sửa, hồ sơ của tôi), đồng ý phụ huynh, hệ thống, trang Tôi, bảo mật, 404. Thanh đen trên cùng có nút màn trước/sau (phím ← →). Code ở `src/screens/`, khung dùng chung ở `src/components/shell.tsx`.
+
 ## Chạy
 
 ```powershell
