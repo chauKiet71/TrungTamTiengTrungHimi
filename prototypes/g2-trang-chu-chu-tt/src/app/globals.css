@@ -1,0 +1,112 @@
+/*
+ * [VI] Token theo bộ nhận diện Himi Chinese v2.0: Đỏ Nhiệt Huyết #FF4C3B, Cam Năng Động #FF8E2D, Đen Mascot #222222, Trắng #FFFFFF.
+ *      Chữ trắng trên #FF4C3B chỉ đạt 3,3:1 (cần 4,5:1), nên nút có chữ dùng --red-ink #D93A2B (4,6:1).
+ *      #FF4C3B giữ cho icon, số lớn, mảng trang trí. Cam chỉ làm nền/trang trí; chữ màu cam dùng --orange-ink #A8520A.
+ * [EN] Himi Chinese v2.0 brand tokens. White on #FF4C3B is only 3.3:1, so text-bearing buttons use --red-ink #D93A2B (4.6:1).
+ */
+@import "tailwindcss";
+
+:root {
+  --red: #ff4c3b;
+  --red-ink: #d93a2b;
+  --red-deep: #b8301f;
+  --red-soft: #ffece9;
+  --red-tint: #fff5f3;
+  --orange: #ff8e2d;
+  --orange-ink: #a8520a;
+  --orange-soft: #fff1e3;
+  --black: #222222;
+  --white: #ffffff;
+  --paper: #ffffff;
+  --mist: #f6f6f7;
+  --line: #ececef;
+  --muted: #5f5f66;
+  --ok: #1f7a4a;
+  --ok-soft: #e6f4ec;
+  --warn: #a8520a;
+  --warn-soft: #fff1e3;
+  --bad: #c2311f;
+  --bad-soft: #ffece9;
+}
+
+@theme inline {
+  --color-red: var(--red);
+  --color-red-ink: var(--red-ink);
+  --color-red-deep: var(--red-deep);
+  --color-red-soft: var(--red-soft);
+  --color-red-tint: var(--red-tint);
+  --color-orange: var(--orange);
+  --color-orange-ink: var(--orange-ink);
+  --color-orange-soft: var(--orange-soft);
+  --color-ink: var(--black);
+  --color-paper: var(--paper);
+  --color-mist: var(--mist);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-inter), var(--font-sc), system-ui, sans-serif;
+  --font-heading: var(--font-nunito), var(--font-sc), system-ui, sans-serif;
+  --font-hanzi: var(--font-sc), "Microsoft YaHei", sans-serif;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--red-ink);
+  outline-offset: 2px;
+}
+
+/* [VI] Họa tiết khăn choàng: dải chéo đỏ → cam như khăn của linh vật. [EN] Scarf motif: red → orange diagonal band. */
+.scarf {
+  background: linear-gradient(100deg, var(--red) 0%, #ff6a34 45%, var(--orange) 100%);
+}
+.scarf-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.12) 0 10px,
+    transparent 10px 22px
+  );
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 260ms ease-out both; }
+
+@keyframes out {
+  to { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes wave {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-6deg); }
+  60% { transform: rotate(4deg); }
+}
+.wave { animation: wave 2.4s ease-in-out 0.4s 2 both; transform-origin: 50% 90%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .wave { animation: none; }
+  * { transition-duration: 0ms !important; }
+}

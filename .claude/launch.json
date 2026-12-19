@@ -8,6 +8,12 @@
       "port": 3100
     },
     {
+      "name": "g2-trang-chu-chu-tt",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "prototypes/g2-trang-chu-chu-tt", "dev", "--port", "3200"],
+      "port": 3200
+    },
+    {
       "name": "web",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--dir", "apps/web", "exec", "next", "dev", "--port", "3000"],
