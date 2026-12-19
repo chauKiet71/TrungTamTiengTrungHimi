@@ -8,6 +8,7 @@
  * @req 3A, 10
  */
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -32,7 +33,9 @@ export default function SignInPage({ searchParams }: PageProps<"/dang-nhap">) {
         <div className="rise w-full max-w-[400px]">
           <div className="flex items-center gap-3 lg:hidden">
             <BrandSeal size={40} />
-            <span className="font-heading text-lg">Trung tâm tiếng Trung</span>
+            <span className="font-heading text-lg">
+              <span className="text-brand">Himi</span> Chinese
+            </span>
           </div>
           <h1 className="mt-8 font-heading text-[2rem] leading-tight lg:mt-0">Đăng nhập</h1>
           <p className="mt-1.5 text-muted">Dùng tài khoản trung tâm đã cấp cho bạn.</p>
@@ -95,27 +98,25 @@ function FormSkeleton() {
 }
 
 /**
- * [VI] Tấm mực bên trái (chỉ màn hình rộng): con dấu, tên trung tâm, câu "学而时习之" kèm nghĩa tiếng Việt.
- * [EN] Left ink panel (wide screens only): seal, centre name, and "学而时习之" with its Vietnamese meaning.
+ * [VI] Tấm đen bên trái (chỉ màn hình rộng) theo phong cách bản 2: logo Himi, câu "学而时习之" kèm nghĩa tiếng Việt,
+ *      dải khăn đỏ cam và linh vật cánh cụt.
+ * [EN] Left black panel (wide screens only) in version-2 style: Himi logo, "学而时习之" with its Vietnamese meaning,
+ *      the red-orange scarf band and the penguin mascot.
  */
 function InkPanel() {
   return (
-    <aside className="relative hidden overflow-hidden bg-[#24201c] text-[#f3ede4] lg:flex lg:flex-col lg:justify-between lg:p-12">
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -right-16 -bottom-24 font-hanzi text-[28rem] leading-none font-bold text-white/[0.04] select-none"
-      >
-        学
-      </span>
+    <aside className="relative hidden overflow-hidden bg-nav text-nav-fg lg:flex lg:flex-col lg:justify-between lg:p-12">
       <div className="relative flex items-center gap-3">
         <BrandSeal size={44} />
-        <span className="font-heading text-xl">Trung tâm tiếng Trung</span>
+        <span className="font-heading text-2xl font-black">
+          <span className="text-accent">Himi</span> Chinese
+        </span>
       </div>
       <figure className="relative max-w-md">
         <blockquote>
           <p
             lang="zh-Hans"
-            className="font-hanzi text-4xl leading-snug tracking-[0.2em] text-[#f3a79f]"
+            className="font-hanzi text-4xl leading-snug tracking-[0.2em] text-accent-2"
           >
             学而时习之
           </p>
@@ -123,11 +124,22 @@ function InkPanel() {
             Học mà thường ôn luyện, chẳng phải vui sao?
           </p>
         </blockquote>
-        <figcaption className="mt-3 text-sm text-[#b8ac9d]">Luận Ngữ, thiên Học Nhi</figcaption>
+        <figcaption className="mt-3 text-sm text-nav-muted">Luận Ngữ, thiên Học Nhi</figcaption>
       </figure>
-      <p className="relative text-sm text-[#b8ac9d]">
-        Lịch học, lớp, học phí và tin nhắn của bạn ở cùng một nơi.
-      </p>
+      <div className="relative flex items-end justify-between gap-6">
+        <p className="max-w-56 text-sm text-nav-muted">
+          Lịch học, lớp, học phí và tin nhắn của bạn ở cùng một nơi.
+        </p>
+        <Image
+          src="/brand/mascot.png"
+          alt=""
+          width={200}
+          height={200}
+          priority
+          className="size-48 shrink-0 object-contain"
+        />
+      </div>
+      <span className="scarf absolute inset-x-0 bottom-0 h-2" aria-hidden />
     </aside>
   );
 }

@@ -46,14 +46,16 @@ export function AppShell({
       >
         Bỏ qua tới nội dung chính
       </a>
-      <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
         <SideNav roles={user.roles} displayName={user.displayName} roleLabel={roleLabel} />
         <div className="flex min-w-0 flex-col">
-          <header className="sticky top-0 z-(--z-sticky) border-b border-line bg-surface/90 backdrop-blur">
+          <header className="sticky top-0 z-(--z-sticky) border-b border-line bg-surface">
             <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
               <Link href="/" className="flex min-w-0 items-center gap-3 rounded-ctl lg:hidden">
                 <BrandSeal size={32} />
-                <span className="truncate font-heading text-lg">Trung tâm tiếng Trung</span>
+                <span className="truncate font-heading text-lg font-black">
+                  <span className="text-brand">Himi</span> Chinese
+                </span>
               </Link>
               <div className="flex flex-1 justify-end sm:justify-start lg:justify-start">
                 <CommandSearch roles={user.roles} canSearchServer={user.roles.some(isAdminRole)} />
@@ -83,8 +85,8 @@ export function AppShell({
  */
 export function ShellSkeleton() {
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" aria-hidden>
-      <div className="hidden border-r border-line bg-surface lg:block" />
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]" aria-hidden>
+      <div className="hidden bg-nav lg:block" />
       <div>
         <div className="h-16 border-b border-line bg-surface" />
         <div className="mx-auto max-w-5xl space-y-4 px-4 py-10 sm:px-6">
@@ -93,7 +95,7 @@ export function ShellSkeleton() {
           <div className="skeleton h-40 rounded-card" />
         </div>
       </div>
-      <div className="fixed inset-x-0 bottom-0 h-16 border-t border-line bg-surface lg:hidden" />
+      <div className="fixed inset-x-0 bottom-0 h-16 bg-nav lg:hidden" />
     </div>
   );
 }

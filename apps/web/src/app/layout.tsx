@@ -1,28 +1,29 @@
 /**
- * [VI] Khung HTML gốc của app web: tiếng Việt, chặn lập chỉ mục, font Be Vietnam Pro (chữ thường), Noto Serif
- *      (tiêu đề hướng A) và Noto Sans SC (chữ Hán). Chế độ tối theo cài đặt hệ điều hành, đặt trước khi vẽ để không nháy.
- * [EN] Root HTML shell of the web app: Vietnamese, not indexable, with Be Vietnam Pro (body), Noto Serif
- *      (direction A headings) and Noto Sans SC (Chinese). Dark mode follows the OS and is applied before paint
- *      to avoid a flash.
+ * [VI] Khung HTML gốc của app web: tiếng Việt, chặn lập chỉ mục, font theo bộ nhận diện Himi: Inter (chữ thường),
+ *      Nunito (tiêu đề, thay cho Himi Rounded) và Noto Sans SC (chữ Hán). Chế độ tối theo cài đặt hệ điều hành, đặt
+ *      trước khi vẽ để không nháy.
+ * [EN] Root HTML shell of the web app: Vietnamese, not indexable, with the Himi identity fonts: Inter (body), Nunito
+ *      (headings, standing in for Himi Rounded) and Noto Sans SC (Chinese). Dark mode follows the OS and is applied
+ *      before paint to avoid a flash.
  * @req 9, 10
  * @see implementation-plan 2A.5
  */
 import type { Metadata, Viewport } from "next";
-import { Be_Vietnam_Pro, Noto_Sans_SC, Noto_Serif } from "next/font/google";
+import { Inter, Noto_Sans_SC, Nunito } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const vn = Be_Vietnam_Pro({
+const vn = Inter({
   variable: "--font-vn",
   subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-const serif = Noto_Serif({
-  variable: "--font-serif",
+const heading = Nunito({
+  variable: "--font-heading-face",
   subsets: ["latin", "vietnamese"],
-  weight: ["500", "600", "700"],
+  weight: ["700", "800", "900"],
   display: "swap",
 });
 
@@ -36,7 +37,7 @@ const sc = Noto_Sans_SC({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Trung tâm tiếng Trung", template: "%s · Trung tâm tiếng Trung" },
+  title: { default: "Himi Chinese", template: "%s · Himi Chinese" },
   robots: { index: false, follow: false },
 };
 
@@ -44,8 +45,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f3ec" },
-    { media: "(prefers-color-scheme: dark)", color: "#15120f" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#141415" },
   ],
 };
 
@@ -62,7 +63,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     <html
       lang="vi"
       suppressHydrationWarning
-      className={`${vn.variable} ${serif.variable} ${sc.variable} h-full antialiased`}
+      className={`${vn.variable} ${heading.variable} ${sc.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

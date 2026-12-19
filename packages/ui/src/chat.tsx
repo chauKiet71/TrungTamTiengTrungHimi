@@ -245,7 +245,7 @@ export function ChatFrame({
               type="submit"
               disabled={draft.trim() === ""}
               aria-label="Gửi"
-              className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ctl bg-primary text-primary-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ctl bg-cta text-cta-fg transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
               <SendHorizontal className="size-5" aria-hidden />
             </button>

@@ -1,56 +1,80 @@
 /*
- * [VI] Design token hướng A "Mực & Son" (Chủ TT chọn ở G1-00): màu, chữ, bo góc, đổ bóng, khoảng cách, chuyển động.
- *      Đây là chỗ DUY NHẤT định nghĩa giao diện: đổi giao diện chỉ cần sửa file này (mục 2A.3). Mọi màu chữ đạt tương
- *      phản ≥ 4.5:1 trên nền của nó, cả nền sáng lẫn nền tối. App nạp file này sau `@import "tailwindcss"`.
- * [EN] Direction A "Ink & Vermilion" design tokens (chosen by the owner in G1-00): colour, type, radius, shadow, spacing,
- *      motion. This is the ONLY place the look is defined: restyling means editing this file (section 2A.3). Every text
- *      colour reaches at least 4.5:1 on its background, light and dark. Apps import it after `@import "tailwindcss"`.
+ * [VI] Design token theo bộ nhận diện Himi Chinese v2.0, phong cách bản 2 "Bảng điều hành" (Chủ TT chọn 19/12/2026, thay
+ *      hướng "Mực & Son"): nền xám nhạt, thẻ trắng bo 12px, thanh bên đen #222, điểm nhấn đỏ #FF4C3B và cam #FF8E2D.
+ *      Chữ trắng trên #FF4C3B chỉ đạt 3,3:1 nên nút chính dùng `--cta` #D93A2B (4,6:1); chữ đỏ trên nền dùng `--brand`.
+ *      `--primary` (đen) dùng cho trạng thái đang chọn và nút tối. Mọi màu chữ đạt ≥ 4.5:1 trên nền của nó, cả sáng lẫn tối.
+ *      Đây là chỗ DUY NHẤT định nghĩa giao diện (mục 2A.3). App nạp file này sau `@import "tailwindcss"`.
+ * [EN] Design tokens for the Himi Chinese v2.0 identity, version-2 "Control room" style (chosen 19/12/2026, replacing
+ *      "Ink & Vermilion"): light grey page, white 12px cards, #222 sidebar, red #FF4C3B and orange #FF8E2D accents.
+ *      White on #FF4C3B is only 3.3:1, so the main button uses `--cta` #D93A2B (4.6:1); red text uses `--brand`.
+ *      `--primary` (black) is for selected states and dark buttons. Every text colour reaches 4.5:1, light and dark.
+ *      This is the ONLY place the look is defined (section 2A.3). Apps import it after `@import "tailwindcss"`.
  * @req 10
  * @see implementation-plan 2A.3, 2A.5
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f7f3ec;
-  --surface: #fffdf9;
-  --surface-2: #f1ebe1;
-  --border: #e4dacb;
-  --text: #1f1a17;
-  --muted: #64584e;
-  --primary: #24201c;
-  --primary-fg: #fffdf9;
-  --primary-soft: #ece5da;
-  --brand: #a8322d;
-  --brand-soft: #f6e3df;
-  --success: #287046;
-  --success-soft: #e3f1e8;
-  --warning: #9a5b00;
-  --warning-soft: #fbf0dc;
+  --bg: #f6f6f7;
+  --surface: #ffffff;
+  --surface-2: #f0f0f2;
+  --border: #e4e4e8;
+  --text: #222222;
+  --muted: #5f5f66;
+  --primary: #222222;
+  --primary-fg: #ffffff;
+  --primary-soft: #ededf0;
+  --cta: #d93a2b;
+  --cta-hover: #b8301f;
+  --cta-fg: #ffffff;
+  --brand: #c2311f;
+  --brand-soft: #ffece9;
+  --accent: #ff4c3b;
+  --accent-2: #ff8e2d;
+  --nav-bg: #222222;
+  --nav-fg: #ffffff;
+  --nav-muted: rgb(255 255 255 / 0.68);
+  --nav-hover: rgb(255 255 255 / 0.06);
+  --nav-active: rgb(255 255 255 / 0.12);
+  --success: #1f7a4a;
+  --success-soft: #e6f4ec;
+  --warning: #a8520a;
+  --warning-soft: #fff1e3;
   --danger: #b42318;
-  --danger-soft: #fbe4e1;
+  --danger-soft: #fde7e4;
   --info: #285e8e;
   --info-soft: #e2edf6;
-  --radius: 18px;
-  --radius-sm: 12px;
-  --pad: 1.5rem;
-  --font-heading: var(--font-serif), var(--font-sc), Georgia, serif;
-  --heading-weight: 600;
-  --shadow: 0 1px 2px rgb(60 40 20 / 0.04), 0 8px 24px -12px rgb(60 40 20 / 0.12);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --pad: 1.25rem;
+  --font-heading: var(--font-heading-face), var(--font-sc), system-ui, sans-serif;
+  --heading-weight: 800;
+  --shadow: 0 1px 2px rgb(34 34 34 / 0.04);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #15120f;
-  --surface: #1e1a16;
-  --surface-2: #29241e;
-  --border: #3a332b;
-  --text: #f3ede4;
-  --muted: #b8ac9d;
-  --primary: #f3ede4;
-  --primary-fg: #15120f;
-  --primary-soft: #332d26;
-  --brand: #e8776c;
-  --brand-soft: #3d2422;
+  --bg: #141415;
+  --surface: #1e1e20;
+  --surface-2: #2a2a2d;
+  --border: #36363a;
+  --text: #f2f2f3;
+  --muted: #a8a8b0;
+  --primary: #f2f2f3;
+  --primary-fg: #141415;
+  --primary-soft: #2e2e32;
+  --cta: #ff5a48;
+  --cta-hover: #ff7566;
+  --cta-fg: #222222;
+  --brand: #ff7a6b;
+  --brand-soft: #3a1f1b;
+  --accent: #ff5a48;
+  --accent-2: #ff9a42;
+  --nav-bg: #0c0c0d;
+  --nav-fg: #ffffff;
+  --nav-muted: rgb(255 255 255 / 0.66);
+  --nav-hover: rgb(255 255 255 / 0.06);
+  --nav-active: rgb(255 255 255 / 0.12);
   --success: #6fcf97;
   --success-soft: #1d3326;
   --warning: #f2b45a;
@@ -59,7 +83,7 @@
   --danger-soft: #3e1f1c;
   --info: #8ab8e0;
   --info-soft: #1c2a38;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
 
@@ -73,6 +97,16 @@
   --color-primary: var(--primary);
   --color-primary-fg: var(--primary-fg);
   --color-primary-soft: var(--primary-soft);
+  --color-cta: var(--cta);
+  --color-cta-hover: var(--cta-hover);
+  --color-cta-fg: var(--cta-fg);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-nav: var(--nav-bg);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-active: var(--nav-active);
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-success: var(--success);
@@ -105,7 +139,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--brand);
+    outline: 2px solid var(--cta);
     outline-offset: 2px;
   }
 }
@@ -114,6 +148,16 @@
   font-family: var(--font-heading);
   font-weight: var(--heading-weight);
   letter-spacing: -0.01em;
+}
+
+/* [VI] Họa tiết khăn choàng của linh vật: dải đỏ → cam. Dùng cho vạch mục đang chọn và mảng nhấn; chữ trên đó dùng màu #222.
+   [EN] The mascot's scarf motif: red → orange band. For the active-item bar and accent blocks; text on it uses #222. */
+.scarf {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 /* [VI] Hiện dần khi vào trang; tắt khi người dùng bật giảm chuyển động.

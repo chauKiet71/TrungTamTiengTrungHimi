@@ -26,7 +26,7 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-ctl bg-primary px-5 font-semibold text-primary-fg hover:opacity-90"
+        className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-ctl bg-cta px-5 font-semibold text-cta-fg hover:bg-cta-hover"
       >
         <Home className="size-4" aria-hidden />
         Về trang chủ

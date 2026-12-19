@@ -153,7 +153,7 @@ async function AccountsScreen({
         </div>
         <Link
           href={`${PAGE}/tao-moi`}
-          className="inline-flex min-h-11 items-center gap-2 rounded-ctl bg-primary px-4 text-[15px] font-semibold text-primary-fg transition-opacity duration-150 hover:opacity-90"
+          className="inline-flex min-h-11 items-center gap-2 rounded-ctl bg-cta px-4 text-[15px] font-semibold whitespace-nowrap text-cta-fg transition-colors duration-150 hover:bg-cta-hover"
         >
           <UserPlus className="size-5" aria-hidden />
           Tạo tài khoản

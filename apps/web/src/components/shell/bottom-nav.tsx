@@ -1,5 +1,6 @@
 /**
- * [VI] Thanh dưới đáy trên điện thoại và máy tính bảng (dưới 1024px), nơi GV và HV dùng nhiều nhất: tối đa 5 nút to
+ * [VI] Thanh dưới đáy nền đen theo phong cách bản 2, trên điện thoại và máy tính bảng (dưới 1024px), nơi GV và HV dùng
+ *      nhiều nhất; mục đang mở có vạch khăn đỏ cam ở mép trên. Tối đa 5 nút to
  *      (cao 64px, dễ bấm bằng ngón cái), có chữ dưới biểu tượng. Quá 5 mục thì nút "Thêm" mở các mục giữa, còn "Tôi"
  *      vẫn ở cuối thanh (G2-02).
  *      Chừa chỗ cho thanh điều hướng của iPhone (safe area).
@@ -34,7 +35,7 @@ export function BottomNav({ roles }: { roles: readonly Role[] }) {
   return (
     <nav
       aria-label="Menu chính"
-      className="fixed inset-x-0 bottom-0 z-(--z-nav) border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-(--z-nav) bg-nav pb-[env(safe-area-inset-bottom)] text-nav-fg lg:hidden"
     >
       <ul className="mx-auto flex max-w-xl">
         {shown.map((item) => (
@@ -49,10 +50,11 @@ export function BottomNav({ roles }: { roles: readonly Role[] }) {
               }}
               className={cx(
                 ITEM,
-                "cursor-pointer",
-                moreActive ? "text-brand" : "text-muted hover:text-ink",
+                "relative cursor-pointer",
+                moreActive ? "text-nav-fg" : "text-nav-muted hover:text-nav-fg",
               )}
             >
+              {moreActive ? <ActiveBar /> : null}
               <span className="grid h-7 w-12 place-items-center rounded-full">
                 <Ellipsis className="size-5" aria-hidden />
               </span>
@@ -102,12 +104,17 @@ function NavButton({ item, pathname }: { item: NavItem; pathname: string }) {
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className={cx(ITEM, active ? "text-brand" : "text-muted hover:text-ink")}
+        className={cx(
+          ITEM,
+          "relative",
+          active ? "text-nav-fg" : "text-nav-muted hover:text-nav-fg",
+        )}
       >
+        {active ? <ActiveBar /> : null}
         <span
           className={cx(
             "grid h-7 w-12 place-items-center rounded-full transition-colors duration-150",
-            active && "bg-brand-soft",
+            active && "bg-nav-active",
           )}
         >
           <Icon className="size-5" aria-hidden />
@@ -115,5 +122,17 @@ function NavButton({ item, pathname }: { item: NavItem; pathname: string }) {
         {label}
       </Link>
     </li>
+  );
+}
+
+/**
+ * [VI] Vạch khăn đỏ cam ở mép trên của nút đang mở. / [EN] Red-orange scarf bar on top of the active button.
+ */
+function ActiveBar() {
+  return (
+    <span
+      className="scarf absolute top-0 left-1/2 h-1 w-10 -translate-x-1/2 rounded-b-full"
+      aria-hidden
+    />
   );
 }

@@ -46,13 +46,15 @@ export const FIELD_CLASS =
   "block w-full min-h-12 rounded-ctl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-ink/40 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60";
 
 /** [VI] Kiểu nút. / [EN] Button variants. */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-soft";
+export type ButtonVariant = "primary" | "dark" | "secondary" | "ghost" | "danger" | "danger-soft";
 
 /** [VI] Cỡ nút; cỡ nào cũng cao ≥ 44px để dễ chạm. / [EN] Button sizes; every size is ≥ 44px tall for touch. */
 export type ButtonSize = "sm" | "md" | "lg";
 
 const VARIANT: Readonly<Record<ButtonVariant, string>> = {
-  primary: "bg-primary text-primary-fg hover:opacity-90",
+  primary: "bg-cta text-cta-fg hover:bg-cta-hover",
+  // [VI] Nút tối (đen), cho việc phụ nhưng cần nổi bật. / [EN] Dark button, for secondary actions that should stand out.
+  dark: "bg-primary text-primary-fg hover:opacity-90",
   secondary: "border border-line bg-surface text-ink hover:bg-surface-2",
   ghost: "text-ink hover:bg-surface-2",
   // [VI] Việc khó hoàn tác (khóa, đặt lại, xóa). / [EN] Hard-to-undo actions (lock, reset, delete).
@@ -78,7 +80,7 @@ export function buttonClass(
 ): string {
   const { variant = "primary", size = "md", block = false } = options;
   return cx(
-    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-ctl font-semibold transition-[background-color,opacity,color] duration-150 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60",
+    "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-ctl font-semibold transition-[background-color,opacity,color] duration-150 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60",
     SIZE[size],
     VARIANT[variant],
     block && "w-full",

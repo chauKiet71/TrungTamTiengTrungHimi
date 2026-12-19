@@ -44,7 +44,9 @@ export default function OnboardingPage({ searchParams }: PageProps<"/bat-dau">) 
         <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <BrandSeal size={36} />
-            <span className="truncate font-heading text-lg">Trung tâm tiếng Trung</span>
+            <span className="truncate font-heading text-lg">
+              <span className="text-brand">Himi</span> Chinese
+            </span>
           </div>
           <form action={signOutAction}>
             <Button type="submit" variant="ghost" aria-label="Đăng xuất">

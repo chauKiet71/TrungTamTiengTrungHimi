@@ -1,8 +1,10 @@
 /**
- * [VI] Thanh bên trái trên màn hình rộng (từ 1024px): logo, menu theo vai trò (mục đang mở được tô và đọc là "trang
- *      hiện tại"), cuối thanh là tên người dùng và nút đăng xuất. Màn hình hẹp dùng thanh dưới đáy thay.
- * [EN] Left sidebar on wide screens (1024px and up): logo, role menu (the current item is highlighted and announced as
- *      "current page"), with the user's name and a sign-out button at the bottom. Narrow screens use the bottom bar.
+ * [VI] Thanh bên trái trên màn hình rộng (từ 1024px), nền đen #222 theo phong cách bản 2: logo Himi, menu theo vai trò
+ *      (mục đang mở có vạch khăn đỏ cam bên trái và đọc là "trang hiện tại"), cuối thanh là tên người dùng và nút đăng
+ *      xuất. Màn hình hẹp dùng thanh dưới đáy thay.
+ * [EN] Left sidebar on wide screens (1024px and up), #222 background per version 2: Himi logo, role menu (the current
+ *      item has a red-orange scarf bar on its left and is announced as "current page"), with the user's name and a
+ *      sign-out button at the bottom. Narrow screens use the bottom bar.
  * @req 10
  * @see implementation-plan 2A.1
  */
@@ -30,13 +32,15 @@ export function SideNav({
 }) {
   const pathname = usePathname();
   return (
-    <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface lg:flex">
+    <aside className="sticky top-0 hidden h-dvh flex-col bg-nav text-nav-fg lg:flex">
       <Link href="/" className="flex items-center gap-3 px-5 py-5">
         <BrandSeal size={36} />
-        <span className="font-heading text-lg leading-tight">Trung tâm tiếng Trung</span>
+        <span className="font-heading text-xl leading-tight font-black">
+          <span className="text-accent">Himi</span> Chinese
+        </span>
       </Link>
       <nav aria-label="Menu chính" className="flex-1 overflow-y-auto px-3">
-        <ul className="space-y-1">
+        <ul className="space-y-0.5">
           {navFor(roles).map(({ href, label, icon: Icon }) => {
             const active = isActive(pathname, href);
             return (
@@ -45,12 +49,18 @@ export function SideNav({
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={cx(
-                    "flex min-h-11 items-center gap-3 rounded-ctl px-3 font-medium transition-colors duration-150",
+                    "relative flex min-h-11 items-center gap-3 rounded-ctl px-3 text-[15px] font-medium transition-colors duration-150",
                     active
-                      ? "bg-brand-soft text-brand"
-                      : "text-muted hover:bg-surface-2 hover:text-ink",
+                      ? "bg-nav-active text-nav-fg"
+                      : "text-nav-muted hover:bg-nav-hover hover:text-nav-fg",
                   )}
                 >
+                  {active ? (
+                    <span
+                      className="scarf absolute top-2 bottom-2 left-0 w-1 rounded-full"
+                      aria-hidden
+                    />
+                  ) : null}
                   <Icon className="size-5 shrink-0" aria-hidden />
                   {label}
                 </Link>
@@ -59,18 +69,18 @@ export function SideNav({
           })}
         </ul>
       </nav>
-      <div className="flex items-center gap-3 border-t border-line p-4">
+      <div className="m-3 flex items-center gap-3 rounded-card bg-nav-hover p-3">
         <Avatar name={displayName} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{displayName}</p>
-          <p className="truncate text-xs text-muted">{roleLabel}</p>
+          <p className="truncate text-xs text-nav-muted">{roleLabel}</p>
         </div>
         <form action={signOutAction}>
           <button
             type="submit"
             aria-label="Đăng xuất"
             title="Đăng xuất"
-            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-ctl text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-ctl text-nav-muted transition-colors duration-150 hover:bg-nav-active hover:text-nav-fg"
           >
             <LogOut className="size-5" aria-hidden />
           </button>

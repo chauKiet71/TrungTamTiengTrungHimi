@@ -57,18 +57,22 @@ export function Button({
 }
 
 /**
- * [VI] Con dấu đỏ son với chữ 学 (học), dùng làm logo tạm cho tới khi trung tâm gửi logo thật.
- * [EN] Vermilion seal with 学 ("learn"), a stand-in logo until the centre provides its own.
+ * [VI] Logo Himi Chinese (linh vật cánh cụt quàng khăn đỏ cam) trong khung tròn trắng. Ảnh nằm ở `public/brand/logo.webp`
+ *      của app. Chỉ trang trí: tên trung tâm luôn có chữ đi kèm nên ảnh để `alt=""`.
+ * [EN] Himi Chinese logo (penguin mascot with a red-orange scarf) in a white circle. The image lives at the app's
+ *      `public/brand/logo.webp`. Decorative only: the centre name is always shown as text, so the image has `alt=""`.
  * @req 10
  */
 export function BrandSeal({ size = 40 }: { size?: number }) {
   return (
-    <span
+    <img
+      src="/brand/logo.webp"
+      alt=""
       aria-hidden
-      className="inline-grid shrink-0 place-items-center rounded-[10px] bg-brand font-hanzi font-bold text-primary-fg shadow-card"
-      style={{ width: size, height: size, fontSize: size * 0.55 }}
-    >
-      学
-    </span>
+      width={size}
+      height={size}
+      className="inline-block shrink-0 rounded-full bg-white object-contain p-0.5"
+      style={{ width: size, height: size }}
+    />
   );
 }

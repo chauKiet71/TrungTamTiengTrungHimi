@@ -602,7 +602,7 @@ function CreatedPanel({ created, onAnother }: { created: CreatedAccount; onAnoth
         {created.teacherId ? (
           <Link
             href={`/quan-tri/giao-vien/${created.teacherId}`}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-ctl bg-primary px-4 text-[15px] font-semibold text-primary-fg transition-opacity duration-150 hover:opacity-90"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-ctl bg-cta px-4 text-[15px] font-semibold whitespace-nowrap text-cta-fg transition-colors duration-150 hover:bg-cta-hover"
           >
             <Presentation className="size-5" aria-hidden />
             Hoàn thiện hồ sơ GV
@@ -611,7 +611,7 @@ function CreatedPanel({ created, onAnother }: { created: CreatedAccount; onAnoth
         {created.pendingConsent ? (
           <Link
             href="/quan-tri/dong-y-phu-huynh"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-ctl bg-primary px-4 text-[15px] font-semibold text-primary-fg transition-opacity duration-150 hover:opacity-90"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-ctl bg-cta px-4 text-[15px] font-semibold whitespace-nowrap text-cta-fg transition-colors duration-150 hover:bg-cta-hover"
           >
             <UserRoundCheck className="size-5" aria-hidden />
             Ghi nhận đồng ý ngay
