@@ -286,6 +286,8 @@ export function insertPayment(
     receivedAt: Date;
     recordedById: string | null;
     note: string | null;
+    /** [VI] Giao dịch ngân hàng nguồn (G2-16), unique. / [EN] Source bank transaction (G2-16), unique. */
+    bankTransactionId?: string;
   },
 ) {
   return db.tuitionPayment.create({

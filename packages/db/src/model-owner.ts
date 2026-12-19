@@ -88,6 +88,7 @@ export const modelOwner = {
   TuitionPayment: "tuition",
   Receipt: "tuition",
   PaymentCode: "payments",
+  BankTransaction: "payments",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

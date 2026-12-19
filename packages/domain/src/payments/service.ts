@@ -16,7 +16,7 @@
  * @see ADR-0002
  */
 import type { SessionView } from "../accounts";
-import { isUniqueViolation, type DbClient } from "../kernel/runtime";
+import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import { studentIdOfUser } from "../students";
 import { installmentBrief, paymentOptions, type InstallmentBrief } from "../tuition";
 import * as repo from "./repo";
@@ -25,6 +25,7 @@ import { generatePaymentCode, vietQrPayload } from "./rules";
 /** [VI] Phụ thuộc của module. / [EN] Module dependencies. */
 export interface PaymentsDeps {
   db: DbClient;
+  transact: Transact;
   now: () => Date;
 }
 

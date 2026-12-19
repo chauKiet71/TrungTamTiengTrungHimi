@@ -9,7 +9,7 @@
  * @req 3F, 3D, 3H
  * @see ADR-0002
  */
-import type { DbClient } from "../kernel/runtime";
+import type { DbClient, TxClient } from "../kernel/runtime";
 import * as repo from "./repo";
 
 /** [VI] Một HV trong danh sách điểm danh. / [EN] One student on an attendance roster. */
@@ -43,7 +43,7 @@ export async function sessionRoster(
  * @req 3F
  */
 export async function classNamesById(
-  db: DbClient,
+  db: DbClient | TxClient,
   ids: readonly string[],
 ): Promise<Map<string, string>> {
   const rows = await repo.classNames(db, [...new Set(ids)]);

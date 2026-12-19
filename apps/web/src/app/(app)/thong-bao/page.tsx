@@ -24,6 +24,7 @@ import {
   ImageIcon,
   ImageOff,
   Landmark,
+  ReceiptText,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -48,6 +49,7 @@ const KIND_STYLE: Record<NotificationKindId, { icon: LucideIcon; tone: string }>
   BANK_ACCOUNT_CHANGED: { icon: Landmark, tone: "bg-warning-soft text-warning" },
   AVATAR_APPROVED: { icon: ImageIcon, tone: "bg-success-soft text-success" },
   AVATAR_REJECTED: { icon: ImageOff, tone: "bg-warning-soft text-warning" },
+  PAYMENT_RECEIVED: { icon: ReceiptText, tone: "bg-success-soft text-success" },
   GENERAL: { icon: Bell, tone: "bg-surface-2 text-muted" },
 };
 

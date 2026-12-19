@@ -1,14 +1,26 @@
 /**
  * [VI] API công khai của module payments (ADR-0002, G2-15): mã chuyển khoản theo đợt, VietQR, trạng thái đợt cho trang
- *      thanh toán của HV. Webhook và đối soát SePay thêm ở G2-16, G2-17. `paymentsRuntime()` nối sẵn DB cho app.
+ *      thanh toán của HV. G2-16: adapter SePay (đọc webhook, kiểm khóa) và `ingestTransfer` đối chiếu giao dịch.
+ *      Đối soát định kỳ thêm ở G2-17. `paymentsRuntime()` nối sẵn DB cho app.
  * [EN] Public API of the payments module (ADR-0002, G2-15): per-installment transfer codes, VietQR, installment status
- *      for the student payment page. The SePay webhook and reconciliation arrive in G2-16 and G2-17.
+ *      for the student payment page. G2-16: the SePay adapter (webhook parsing, key check) and `ingestTransfer`
+ *      matching. Periodic reconciliation arrives in G2-17.
  *      `paymentsRuntime()` wires the DB for apps.
  * @req I.5
  * @see ADR-0002
  */
-import { getDb } from "../kernel/runtime";
+import { createRedisRateLimiter, type RateLimiter } from "../kernel/rate-limit";
+import { getDb, getRedis, transactionRunner } from "../kernel/runtime";
+import { parseIpList } from "./sepay";
 import type { PaymentsDeps } from "./service";
+
+export {
+  codesOf,
+  ingestTransfer,
+  lastWebhookAt,
+  type IngestResult,
+  type TransferSource,
+} from "./ingest-service";
 
 export {
   CODE_ALPHABET,
@@ -19,6 +31,15 @@ export {
   isPaymentCode,
   vietQrPayload,
 } from "./rules";
+export {
+  ipAllowed,
+  parseIpList,
+  parseSepayApiTransaction,
+  parseSepayWebhook,
+  parseVnStamp,
+  sepayKeyMatches,
+  type IncomingTransfer,
+} from "./sepay";
 export {
   codeForInstallment,
   installmentOfCode,
@@ -36,5 +57,42 @@ export {
  * @req I.5
  */
 export function paymentsRuntime(): PaymentsDeps {
-  return { db: getDb(), now: () => new Date() };
+  const db = getDb();
+  return { db, transact: transactionRunner(db), now: () => new Date() };
+}
+
+/** [VI] Cấu hình webhook SePay. / [EN] SePay webhook configuration. */
+export interface SepayWebhookConfig {
+  /** [VI] Khóa API (rỗng = chưa cấu hình, mọi request bị từ chối). / [EN] API key (empty = not set, all rejected). */
+  key: string;
+  /** [VI] IP được gửi webhook (rỗng = không lọc theo IP). / [EN] Allowed sender IPs (empty = no IP filter). */
+  allowedIps: string[];
+}
+
+/**
+ * [VI] Đọc cấu hình webhook từ biến môi trường `SEPAY_WEBHOOK_KEY`, `SEPAY_ALLOWED_IPS` (không bao giờ từ DB).
+ * [EN] Reads the webhook configuration from `SEPAY_WEBHOOK_KEY` and `SEPAY_ALLOWED_IPS` (never from the DB).
+ * @req I.5, 9
+ */
+export function sepayWebhookConfig(): SepayWebhookConfig {
+  return {
+    key: (process.env.SEPAY_WEBHOOK_KEY ?? "").trim(),
+    allowedIps: parseIpList(process.env.SEPAY_ALLOWED_IPS),
+  };
+}
+
+/** [VI] Số request tối đa mỗi phút cho một IP gửi webhook. / [EN] Max webhook requests per minute per IP. */
+export const SEPAY_WEBHOOK_PER_MINUTE = 120;
+
+/**
+ * [VI] Bộ giới hạn request của webhook (Redis, 120 lần/phút mỗi IP).
+ * [EN] The webhook rate limiter (Redis, 120 hits per minute per IP).
+ * @req I.5, 9
+ */
+export async function sepayWebhookLimiter(): Promise<RateLimiter> {
+  return createRedisRateLimiter(await getRedis(), {
+    prefix: "sepay",
+    limit: SEPAY_WEBHOOK_PER_MINUTE,
+    windowSeconds: 60,
+  });
 }

@@ -822,6 +822,7 @@ enum NotificationKind {
   BANK_ACCOUNT_CHANGED
   AVATAR_APPROVED
   AVATAR_REJECTED
+  PAYMENT_RECEIVED
   GENERAL
 }
 
@@ -949,6 +950,7 @@ model Installment {
   charge      Charge           @relation(fields: [chargeId], references: [id], onDelete: Cascade)
   payments    TuitionPayment[]
   paymentCode PaymentCode?
+  bankTransactions BankTransaction[]
 
   @@unique([chargeId, seq])
   @@index([dueOn])
@@ -1194,4 +1196,73 @@ model PaymentCode {
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
   installment Installment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+}
+
+/// [VI] Nguồn của giao dịch ngân hàng: webhook SePay (G2-16) hay tác vụ đối soát qua API (G2-17).
+/// [EN] Where a bank transaction came from: the SePay webhook (G2-16) or the API reconciliation job (G2-17).
+enum BankTransactionSource {
+  WEBHOOK
+  RECONCILE
+}
+
+/// [VI] Chiều tiền: vào hay ra khỏi tài khoản. Chỉ tiền vào được xử lý (I.5).
+/// [EN] Money direction: into or out of the account. Only incoming money is processed (I.5).
+enum BankTransferDirection {
+  IN
+  OUT
+}
+
+/// [VI] Kết quả đối chiếu: khớp và ghi nhận xong; chưa khớp (sai/thiếu mã, chờ Giáo vụ gán); cần xử lý (thừa tiền, đợt
+///      đã đóng, khoản đã hủy); bỏ qua (tiền ra).
+/// [EN] Matching outcome: matched and recorded; unmatched (wrong/missing code, staff assign it); needs review (excess,
+///      closed installment, cancelled charge); ignored (money out).
+enum BankTransactionStatus {
+  MATCHED
+  UNMATCHED
+  NEEDS_REVIEW
+  IGNORED
+}
+
+/// [VI] Lý do giao dịch chưa khớp hoặc cần xử lý. / [EN] Why a transaction is unmatched or needs review.
+enum BankTransactionIssue {
+  NO_CODE
+  UNKNOWN_CODE
+  MANY_CODES
+  OVERPAID
+  CLOSED_INSTALLMENT
+  CANCELLED_CHARGE
+}
+
+/// [VI] Một giao dịch ngân hàng nhận từ SePay (I.5, G2-16): giữ nguyên dữ liệu thô để đối soát, mỗi mã giao dịch SePay
+///      chỉ một dòng (bỏ trùng). Khớp mã thì ghi số tiền vào đợt (`matchedVnd`), phần thừa (`excessVnd`) chờ Giáo vụ.
+/// [EN] One bank transaction received from SePay (I.5, G2-16): the raw data is kept for reconciliation, one row per
+///      SePay transaction id (deduplicated). When the code matches, `matchedVnd` goes to the installment and any excess
+///      (`excessVnd`) waits for staff.
+model BankTransaction {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  sepayId       BigInt                @unique
+  source        BankTransactionSource
+  direction     BankTransferDirection
+  amountVnd     BigInt
+  content       String                @db.VarChar(1000)
+  referenceCode String?               @db.VarChar(100)
+  gateway       String                @db.VarChar(100)
+  accountNumber String                @db.VarChar(40)
+  transactionAt DateTime              @db.Timestamptz(3)
+  raw           Json
+  status        BankTransactionStatus
+  issue         BankTransactionIssue?
+  installmentId String?               @db.Uuid
+  matchedVnd    Int                   @default(0)
+  excessVnd     BigInt                @default(0)
+  receivedAt    DateTime              @default(now()) @db.Timestamptz(3)
+  resolvedAt    DateTime?             @db.Timestamptz(3)
+  resolvedById  String?               @db.Uuid
+
+  installment Installment? @relation(fields: [installmentId], references: [id], onDelete: SetNull)
+
+  @@index([status, receivedAt])
+  @@index([transactionAt])
+  @@index([source, receivedAt])
+  @@index([installmentId])
 }

@@ -2,10 +2,16 @@
  * [VI] Test tích hợp chuyển khoản (G2-15) với Postgres thật: chỉ HV chủ đợt mở được hướng dẫn; mã sinh một lần, giữ
  *      nguyên khi mở lại, đúng dạng và khác nhau giữa các đợt; đợt đã trả hoặc chuyển khoản đang tắt thì không mở;
  *      trạng thái đổi ngay khi tiền được ghi nhận; HV khác và Giáo vụ đều thấy "không có".
+ *      G2-16: webhook đúng mã đúng tiền ghi đủ (biên nhận, thông báo, sự kiện); gửi trùng chỉ ghi 1 lần; thiếu ghi một
+ *      phần; thừa ghi đủ và phần thừa vào "Cần xử lý"; đợt đã đóng, khoản đã hủy vào "Cần xử lý"; sai/thiếu mã vào
+ *      "Giao dịch chưa khớp"; tiền ra bị bỏ qua.
  * [EN] Transfer integration tests (G2-15) against a real Postgres: only the owning student opens instructions; the
  *      code is created once, kept on reopen, well-formed and distinct per installment; paid installments or disabled
  *      transfers do not open; status flips once money is recorded; other students and staff see "not found".
- * @req I.5, 9
+ *      G2-16: an exact webhook pays in full (receipt, notification, events); a resend records once; short pays
+ *      partly; over pays in full with the excess in "Needs review"; paid installments and void charges go to "Needs
+ *      review"; wrong/missing codes go to "Unmatched"; money out is ignored.
+ * @req I.5, I.3, 9
  */
 import { hashPassword } from "@ttt/crypto";
 import { randomBytes } from "node:crypto";
@@ -21,9 +27,12 @@ import {
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
   CODE_RE,
+  codeForInstallment,
+  ingestTransfer,
   installmentOfCode,
   transferInstructions,
   transferStatus,
+  type IncomingTransfer,
   type PaymentsDeps,
 } from "./index";
 
@@ -33,6 +42,8 @@ const hasInfra = Boolean(process.env.DATABASE_URL);
 
 const PASSWORD = "Mật-khẩu-thử-2026";
 const run = randomBytes(4).toString("hex");
+/** [VI] Mã giao dịch SePay riêng cho mỗi lần chạy. / [EN] SePay ids unique per run. */
+let nextSepayId = BigInt(Date.now()) * 1000n + BigInt(randomBytes(1)[0] ?? 0);
 
 describe.skipIf(!hasInfra)("payments (integration)", () => {
   let db: DbClient;
@@ -46,7 +57,30 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
   let bankBefore: Awaited<ReturnType<typeof db.bankAccount.findUnique>> = null;
   let staff: SessionView;
   /** [VI] HV 0 có khoản 2 đợt (đợt 1 đã trả); HV 1 có khoản riêng. / [EN] Student 0: 2 installments, #1 paid. */
-  const learners: { session: SessionView; installments: string[] }[] = [];
+  const learners: { session: SessionView; installments: string[]; userId: string }[] = [];
+  const sepayIds: bigint[] = [];
+
+  /** [VI] Một giao dịch giả lập từ SePay. / [EN] One simulated SePay transaction. */
+  function transfer(
+    amountVnd: number,
+    content: string,
+    direction: "IN" | "OUT" = "IN",
+  ): IncomingTransfer {
+    nextSepayId += 1n;
+    sepayIds.push(nextSepayId);
+    return {
+      sepayId: nextSepayId,
+      direction,
+      amountVnd,
+      content,
+      code: null,
+      referenceCode: `FT${String(nextSepayId)}`,
+      gateway: "Vietcombank",
+      accountNumber: "0123456789",
+      transactionAt: new Date(),
+      raw: { id: Number(nextSepayId % 1_000_000_000n), content },
+    };
+  }
 
   async function account(name: string, role: "STAFF" | "STUDENT", branchId: string) {
     const user = await db.user.create({
@@ -100,12 +134,12 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
       },
       include: { installments: { orderBy: { seq: "asc" } } },
     });
-    return { session, installments: charge.installments.map((row) => row.id) };
+    return { session, userId, installments: charge.installments.map((row) => row.id) };
   }
 
   beforeAll(async () => {
     db = getDb();
-    deps = { db, now: () => new Date() };
+    deps = { db, transact: transactionRunner(db), now: () => new Date() };
     accounts = {
       db,
       transact: transactionRunner(db),
@@ -157,10 +191,34 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
       })
     ).id;
     staff = (await account("gv", "STAFF", branchId)).session;
-    learners.push(await learner(0, branchId, true), await learner(1, branchId, false));
+    learners.push(
+      await learner(0, branchId, true),
+      await learner(1, branchId, false),
+      await learner(2, branchId, false),
+      await learner(3, branchId, false),
+    );
   });
 
   afterAll(async () => {
+    const charges = (await db.charge.findMany({ where: { classId }, select: { id: true } })).map(
+      (row) => row.id,
+    );
+    const payments = (
+      await db.tuitionPayment.findMany({
+        where: { chargeId: { in: charges } },
+        select: { id: true },
+      })
+    ).map((row) => row.id);
+    const banked = (
+      await db.bankTransaction.findMany({
+        where: { sepayId: { in: sepayIds } },
+        select: { id: true },
+      })
+    ).map((row) => row.id);
+    await db.receipt.deleteMany({ where: { paymentId: { in: payments } } });
+    await db.tuitionPayment.deleteMany({ where: { id: { in: payments } } });
+    await db.bankTransaction.deleteMany({ where: { id: { in: banked } } });
+    await db.outbox.deleteMany({ where: { aggregateId: { in: [...payments, ...banked] } } });
     await db.charge.deleteMany({ where: { classId } });
     await db.enrollment.deleteMany({ where: { classId } });
     await db.class.deleteMany({ where: { id: classId } });
@@ -251,5 +309,132 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
       reason: "unavailable",
     });
     await db.tuitionSettings.update({ where: { id: 1 }, data: { onlineEnabled: true } });
+  });
+
+  describe("SePay (G2-16)", () => {
+    it("pays an installment in full once, with receipt, notification and events", async () => {
+      const c = learners[2];
+      if (!c) throw new Error("no learner");
+      const first = c.installments[0] ?? "";
+      const code = await codeForInstallment(db, first);
+      const sent = transfer(1_500_000, `MBVCB.123 ${code.toLowerCase()} nop hoc phi`);
+      const result = await ingestTransfer(deps, sent, "WEBHOOK");
+      expect(result).toMatchObject({ status: "matched", partial: false });
+      // [VI] Gửi lại cùng giao dịch: bỏ qua. / [EN] Resending the same transaction is ignored.
+      expect(await ingestTransfer(deps, sent, "WEBHOOK")).toEqual({ status: "duplicate" });
+
+      const installment = await db.installment.findUniqueOrThrow({ where: { id: first } });
+      expect(installment.paidVnd).toBe(1_500_000);
+      expect(installment.paidAt).not.toBeNull();
+      const payments = await db.tuitionPayment.findMany({
+        where: { installmentId: first },
+        include: { receipt: true },
+      });
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({ method: "BANK_TRANSFER", amountVnd: 1_500_000 });
+      expect(payments[0]?.receipt).not.toBeNull();
+      const row = await db.bankTransaction.findUniqueOrThrow({ where: { sepayId: sent.sepayId } });
+      expect(row).toMatchObject({ status: "MATCHED", installmentId: first, matchedVnd: 1_500_000 });
+      expect(payments[0]?.bankTransactionId).toBe(row.id);
+      const notice = await db.notification.findFirstOrThrow({
+        where: { userId: c.userId, kind: "PAYMENT_RECEIVED" },
+      });
+      expect(notice.title).toBe("Đã nhận 1.500.000đ học phí");
+      expect(notice.href).toBe(`/hoc-phi/bien-nhan/${payments[0]?.receipt?.id ?? ""}`);
+      const types = (
+        await db.outbox.findMany({
+          where: { aggregateId: { in: [row.id, payments[0]?.id ?? ""] } },
+          select: { type: true },
+        })
+      ).map((item) => item.type);
+      expect(types.sort()).toEqual(["payment.matched", "tuitionPayment.recorded"]);
+      expect(await transferStatus(deps, c.session, first)).toMatchObject({ ok: true, paid: true });
+    });
+
+    it("records short payments partly and parks the excess", async () => {
+      const c = learners[2];
+      if (!c) throw new Error("no learner");
+      const second = c.installments[1] ?? "";
+      const code = await codeForInstallment(db, second);
+      expect(await ingestTransfer(deps, transfer(1_000_000, code), "WEBHOOK")).toMatchObject({
+        status: "matched",
+        partial: true,
+      });
+      expect(await transferStatus(deps, c.session, second)).toMatchObject({
+        remainingVnd: 500_000,
+        paid: false,
+      });
+      const over = transfer(800_000, `HP ${code} HM`);
+      expect(await ingestTransfer(deps, over, "RECONCILE")).toMatchObject({
+        status: "needs_review",
+        issue: "OVERPAID",
+      });
+      expect(
+        await db.bankTransaction.findUniqueOrThrow({ where: { sepayId: over.sepayId } }),
+      ).toMatchObject({ status: "NEEDS_REVIEW", matchedVnd: 500_000, excessVnd: 300_000n });
+      expect(await transferStatus(deps, c.session, second)).toMatchObject({ paid: true });
+      const charge = await db.charge.findFirstOrThrow({
+        where: { installments: { some: { id: second } } },
+      });
+      expect(charge).toMatchObject({ status: "PAID", paidVnd: 3_000_000 });
+
+      // [VI] Đợt đã đóng đủ: cả số vào "Cần xử lý". / [EN] Already paid: the whole amount needs review.
+      expect(await ingestTransfer(deps, transfer(200_000, code), "WEBHOOK")).toMatchObject({
+        status: "needs_review",
+        issue: "CLOSED_INSTALLMENT",
+      });
+      const overpaid = await db.outbox.count({
+        where: {
+          type: "payment.overpaid",
+          aggregateId: {
+            in: (
+              await db.bankTransaction.findMany({
+                where: { sepayId: { in: sepayIds } },
+                select: { id: true },
+              })
+            ).map((row) => row.id),
+          },
+        },
+      });
+      expect(overpaid).toBe(2);
+    });
+
+    it("sends cancelled charges to review, unknown codes to unmatched, ignores money out", async () => {
+      const d = learners[3];
+      if (!d) throw new Error("no learner");
+      const first = d.installments[0] ?? "";
+      const code = await codeForInstallment(db, first);
+      await db.charge.updateMany({
+        where: { installments: { some: { id: first } } },
+        data: {
+          status: "VOID",
+          voidedAt: new Date(),
+          voidedById: staff.user.id,
+          voidReason: "Thử",
+        },
+      });
+      expect(await ingestTransfer(deps, transfer(1_500_000, code), "WEBHOOK")).toMatchObject({
+        status: "needs_review",
+        issue: "CANCELLED_CHARGE",
+      });
+      expect(
+        await ingestTransfer(deps, transfer(500_000, "chuyen tien hoc"), "WEBHOOK"),
+      ).toMatchObject({
+        status: "unmatched",
+        issue: "NO_CODE",
+      });
+      expect(await ingestTransfer(deps, transfer(500_000, "HMZZZZZZZZ"), "WEBHOOK")).toMatchObject({
+        status: "unmatched",
+        issue: "UNKNOWN_CODE",
+      });
+      const other = await codeForInstallment(db, learners[1]?.installments[0] ?? "");
+      expect(
+        await ingestTransfer(deps, transfer(500_000, `${code} ${other}`), "WEBHOOK"),
+      ).toMatchObject({ status: "unmatched", issue: "MANY_CODES" });
+      expect(await ingestTransfer(deps, transfer(90_000, code, "OUT"), "WEBHOOK")).toMatchObject({
+        status: "ignored",
+      });
+      expect(await db.tuitionPayment.count({ where: { installmentId: first } })).toBe(0);
+    });
   });
 });

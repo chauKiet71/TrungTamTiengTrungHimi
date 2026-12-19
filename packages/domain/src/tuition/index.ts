@@ -5,7 +5,7 @@
  *      `tuitionRuntime()` nối sẵn DB cho app.
  * [EN] Public API of the tuition module (ADR-0002, G2-07): automatic charges when a student joins a running class or a
  *      class opens, debts, cash + receipts, extensions, discounts within the limit, propose → owner approves
- *      (over-limit discounts, voids). Emits `tuitionPayment.recorded` (ADR-0003). Settings and the receiving account (G2-12); reminders: G2-14;
+ *      (over-limit discounts, voids). Emits `tuitionPayment.recorded` (ADR-0003). Settings and the receiving account (G2-12); reminders: G2-14; bank transfers recorded via `recordBankPayment` (G2-16);
  *      balance ledger and refunds: G2-21. `tuitionRuntime()` wires the DB for apps.
  * @req I.1, I.2, I.3
  * @see ADR-0002, ADR-0003
@@ -23,6 +23,12 @@ export {
   type ReminderSettings,
 } from "./reminder-rules";
 export { runTuitionReminders, type ReminderRunResult } from "./reminder-service";
+export {
+  BankPaymentConflict,
+  paymentReceivedText,
+  recordBankPayment,
+  type BankPaymentOutcome,
+} from "./bank-payment-service";
 export {
   DISCOUNT_KINDS,
   TUITION_DEFAULTS,

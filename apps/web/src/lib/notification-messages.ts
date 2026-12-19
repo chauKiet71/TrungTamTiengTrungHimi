@@ -17,6 +17,7 @@ export const KIND_LABEL: Record<NotificationKindId, string> = {
   BANK_ACCOUNT_CHANGED: "Bảo mật",
   AVATAR_APPROVED: "Ảnh đại diện",
   AVATAR_REJECTED: "Ảnh đại diện",
+  PAYMENT_RECEIVED: "Đã nhận học phí",
   GENERAL: "Thông báo",
 };
 
