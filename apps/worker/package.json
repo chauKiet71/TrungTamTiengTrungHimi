@@ -9,7 +9,9 @@
     "start": "node dist/index.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\"",
+    "test:int": "vitest run int.test",
+    "events:replay": "tsx src/cli-replay.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
@@ -19,12 +21,14 @@
     "@prisma/client": "catalog:",
     "@ttt/domain": "workspace:*",
     "@ttt/shared": "workspace:*",
+    "bullmq": "catalog:",
     "pg": "catalog:",
     "redis": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/pg": "catalog:",
     "eslint": "catalog:",
     "tsup": "catalog:",
     "tsx": "catalog:",

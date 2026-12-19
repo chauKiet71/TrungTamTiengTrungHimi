@@ -36,6 +36,14 @@ export interface WorkerConfig {
   tlsAddress: string | undefined;
 }
 
+/** [VI] Phần việc sự kiện (G2-04) do index.ts nối vào. / [EN] Event work (G2-04) wired in by index.ts. */
+export interface EventJobs {
+  /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
+  dispatch: () => Promise<{ events: number; jobs: number }>;
+  /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
+  cleanup: () => Promise<{ outbox: number; consumed: number; deadLetters: number }>;
+}
+
 /**
  * [VI] Đọc cấu hình worker từ biến môi trường. / [EN] Reads the worker configuration from the environment.
  * @req 9.1
@@ -58,6 +66,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
 export function createJobWork(
   deps: OpsDeps,
   config: WorkerConfig,
+  events: EventJobs,
 ): Record<JobName, () => Promise<JobDetails | null>> {
   const sampleCpu = createCpuSampler();
   const cpuHigh = createHighTracker();
@@ -87,5 +96,7 @@ export function createJobWork(
     "audit-partitions": async () => maintainAuditPartitions(deps),
     "auth-session-cleanup": async () => ({ deleted: await purgeEndedSessions(deps) }),
     "error-log-cleanup": async () => ({ deleted: await purgeOldErrors(deps) }),
+    "event-dispatch": async () => ({ ...(await events.dispatch()) }),
+    "event-cleanup": async () => ({ ...(await events.cleanup()) }),
   };
 }

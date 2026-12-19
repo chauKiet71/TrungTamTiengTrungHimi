@@ -107,6 +107,8 @@ export interface HealthInput {
   partitionLastDay: string | null;
   /** [VI] Số loại lỗi gặp trong 24 giờ qua. / [EN] Error groups seen in the last 24 hours. */
   recentErrorGroups: number;
+  /** [VI] Dead-letter chưa xử lý (G2-04). / [EN] Unresolved dead-letters (G2-04). */
+  deadLetters: { unresolved: number; oldestFailedAt: Date | null };
 }
 
 /** [VI] Khóa của từng mục trên ô. / [EN] Keys of the tile items. */
@@ -120,7 +122,8 @@ export type HealthItemKey =
   | "https"
   | "auditPartitions"
   | "jobs"
-  | "errors";
+  | "errors"
+  | "deadLetters";
 
 /** [VI] Một mục trên ô. / [EN] One tile item. */
 export interface HealthItem {
@@ -420,6 +423,31 @@ function errorsItem(groups: number): HealthItem {
       };
 }
 
+/** [VI] Dead-letter tồn quá chừng này thì đỏ (ADR-0003 mục 5). / [EN] Red once a dead-letter is this old. */
+export const DEAD_LETTER_CRITICAL_HOURS = 24;
+
+function deadLettersItem(stats: HealthInput["deadLetters"], now: Date): HealthItem {
+  const label = "Sự kiện xử lý lỗi";
+  if (stats.unresolved === 0) {
+    return { key: "deadLetters", label, level: "ok", summary: "Mọi sự kiện đều xử lý xong." };
+  }
+  const age = stats.oldestFailedAt ? now.getTime() - stats.oldestFailedAt.getTime() : 0;
+  const count = `${String(stats.unresolved)} sự kiện không xử lý được`;
+  return age > DEAD_LETTER_CRITICAL_HOURS * HOUR
+    ? {
+        key: "deadLetters",
+        label,
+        level: "critical",
+        summary: `${count}, có cái đã tồn ${formatSpan(age)}. Báo người kỹ thuật phát lại.`,
+      }
+    : {
+        key: "deadLetters",
+        label,
+        level: "warning",
+        summary: `${count}. Báo người kỹ thuật kiểm tra và phát lại.`,
+      };
+}
+
 /**
  * [VI] Tính tình trạng hệ thống từ nhịp chạy và số liệu. Mức chung là mức xấu nhất của các mục có số liệu; worker
  *      ngừng gửi số liệu thì chính mục "Tác vụ nền" đỏ, các mục tài nguyên chuyển "chưa có số liệu".
@@ -466,6 +494,7 @@ export function evaluateHealth(input: HealthInput): HealthReport {
     partitionItem(input.partitionLastDay, now),
     jobsItem(input),
     errorsItem(input.recentErrorGroups),
+    deadLettersItem(input.deadLetters, now),
   ];
 
   const worst = items.reduce<HealthLevel>(

@@ -12,6 +12,7 @@
     "./teachers": "./src/teachers/index.ts",
     "./teachers/client": "./src/teachers/client.ts",
     "./ops": "./src/ops/index.ts",
+    "./events": "./src/events/index.ts",
     "./courses": "./src/courses/index.ts",
     "./courses/client": "./src/courses/client.ts",
     "./classes": "./src/classes/index.ts",

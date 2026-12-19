@@ -83,3 +83,63 @@ export function checkEventPayload<T extends EventType>(type: T, payload: unknown
   if (!schema) throw new Error(`[events] thiếu hợp đồng / missing contract: ${type}`);
   return schema.parse(payload) as EventPayload<T>;
 }
+
+/**
+ * [VI] Kiểm một chuỗi có phải tên sự kiện trong danh mục không. / [EN] Whether a string is a catalogued event name.
+ * @req 11
+ */
+export function isEventType(value: string): value is EventType {
+  return Object.hasOwn(EVENT_CONTRACTS, value);
+}
+
+/** [VI] Phong bì sự kiện sai hợp đồng (tên lạ, version lạ, payload sai). / [EN] An envelope that breaks its contract. */
+export class EventContractError extends Error {
+  override name = "EventContractError";
+}
+
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * [VI] Đọc và kiểm phong bì nhận từ hàng đợi (dữ liệu thô từ Redis), theo hợp đồng của đúng version ghi trong phong
+ *      bì (không phải version đang phát: sự kiện cũ còn trong hàng đợi vẫn đọc được). Sai thì ném EventContractError,
+ *      không bao giờ trả dữ liệu chưa kiểm. Thông báo lỗi chỉ có tên trường, không có giá trị.
+ * [EN] Reads and checks an envelope taken from a queue (raw data from Redis) against the contract of the version it
+ *      carries (not the emitted one: old events still queued stay readable). Throws EventContractError on mismatch and
+ *      never returns unchecked data. Error messages name fields only, never values.
+ * @req 11
+ */
+export function parseEventEnvelope(raw: unknown): EventEnvelope {
+  const fail = (what: string): never => {
+    throw new EventContractError(`[events] phong bì sai / bad envelope: ${what}`);
+  };
+  if (typeof raw !== "object" || raw === null) return fail("not an object");
+  const value = raw as Record<string, unknown>;
+  const { eventId, type, version, aggregateId, occurredAt, actor, correlationId, payload } = value;
+  if (typeof eventId !== "string" || !UUID.test(eventId)) fail("eventId");
+  if (typeof type !== "string" || !isEventType(type)) return fail("type");
+  if (typeof version !== "number" || !Number.isInteger(version)) return fail("version");
+  if (typeof aggregateId !== "string" || !UUID.test(aggregateId)) fail("aggregateId");
+  if (typeof occurredAt !== "string" || !ISO_INSTANT.test(occurredAt)) fail("occurredAt");
+  if (typeof correlationId !== "string" || correlationId === "") fail("correlationId");
+  const who = actor as { kind?: unknown; id?: unknown } | null;
+  if (
+    typeof who !== "object" ||
+    who === null ||
+    (who.kind !== "user" && who.kind !== "system") ||
+    typeof who.id !== "string"
+  ) {
+    fail("actor");
+  }
+  const contracts: Partial<Record<number, z.ZodType>> = EVENT_CONTRACTS[type];
+  const schema = contracts[version];
+  if (!schema) return fail(`no contract for ${type}@${String(version)}`);
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    return fail(`payload (${parsed.error.issues.map((issue) => issue.path.join(".")).join(", ")})`);
+  }
+  return {
+    ...(value as unknown as EventEnvelope),
+    payload: parsed.data as EventPayload<EventType>,
+  };
+}

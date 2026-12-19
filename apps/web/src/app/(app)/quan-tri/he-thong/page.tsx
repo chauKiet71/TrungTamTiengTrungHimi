@@ -15,6 +15,7 @@ import {
   BACKUP_MAX_AGE_HOURS,
   CERT_CRITICAL_DAYS,
   CERT_WARNING_DAYS,
+  DEAD_LETTER_CRITICAL_HOURS,
   DISK_CRITICAL_PCT,
   DISK_WARNING_PCT,
   ERROR_RETENTION_DAYS,
@@ -63,6 +64,11 @@ const THRESHOLDS: readonly { item: string; warning: string; critical: string }[]
     item: "Hàng đợi công việc",
     warning: `Trên ${String(QUEUE_WARNING_PENDING)} việc chờ`,
     critical: "—",
+  },
+  {
+    item: "Sự kiện xử lý lỗi",
+    warning: "Có sự kiện không xử lý được",
+    critical: `Có sự kiện lỗi quá ${String(DEAD_LETTER_CRITICAL_HOURS)} giờ chưa xử lý`,
   },
   {
     item: "Sao lưu",

@@ -10,7 +10,7 @@
 import { ensureAuditPartitions, getAuditPartitionCoverage } from "@ttt/audit";
 import { can } from "@ttt/policy";
 import { toActor, type SessionView } from "../accounts";
-import { countPendingEvents } from "../kernel/queue-stats";
+import { countPendingEvents, deadLetterStats } from "../kernel/queue-stats";
 import type { DbClient } from "../kernel/runtime";
 import { evaluateHealth, ERROR_WINDOW_HOURS, type HealthReport } from "./health-rules";
 import type { JobName } from "./jobs";
@@ -123,10 +123,11 @@ export async function systemHealth(
 ): Promise<HealthReport | null> {
   if (!mayView(deps, session)) return null;
   const now = deps.now();
-  const [heartbeats, coverage, recentErrorGroups] = await Promise.all([
+  const [heartbeats, coverage, recentErrorGroups, deadLetters] = await Promise.all([
     repo.listHeartbeats(deps.db),
     getAuditPartitionCoverage(deps.db),
     repo.countErrorGroupsSince(deps.db, new Date(now.getTime() - ERROR_WINDOW_HOURS * HOUR_MS)),
+    deadLetterStats(deps.db),
   ]);
   return evaluateHealth({
     now,
@@ -134,6 +135,7 @@ export async function systemHealth(
     heartbeats,
     partitionLastDay: coverage.lastDay,
     recentErrorGroups,
+    deadLetters,
   });
 }
 

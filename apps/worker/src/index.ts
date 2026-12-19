@@ -1,12 +1,14 @@
 /**
- * [VI] Điểm khởi động worker. Hiện chạy các tác vụ định kỳ của G1-15 theo lịch trong `JOBS`: thu số liệu máy chủ mỗi
- *      phút, kiểm tra chứng chỉ HTTPS mỗi giờ, tạo partition audit, xóa phiên cũ, xóa nhật ký lỗi cũ mỗi đêm. Mỗi lần
- *      chạy ghi nhịp chạy vào JobHeartbeat cho ô "Tình trạng hệ thống". Sau này thêm outbox dispatcher (G2-04), nhắc
- *      học phí (G2-14), đối soát SePay (G2-17), dọn dữ liệu theo hạn lưu (G6-06), quét file (G5).
- * [EN] Worker entry point. Currently runs the G1-15 scheduled jobs per `JOBS`: host metrics every minute, HTTPS
- *      certificate check hourly, audit partitions, old session cleanup and old error cleanup nightly. Each run writes a
- *      heartbeat to JobHeartbeat for the system health tile. Later: outbox dispatcher (G2-04), tuition reminders
- *      (G2-14), SePay reconciliation (G2-17), retention cleanup (G6-06), file scanning (G5).
+ * [VI] Điểm khởi động worker. Chạy các tác vụ định kỳ theo lịch trong `JOBS` (G1-15): thu số liệu máy chủ mỗi phút,
+ *      kiểm tra chứng chỉ HTTPS mỗi giờ, tạo partition audit, xóa phiên cũ, xóa nhật ký lỗi cũ, dọn sự kiện cũ mỗi đêm.
+ *      Mỗi lần chạy ghi nhịp chạy vào JobHeartbeat cho ô "Tình trạng hệ thống". G2-04: phát sự kiện outbox (nghe
+ *      `outbox_new`, tự hỏi lại mỗi giây) và chạy consumer trên BullMQ. Sau này thêm nhắc học phí (G2-14), đối soát
+ *      SePay (G2-17), dọn dữ liệu theo hạn lưu (G6-06), quét file (G5).
+ * [EN] Worker entry point. Runs the scheduled jobs per `JOBS` (G1-15): host metrics every minute, HTTPS certificate
+ *      check hourly, audit partitions, old session/error/event cleanup nightly. Each run writes a heartbeat to
+ *      JobHeartbeat for the system health tile. G2-04: dispatches outbox events (listening to `outbox_new`, polling
+ *      every second) and runs consumers on BullMQ. Later: tuition reminders (G2-14), SePay reconciliation (G2-17),
+ *      retention cleanup (G6-06), file scanning (G5).
  * @req 9.1, 11, I.4, I.5, 8.1
  */
 import {
@@ -18,6 +20,10 @@ import {
   runJob,
   type JobName,
 } from "@ttt/domain/ops";
+import { consumerRoutes, dispatchPending, eventsRuntime, purgeOldEvents } from "@ttt/domain/events";
+import { createEventBus } from "./events/bus";
+import { createDispatcher } from "./events/dispatcher";
+import { CONSUMERS } from "./events/registry";
 import { createJobWork, readConfig } from "./jobs";
 import { isDue, type JobState } from "./schedule";
 import { createShutdown } from "./shutdown";
@@ -28,7 +34,24 @@ const TICK_MS = 30_000;
 installProcessErrorHandlers(opsRuntime, "worker");
 
 const deps = opsRuntime();
-const work = createJobWork(deps, readConfig());
+
+// [VI] G2-04: phát sự kiện outbox cho consumer qua BullMQ. Chưa có consumer nào thì không mở kết nối Redis nào.
+// [EN] G2-04: outbox events go to consumers through BullMQ. With no consumers, no Redis connection is opened.
+const eventsDeps = eventsRuntime();
+const routes = consumerRoutes(CONSUMERS);
+const redisUrl = process.env.REDIS_URL?.trim() ?? "";
+if (routes.all.length > 0 && redisUrl === "") {
+  throw new Error(
+    "[worker] thiếu REDIS_URL cho hàng đợi sự kiện / REDIS_URL missing for event queues",
+  );
+}
+const bus = createEventBus({ redisUrl, routes, deps: eventsDeps });
+const dispatch = () => dispatchPending(eventsDeps, routes, bus.enqueue);
+const dispatcher = createDispatcher({ dispatch, connectionString: process.env.DATABASE_URL });
+const work = createJobWork(deps, readConfig(), {
+  dispatch,
+  cleanup: () => purgeOldEvents(eventsDeps),
+});
 const states = new Map<JobName, JobState>(
   JOB_NAMES.map((job) => [job, { lastStartedAt: null, lastSuccessAt: null }]),
 );
@@ -89,9 +112,15 @@ async function start(): Promise<void> {
   };
   let timer: NodeJS.Timeout | undefined;
   loop();
-  // [VI] Bộ tắt chạy ngược thứ tự: dừng xem lịch và chờ tác vụ đang chạy trước, rồi mới đóng DB.
-  // [EN] Shutdown runs in reverse: stop ticking and await the running job first, then close the DB.
+  bus.startConsumers();
+  await dispatcher.start();
+  // [VI] Bộ tắt chạy ngược thứ tự: dừng xem lịch và chờ tác vụ đang chạy, dừng vòng phát, dừng consumer (chờ job đang
+  //      chạy), rồi mới đóng DB. Sự kiện chưa phát vẫn ở outbox, lần khởi động sau phát tiếp.
+  // [EN] Shutdown runs in reverse: stop ticking and await the running job, stop dispatching, stop consumers (awaiting
+  //      running jobs), then close the DB. Undispatched events stay in the outbox for the next start.
   shutdown.add(() => deps.db.$disconnect());
+  shutdown.add(() => bus.close());
+  shutdown.add(() => dispatcher.stop());
   shutdown.add(async () => {
     stopped = true;
     clearTimeout(timer);

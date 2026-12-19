@@ -3,7 +3,8 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  // [VI] index: tiến trình worker; cli-replay: lệnh phát lại sự kiện. / [EN] index: the worker; cli-replay: the replay command.
+  entry: ["src/index.ts", "src/cli-replay.ts"],
   format: ["esm"],
   platform: "node",
   target: "node24",

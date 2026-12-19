@@ -8,7 +8,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { checkEventPayload, CURRENT_VERSION, EVENT_CONTRACTS, type EventType } from "./index";
+import {
+  checkEventPayload,
+  CURRENT_VERSION,
+  EVENT_CONTRACTS,
+  EventContractError,
+  parseEventEnvelope,
+  type EventType,
+} from "./index";
 
 const contracts = Object.entries(EVENT_CONTRACTS).flatMap(([type, versions]) =>
   Object.entries(versions as Record<string, z.ZodObject>).map(
@@ -64,5 +71,34 @@ describe("hợp đồng sự kiện / event contracts", () => {
         reason: "Gia đình chuyển nhà",
       }),
     ).toThrow();
+  });
+
+  it("parseEventEnvelope nhận phong bì đúng, từ chối phong bì sai / accepts valid envelopes, rejects bad ones", () => {
+    const id = "0192f0c1-7a2b-7c3d-8e4f-0123456789ab";
+    const envelope = {
+      eventId: id,
+      type: "class.cancelled",
+      version: 1,
+      aggregateId: id,
+      occurredAt: "2026-12-19T03:00:00.000Z",
+      actor: { kind: "user", id },
+      correlationId: "req-1",
+      payload: { classId: id, cancelledOn: "2026-12-19" },
+    };
+    expect(parseEventEnvelope(envelope)).toEqual(envelope);
+    const bad = [
+      null,
+      { ...envelope, type: "class.exploded" },
+      { ...envelope, version: 9 },
+      { ...envelope, eventId: "1" },
+      { ...envelope, occurredAt: "19/12/2026" },
+      { ...envelope, actor: { kind: "robot", id } },
+      { ...envelope, payload: { classId: id, cancelledOn: "2026-12-19", note: "Nguyễn Văn A" } },
+    ];
+    for (const raw of bad) expect(() => parseEventEnvelope(raw)).toThrow(EventContractError);
+    // [VI] Lỗi chỉ nêu tên trường, không lộ giá trị. / [EN] Errors name fields, never values.
+    expect(() =>
+      parseEventEnvelope({ ...envelope, payload: { classId: "Nguyễn Văn A", cancelledOn: "x" } }),
+    ).toThrow(/payload \(classId, cancelledOn\)$/);
   });
 });

@@ -66,6 +66,7 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     beat("audit-partitions", { lastSuccessAt: ago(7 * 60) }),
     beat("auth-session-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("error-log-cleanup", { lastSuccessAt: ago(7 * 60) }),
+    beat("event-cleanup", { lastSuccessAt: ago(7 * 60) }),
   ];
   const replaced = new Map((over.beats ?? []).map((b) => [b.job, b]));
   return {
@@ -74,6 +75,7 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     heartbeats: beats.map((b) => replaced.get(b.job) ?? b),
     partitionLastDay: "2027-02-15",
     recentErrorGroups: 0,
+    deadLetters: { unresolved: 0, oldestFailedAt: null },
   };
 }
 
@@ -317,7 +319,7 @@ describe("evaluateHealth: worker and daily jobs", () => {
     );
     expect(failed.level).toBe("warning");
     expect(failed.summary).toContain("lỗi ở lần chạy gần nhất");
-    expect(item(healthy(), "jobs").summary).toBe("Cả 3 tác vụ hằng ngày chạy đúng hẹn.");
+    expect(item(healthy(), "jobs").summary).toBe("Cả 4 tác vụ hằng ngày chạy đúng hẹn.");
   });
 });
 
@@ -327,6 +329,21 @@ describe("evaluateHealth: application errors", () => {
     const some = item({ ...healthy(), recentErrorGroups: 2 }, "errors");
     expect(some.level).toBe("warning");
     expect(some.summary).toBe("2 loại lỗi trong 24 giờ qua.");
+  });
+});
+
+describe("evaluateHealth: dead-letters (G2-04)", () => {
+  it("is amber with unresolved dead-letters and red once one is older than 24 hours", () => {
+    expect(item(healthy(), "deadLetters").level).toBe("ok");
+    const fresh = item(
+      { ...healthy(), deadLetters: { unresolved: 2, oldestFailedAt: ago(60) } },
+      "deadLetters",
+    );
+    expect(fresh.level).toBe("warning");
+    expect(fresh.summary).toContain("2 sự kiện không xử lý được");
+    const stale = { ...healthy(), deadLetters: { unresolved: 1, oldestFailedAt: ago(25 * 60) } };
+    expect(item(stale, "deadLetters").level).toBe("critical");
+    expect(evaluateHealth(stale).critical).toContain("Sự kiện xử lý lỗi");
   });
 });
 

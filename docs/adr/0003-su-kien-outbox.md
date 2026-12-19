@@ -38,7 +38,7 @@ Dispatcher chạy trong `apps/worker`:
 3. Với mỗi consumer đã đăng ký cho đúng (`type`, `version`): thêm job vào hàng BullMQ của consumer đó với `jobId = <eventId>__<consumer>`. BullMQ không cho dấu `:` trong jobId. jobId cố định giúp BullMQ bỏ job trùng.
 4. Đặt `dispatchedAt = now()` rồi commit. Sự kiện không có consumer nào thì vẫn đánh dấu đã phát.
 - Nếu worker chết giữa bước 3 và 4 thì sự kiện được phát lại. Việc này chấp nhận được vì consumer idempotent.
-- Dispatcher ghi nhịp chạy vào `JobHeartbeat` (G1-15).
+- Dispatcher ghi nhịp chạy vào `JobHeartbeat` (G1-15). Cách làm (G2-04): vòng phát liên tục lo độ trễ; tác vụ lịch `event-dispatch` chạy mỗi phút, gọi cùng hàm phát và ghi nhịp. Hơn 10 phút không có nhịp thì ô "Tình trạng hệ thống" báo.
 
 ### 3. Nhận: consumer idempotent
 - Tên consumer: `<module>.<việc>`, ví dụ `tuition.createCharge`. Một consumer xử lý một loại sự kiện.
@@ -59,6 +59,7 @@ Dispatcher chạy trong `apps/worker`:
 - Bảng `DeadLetter`: `eventId`, `consumer`, `attempts`, `errorCode`, `errorMessage` (đã lọc, không có payload, không có dữ liệu cá nhân, theo 9.1), `firstFailedAt`, `lastFailedAt`, `resolvedAt`.
 - Ô "Tình trạng hệ thống" (9.1): có từ 1 dead-letter chưa xử lý thì vàng, có cái tồn quá 24 giờ thì đỏ.
 - Phát lại bằng `pnpm events:replay --event <id> --consumer <name>`. Lệnh chạy trong container worker và ghi audit. Không có giao diện, không có API.
+- Cách làm (G2-04): lệnh phát lại gọi consumer trực tiếp, không qua hàng đợi, nên có kết quả ngay. Consumer đã xử lý rồi thì không làm lại. Thành công thì đóng dead-letter; vẫn lỗi thì tăng `attempts`. Mỗi lần chạy ghi audit `event.replayed` (tác vụ hệ thống `worker.events-replay`). Trong container: `node dist/cli-replay.js --event <id> --consumer <name>`.
 
 ### 6. Quy tắc payload
 - **Chỉ được chứa:** ID (UUID), giá trị enum, số tiền (`amountVnd`, số nguyên đồng), số buổi, ngày (`YYYY-MM-DD` theo giờ Việt Nam), thời điểm (ISO, UTC).
@@ -79,7 +80,7 @@ Dispatcher chạy trong `apps/worker`:
 ### 9. Lưu và dọn
 - `Outbox` đã phát và `ConsumedEvent`: xóa sau 30 ngày (cùng hạn với nhật ký ứng dụng ở 8.1).
 - `DeadLetter`: giữ đến khi xử lý xong, sau đó giữ thêm 30 ngày.
-- Việc dọn do job retention (G6-06) làm. Riêng outbox thì dispatcher tự dọn từ G2-04.
+- Việc dọn do job retention (G6-06) làm. Riêng phần sự kiện thì worker tự dọn từ G2-04: tác vụ `event-cleanup` chạy 03:30 mỗi ngày, xóa outbox đã phát, `ConsumedEvent` và dead-letter đã xử lý quá 30 ngày.
 
 ### 10. Ngân sách độ trễ
 Từ webhook đến lúc trang HV đổi trạng thái phải ≤ 5 giây (13). Đường đi qua 2 bước outbox: `payment.matched` → `tuitionPayment.recorded` → realtime. Nhờ `NOTIFY`, mỗi bước dưới 1 giây. G2-16 phải có test đo độ trễ này.

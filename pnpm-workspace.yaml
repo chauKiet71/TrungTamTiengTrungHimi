@@ -41,6 +41,8 @@ catalog:
   react: 19.3.1
   react-dom: 19.3.1
   redis: ^6.4.0
+  # [VI] Hàng đợi job của consumer sự kiện (ADR-0003, G2-04). / [EN] Event consumer job queues (ADR-0003, G2-04).
+  bullmq: ^6.7.16
   server-only: ^0.0.1
   simple-git-hooks: ^2.14.0
   tailwindcss: 4.3.5

@@ -1,0 +1,16 @@
+/**
+ * [VI] Danh sách consumer sự kiện mà worker chạy (G2-04). Mỗi module nghiệp vụ khai báo consumer của mình bằng
+ *      `defineConsumer` và xuất từ index.ts; thêm vào đây khi module đó ra đời: `chat.syncClassMembers` (G3),
+ *      `tuition.createCharge`, `tuition.billOpenedClass` (G2 học phí)… Danh sách rỗng thì dispatcher vẫn chạy và đánh
+ *      dấu sự kiện đã phát.
+ * [EN] The event consumers the worker runs (G2-04). Each business module declares its consumers with `defineConsumer`
+ *      and exports them from its index.ts; add them here when that module lands: `chat.syncClassMembers` (G3),
+ *      `tuition.createCharge`, `tuition.billOpenedClass` (G2 tuition)… With an empty list the dispatcher still runs and
+ *      marks events dispatched.
+ * @req 11
+ * @see ADR-0003
+ */
+import type { EventConsumer } from "@ttt/domain/events";
+
+/** [VI] Mọi consumer đang chạy. / [EN] Every live consumer. */
+export const CONSUMERS: readonly EventConsumer[] = [];

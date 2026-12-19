@@ -51,6 +51,20 @@ export const JOBS = {
     schedule: { kind: "daily", at: "03:20" },
     lateAfterMinutes: 26 * 60,
   },
+  // [VI] G2-04: lượt phát sự kiện định kỳ (ghi nhịp chạy). Ngoài lượt này, worker còn phát ngay khi DB báo
+  //      `outbox_new` hoặc mỗi giây.
+  // [EN] G2-04: the periodic event dispatch sweep (records a heartbeat). Besides it, the worker dispatches as soon
+  //      as the DB signals `outbox_new`, or every second.
+  "event-dispatch": {
+    label: "Phát sự kiện cho các phần liên quan",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 10,
+  },
+  "event-cleanup": {
+    label: "Dọn sự kiện đã xử lý quá 30 ngày",
+    schedule: { kind: "daily", at: "03:30" },
+    lateAfterMinutes: 26 * 60,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */
