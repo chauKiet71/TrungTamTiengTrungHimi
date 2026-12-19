@@ -64,3 +64,91 @@ export async function lastReceivedAt(
   });
   return row?.receivedAt ?? null;
 }
+
+// ───────────── Giáo vụ xử lý giao dịch (G2-18) / Staff handling (G2-18) ─────────────
+
+const TRANSACTION_SELECT = {
+  id: true,
+  sepayId: true,
+  source: true,
+  direction: true,
+  amountVnd: true,
+  content: true,
+  referenceCode: true,
+  gateway: true,
+  accountNumber: true,
+  transactionAt: true,
+  status: true,
+  issue: true,
+  installmentId: true,
+  matchedVnd: true,
+  excessVnd: true,
+  receivedAt: true,
+  resolvedAt: true,
+  resolvedById: true,
+  matchedById: true,
+  resolution: true,
+  resolutionNote: true,
+  proposedById: true,
+  proposedAt: true,
+} as const;
+
+/** [VI] Một giao dịch đầy đủ. / [EN] One full transaction. */
+export function findTransaction(db: PaymentsDb, id: string) {
+  return db.bankTransaction.findUnique({ where: { id }, select: TRANSACTION_SELECT });
+}
+
+/** [VI] Giao dịch chưa xử lý xong theo trạng thái, mới trước. / [EN] Open transactions by status, newest first. */
+export function openTransactions(
+  db: PaymentsDb,
+  status: "UNMATCHED" | "NEEDS_REVIEW",
+  take: number,
+) {
+  return db.bankTransaction.findMany({
+    where: { status, resolvedAt: null },
+    orderBy: { transactionAt: "desc" },
+    select: TRANSACTION_SELECT,
+    take,
+  });
+}
+
+/** [VI] Đếm giao dịch chưa xử lý theo trạng thái. / [EN] Counts open transactions per status. */
+export function countOpen(db: PaymentsDb) {
+  return db.bankTransaction.groupBy({
+    by: ["status", "resolution"],
+    where: { status: { in: ["UNMATCHED", "NEEDS_REVIEW"] }, resolvedAt: null },
+    _count: { _all: true },
+  });
+}
+
+/** [VI] Giao dịch trong khoảng thời gian, cũ trước. / [EN] Transactions in a time range, oldest first. */
+export function transactionsBetween(db: PaymentsDb, from: Date, to: Date, take: number) {
+  return db.bankTransaction.findMany({
+    where: { transactionAt: { gte: from, lt: to } },
+    orderBy: { transactionAt: "asc" },
+    select: TRANSACTION_SELECT,
+    take,
+  });
+}
+
+/**
+ * [VI] Cập nhật nếu giao dịch còn đúng trạng thái đã đọc (chống hai người bấm cùng lúc). Trả số dòng đổi.
+ * [EN] Updates only if the row still has the state that was read (guards double clicks). Returns rows changed.
+ */
+export async function updateIfUnchanged(
+  db: PaymentsDb,
+  row: { id: string; status: string; excessVnd: bigint; resolution: string | null },
+  data: Prisma.BankTransactionUncheckedUpdateManyInput,
+): Promise<number> {
+  const result = await db.bankTransaction.updateMany({
+    where: {
+      id: row.id,
+      status: row.status as "UNMATCHED" | "NEEDS_REVIEW",
+      excessVnd: row.excessVnd,
+      resolvedAt: null,
+      resolution: row.resolution as "REFUND_PROPOSED" | null,
+    },
+    data,
+  });
+  return result.count;
+}

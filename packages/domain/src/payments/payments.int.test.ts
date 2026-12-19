@@ -25,9 +25,19 @@ import {
   type SessionView,
 } from "../accounts";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
+import { reminderHistory, tuitionRuntime } from "../tuition";
+import { notify } from "../notifications";
 import {
+  applyBankExcess,
+  assignBankTransaction,
+  bankTransactionDetail,
+  bankTransactionList,
+  bankTransactionsByDay,
   CODE_RE,
   codeForInstallment,
+  decideBankRefund,
+  dismissBankTransaction,
+  proposeBankRefund,
   formatVnStamp,
   ingestTransfer,
   installmentOfCode,
@@ -202,6 +212,7 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
       await learner(2, branchId, false),
       await learner(3, branchId, false),
       await learner(4, branchId, false),
+      await learner(5, branchId, false),
     );
     // [VI] Một Chủ TT để nhận cảnh báo webhook im lặng (G2-17). / [EN] An owner for the silence alert (G2-17).
     const owner = await db.user.create({
@@ -242,6 +253,9 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
     await db.course.deleteMany({ where: { id: courseId } });
     await db.student.deleteMany({ where: { id: { in: students } } });
     await db.notification.deleteMany({ where: { dedupeKey: { in: silenceKeys } } });
+    await db.notification.deleteMany({
+      where: { href: { in: banked.map((id) => `/quan-tri/hoc-phi/giao-dich/${id}`) } },
+    });
     await db.user.deleteMany({ where: { id: { in: users } } });
     if (settingsBefore) {
       const { id: _id, updatedAt: _at, ...rest } = settingsBefore;
@@ -530,6 +544,184 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
       expect(alerts[0]).toMatchObject({ kind: "GENERAL", href: "/quan-tri/hoc-phi/cai-dat" });
       // [VI] Hôm nay vẫn có webhook: không báo. / [EN] Webhooks arrived today: no alert.
       expect((await reconcileSepay(deps, null)).silent).toBe(false);
+    });
+  });
+  describe("staff handling (G2-18)", () => {
+    const ownerSession = (): SessionView => ({
+      ...staff,
+      user: {
+        ...staff.user,
+        id: ownerId,
+        roles: ["OWNER"],
+        grants: [{ role: "OWNER", branchId: null }],
+      },
+    });
+
+    it("assigns an unmatched transfer by hand, then applies the excess to the next installment", async () => {
+      const f = learners[5];
+      if (!f) throw new Error("no learner");
+      const [first, second] = f.installments;
+      const unmatched = await ingestTransfer(
+        deps,
+        transfer(2_000_000, "chuyen tien hoc"),
+        "WEBHOOK",
+      );
+      if (unmatched.status !== "unmatched") throw new Error("expected unmatched");
+      const id = unmatched.bankTransactionId;
+
+      const list = await bankTransactionList(deps, staff, "unmatched");
+      expect(list.ok && list.rows.some((row) => row.tx.id === id)).toBe(true);
+      const detail = await bankTransactionDetail(deps, staff, { id, search: "Em" });
+      expect(detail.ok && detail.detail.can.assign).toBe(true);
+      expect(detail.ok && detail.detail.choices.some((c) => c.installmentId === first)).toBe(true);
+      expect(await bankTransactionList(deps, learners[0]?.session ?? staff, "unmatched")).toEqual({
+        ok: false,
+        reason: "forbidden",
+      });
+
+      const assigned = await assignBankTransaction(deps, staff, {
+        bankTransactionId: id,
+        installmentId: first ?? "",
+      });
+      expect(assigned).toMatchObject({ ok: true, excessVnd: 500_000, partial: false });
+      expect(
+        await assignBankTransaction(deps, staff, {
+          bankTransactionId: id,
+          installmentId: first ?? "",
+        }),
+      ).toEqual({ ok: false, reason: "state" });
+      const row = await db.bankTransaction.findUniqueOrThrow({ where: { id } });
+      expect(row).toMatchObject({
+        status: "NEEDS_REVIEW",
+        issue: "OVERPAID",
+        installmentId: first,
+        matchedVnd: 1_500_000,
+        excessVnd: 500_000n,
+        matchedById: staff.user.id,
+      });
+      expect(
+        await db.auditLog.count({ where: { action: "payments.assigned", resourceId: id } }),
+      ).toBe(1);
+      const matched = await db.outbox.findFirstOrThrow({
+        where: { aggregateId: id, type: "payment.matched" },
+      });
+      expect(matched.payload).toMatchObject({ matchedBy: "manual" });
+
+      // [VI] Đợt của HV khác: từ chối. / [EN] Another student's installment is refused.
+      expect(
+        await applyBankExcess(deps, staff, {
+          bankTransactionId: id,
+          installmentId: learners[1]?.installments[1] ?? "",
+        }),
+      ).toEqual({ ok: false, reason: "other_student" });
+      const applied = await applyBankExcess(deps, staff, {
+        bankTransactionId: id,
+        installmentId: second ?? "",
+      });
+      expect(applied).toMatchObject({ ok: true, appliedVnd: 500_000, leftVnd: 0 });
+      expect(await db.bankTransaction.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        resolution: "APPLIED",
+        excessVnd: 0n,
+        matchedVnd: 2_000_000,
+        resolvedById: staff.user.id,
+      });
+      const payment = await db.tuitionPayment.findFirstOrThrow({
+        where: { installmentId: second },
+      });
+      expect(payment).toMatchObject({
+        amountVnd: 500_000,
+        method: "BANK_TRANSFER",
+        bankTransactionId: null,
+      });
+      expect(payment.note).toContain("Tiền thừa từ giao dịch");
+      const review = await bankTransactionList(deps, staff, "review");
+      expect(review.ok && review.rows.some((r) => r.tx.id === id)).toBe(false);
+    });
+
+    it("lets staff propose a refund and only an owner confirm it", async () => {
+      const paid = learners[2]?.installments[0] ?? "";
+      const code = await codeForInstallment(db, paid);
+      const closed = await ingestTransfer(deps, transfer(300_000, code), "WEBHOOK");
+      if (closed.status !== "needs_review") throw new Error("expected review");
+      const id = closed.bankTransactionId;
+      expect(await proposeBankRefund(deps, staff, { bankTransactionId: id, note: "ok" })).toEqual({
+        ok: false,
+        reason: "note_required",
+      });
+      expect(
+        await proposeBankRefund(deps, staff, {
+          bankTransactionId: id,
+          note: "Phụ huynh chuyển nhầm, xin hoàn lại",
+        }),
+      ).toEqual({ ok: true });
+      expect(
+        await db.notification.count({
+          where: { userId: ownerId, href: `/quan-tri/hoc-phi/giao-dich/${id}` },
+        }),
+      ).toBe(1);
+      expect(await decideBankRefund(deps, staff, { bankTransactionId: id, approve: true })).toEqual(
+        { ok: false, reason: "forbidden" },
+      );
+      const detail = await bankTransactionDetail(deps, ownerSession(), { id });
+      expect(detail.ok && detail.detail.can.decideRefund).toBe(true);
+      expect(
+        await decideBankRefund(deps, ownerSession(), { bankTransactionId: id, approve: true }),
+      ).toEqual({ ok: true });
+      expect(await db.bankTransaction.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        resolution: "REFUNDED",
+        resolvedById: ownerId,
+        proposedById: staff.user.id,
+      });
+    });
+
+    it("dismisses non-tuition money and lists the day's transactions", async () => {
+      const other = await ingestTransfer(deps, transfer(70_000, "tra tien an trua"), "WEBHOOK");
+      if (other.status !== "unmatched") throw new Error("expected unmatched");
+      const id = other.bankTransactionId;
+      expect(
+        await dismissBankTransaction(deps, staff, {
+          bankTransactionId: id,
+          note: "Tiền ăn trưa, không phải học phí",
+        }),
+      ).toEqual({ ok: true });
+      expect(await db.bankTransaction.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        status: "UNMATCHED",
+        resolution: "DISMISSED",
+      });
+      const list = await bankTransactionList(deps, staff, "unmatched");
+      expect(list.ok && list.rows.some((row) => row.tx.id === id)).toBe(false);
+
+      const day = await bankTransactionsByDay(deps, staff, {});
+      if (!day.ok) throw new Error("day failed");
+      expect(day.view.rows.some((row) => row.tx.id === id)).toBe(true);
+      expect(day.view.totals.inVnd).toBeGreaterThanOrEqual(70_000);
+      expect(day.view.totals.count).toBeGreaterThanOrEqual(1);
+    });
+
+    it("shows who was reminded and when", async () => {
+      const f = learners[5];
+      if (!f) throw new Error("no learner");
+      await notify(db, {
+        userIds: [f.userId],
+        kind: "TUITION_REMINDER",
+        title: "Sắp đến hạn học phí",
+        body: "Thử",
+        dedupeKey: `nhac:${f.installments[1] ?? ""}:2031-02-10`,
+      });
+      const history = await reminderHistory(tuitionRuntime(), staff);
+      if (!history.ok) throw new Error("history failed");
+      const row = history.rows.find(
+        (item) => item.dueOn === "2031-02-10" && item.installment?.seq === 2,
+      );
+      expect(row).toMatchObject({
+        recipient: "Thử CK hv5",
+        read: false,
+        installment: { count: 2 },
+      });
+      expect(await reminderHistory(tuitionRuntime(), f.session)).toEqual({
+        ok: false,
+        reason: "forbidden",
+      });
     });
   });
 });

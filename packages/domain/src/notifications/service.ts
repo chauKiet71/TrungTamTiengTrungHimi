@@ -123,6 +123,46 @@ export async function myNotifications(
   };
 }
 
+/** [VI] Một thông báo đã gửi, nhìn từ phía quản trị. / [EN] One sent notification, seen by admins. */
+export interface SentNotification {
+  id: string;
+  userId: string;
+  kind: NotificationKindId;
+  title: string;
+  dedupeKey: string | null;
+  createdAt: Date;
+  read: boolean;
+}
+
+/**
+ * [VI] Thông báo đã gửi theo loại (cho lịch sử nhắc học phí G2-18), 30 dòng/trang. Hàm nhận db: bên gọi tự kiểm
+ *      quyền.
+ * [EN] Sent notifications by kind (for the G2-18 reminder history), 30 per page. Takes the db: the caller checks
+ *      permissions.
+ * @req I.2, I.4
+ */
+export async function sentNotifications(
+  db: DbClient | TxClient,
+  input: { kinds: readonly NotificationKindId[]; older?: string | null },
+): Promise<{ items: SentNotification[]; older: string | null }> {
+  const take = NOTIFICATION_LIMITS.page;
+  const rows = await repo.listByKinds(db, input.kinds, take + 1, parseCursor(input.older));
+  const page = rows.slice(0, take);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      kind: row.kind,
+      title: row.title,
+      dedupeKey: row.dedupeKey,
+      createdAt: row.createdAt,
+      read: row.readAt !== null,
+    })),
+    older: rows.length > take && last ? cursorOf(last) : null,
+  };
+}
+
 /**
  * [VI] Số thông báo chưa đọc (chuông trên thanh trên). / [EN] Unread count (the top-bar bell).
  * @req 3K

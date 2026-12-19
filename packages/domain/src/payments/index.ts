@@ -2,10 +2,12 @@
  * [VI] API công khai của module payments (ADR-0002, G2-15): mã chuyển khoản theo đợt, VietQR, trạng thái đợt cho trang
  *      thanh toán của HV. G2-16: adapter SePay (đọc webhook, kiểm khóa) và `ingestTransfer` đối chiếu giao dịch.
  *      G2-17: client API SePay và `reconcileSepay` đối soát 15 phút/lần, cảnh báo webhook im lặng 3 ngày.
+ *      G2-18: Giáo vụ gán tay giao dịch chưa khớp, xử lý tiền thừa, bảng giao dịch theo ngày.
  *      `paymentsRuntime()` nối sẵn DB cho app.
  * [EN] Public API of the payments module (ADR-0002, G2-15): per-installment transfer codes, VietQR, installment status
  *      for the student payment page. G2-16: the SePay adapter (webhook parsing, key check) and `ingestTransfer`
  *      matching. G2-17: the SePay API client and `reconcileSepay` every 15 minutes, alerting on 3 silent days.
+ *      G2-18: staff assign unmatched transactions, handle excess, and see transactions per day.
  *      `paymentsRuntime()` wires the DB for apps.
  * @req I.5
  * @see ADR-0002
@@ -24,6 +26,26 @@ export {
 } from "./ingest-service";
 
 export { reconcileSepay, type ReconcileReport } from "./reconcile-service";
+export {
+  applyBankExcess,
+  assignBankTransaction,
+  BANK_REVIEW_LIMITS,
+  bankReviewCounts,
+  bankTransactionDetail,
+  bankTransactionList,
+  bankTransactionsByDay,
+  decideBankRefund,
+  dismissBankTransaction,
+  proposeBankRefund,
+  type ApplyResult,
+  type AssignResult,
+  type BankDayView,
+  type BankListRow,
+  type BankReviewCounts,
+  type BankReviewFailure,
+  type BankTransactionDetail,
+  type BankTransactionView,
+} from "./review-service";
 export {
   createSepayApi,
   SEPAY_API_URL,

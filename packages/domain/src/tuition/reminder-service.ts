@@ -17,13 +17,14 @@
  * @req I.4, I.1, 9.1
  * @see ADR-0002
  */
-import { accountSummaries } from "../accounts";
+import { can } from "@ttt/policy";
+import { accountSummaries, toActor, userDisplayNames, type SessionView } from "../accounts";
 import { classNamesById } from "../classes";
-import { notify } from "../notifications";
+import { notify, sentNotifications } from "../notifications";
 import { studentBriefs } from "../students";
 import { reminderDecision, reminderKey, reminderText, reminderWindow } from "./reminder-rules";
 import * as repo from "./repo";
-import { loadSettings, type TuitionDeps } from "./service";
+import { installmentBrief, loadSettings, type InstallmentBrief, type TuitionDeps } from "./service";
 
 /** [VI] Trang học phí của HV. / [EN] The student's tuition page. */
 const MY_TUITION_PAGE = "/hoc-phi";
@@ -109,4 +110,84 @@ export async function runTuitionReminders(
     else result.alreadySent += 1;
   }
   return result;
+}
+
+// ───────────── Lịch sử nhắc (G2-18) / Reminder history (G2-18) ─────────────
+
+/** [VI] Một lần nhắc đã gửi. / [EN] One sent reminder. */
+export interface ReminderHistoryRow {
+  id: string;
+  sentAt: Date;
+  /** [VI] Tên người nhận (HV). / [EN] Recipient (student) name. */
+  recipient: string;
+  title: string;
+  read: boolean;
+  /** [VI] Đợt được nhắc (null nếu đợt không còn). / [EN] The reminded installment (null if gone). */
+  installment: Pick<InstallmentBrief, "chargeId" | "className" | "seq" | "count"> | null;
+  /** [VI] Hạn tại lúc nhắc, "YYYY-MM-DD". / [EN] The due date when reminded. */
+  dueOn: string | null;
+}
+
+const KEY_RE = /^nhac:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i;
+
+/**
+ * [VI] Lịch sử nhắc học phí cho Chủ TT, Giáo vụ: ai đã được nhắc, lúc nào, cho đợt nào, đã đọc chưa. 30 dòng/trang,
+ *      mới trước. Người khác nhận "forbidden".
+ * [EN] Tuition reminder history for owners and staff: who was reminded, when, for which installment, read or not.
+ *      30 rows a page, newest first. Others get "forbidden".
+ * @req I.2, I.4
+ */
+export async function reminderHistory(
+  deps: TuitionDeps,
+  session: SessionView,
+  input: { older?: string | null } = {},
+): Promise<
+  | { ok: true; rows: ReminderHistoryRow[]; older: string | null }
+  | { ok: false; reason: "forbidden" }
+> {
+  if (!can(toActor(session, deps.now()), "charge.manage").allowed) {
+    return { ok: false, reason: "forbidden" };
+  }
+  const page = await sentNotifications(deps.db, {
+    kinds: ["TUITION_REMINDER", "TUITION_OVERDUE"],
+    older: input.older ?? null,
+  });
+  const keys = new Map(
+    page.items.map((item) => [item.id, KEY_RE.exec(item.dedupeKey ?? "")] as const),
+  );
+  const installmentIds = [
+    ...new Set([...keys.values()].flatMap((match) => (match?.[1] ? [match[1]] : []))),
+  ];
+  const [names, briefs] = await Promise.all([
+    userDisplayNames(
+      deps.db,
+      page.items.map((item) => item.userId),
+    ),
+    Promise.all(installmentIds.map((id) => installmentBrief(deps.db, id))),
+  ]);
+  const byId = new Map(briefs.flatMap((brief) => (brief ? [[brief.id, brief] as const] : [])));
+  return {
+    ok: true,
+    older: page.older,
+    rows: page.items.map((item) => {
+      const match = keys.get(item.id);
+      const brief = match?.[1] ? byId.get(match[1]) : undefined;
+      return {
+        id: item.id,
+        sentAt: item.createdAt,
+        recipient: names.get(item.userId) ?? "—",
+        title: item.title,
+        read: item.read,
+        installment: brief
+          ? {
+              chargeId: brief.chargeId,
+              className: brief.className,
+              seq: brief.seq,
+              count: brief.count,
+            }
+          : null,
+        dueOn: match?.[2] ?? null,
+      };
+    }),
+  };
 }

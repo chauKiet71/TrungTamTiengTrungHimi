@@ -22,12 +22,19 @@ export {
   type ReminderDecision,
   type ReminderSettings,
 } from "./reminder-rules";
-export { runTuitionReminders, type ReminderRunResult } from "./reminder-service";
+export {
+  reminderHistory,
+  runTuitionReminders,
+  type ReminderHistoryRow,
+  type ReminderRunResult,
+} from "./reminder-service";
 export {
   BankPaymentConflict,
   paymentReceivedText,
   recordBankPayment,
   type BankPaymentOutcome,
+  openInstallmentChoices,
+  type InstallmentChoice,
 } from "./bank-payment-service";
 export {
   DISCOUNT_KINDS,

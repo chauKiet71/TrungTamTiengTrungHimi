@@ -97,3 +97,39 @@ export async function markAllRead(db: NotificationsDb, userId: string, at: Date)
     await db.notification.updateMany({ where: { userId, readAt: null }, data: { readAt: at } })
   ).count;
 }
+
+/**
+ * [VI] Thông báo theo loại của mọi người (lịch sử nhắc học phí G2-18), mới trước.
+ * [EN] Notifications of some kinds across all users (tuition reminder history, G2-18), newest first.
+ */
+export function listByKinds(
+  db: NotificationsDb,
+  kinds: readonly PreparedNotification["kind"][],
+  take: number,
+  before: { createdAt: Date; id: string } | null,
+) {
+  return db.notification.findMany({
+    where: {
+      kind: { in: [...kinds] },
+      ...(before
+        ? {
+            OR: [
+              { createdAt: { lt: before.createdAt } },
+              { createdAt: before.createdAt, id: { lt: before.id } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take,
+    select: {
+      id: true,
+      userId: true,
+      kind: true,
+      title: true,
+      dedupeKey: true,
+      createdAt: true,
+      readAt: true,
+    },
+  });
+}

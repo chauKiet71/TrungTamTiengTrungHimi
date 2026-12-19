@@ -1,12 +1,15 @@
 /**
- * [VI] Trang "Học phí" của Chủ TT và Giáo vụ (I.2, G2-07): ba ô số (còn phải thu, quá hạn, chờ duyệt), ô tìm theo tên
+ * [VI] Trang "Học phí" của Chủ TT và Giáo vụ (I.2, G2-07): bốn ô số (còn phải thu, quá hạn, chờ duyệt, giao dịch ngân
+ *      hàng cần xem — G2-18), nút "Lịch sử nhắc", ô tìm theo tên
  *      hoặc mã HV, các thẻ Còn nợ (hạn gần trước) · Quá hạn · Đã đóng đủ · Đã hủy · Chờ duyệt. Mỗi dòng mở trang khoản
  *      thu để thu tiền mặt, gia hạn, giảm giá. Thẻ "Chờ duyệt" có nút Duyệt/Từ chối cho Chủ TT. Người khác nhận 404.
- * [EN] The owners'/staff "Tuition" page (I.2, G2-07): three figures (owed, overdue, awaiting approval), a search by
+ * [EN] The owners'/staff "Tuition" page (I.2, G2-07): four figures (owed, overdue, awaiting approval, bank
+ *      transactions to review — G2-18), a "Reminder history" link, a search by
  *      student name or code, and tabs Open (nearest due first) · Overdue · Paid · Void · Approvals. Each row opens the
  *      charge to record cash, extend or discount. The approvals tab has Approve/Reject for owners. Others get a 404.
  * @req I.1, I.2, I.4, 7, 10
  */
+import { bankReviewCounts, paymentsRuntime } from "@ttt/domain/payments";
 import {
   approvalQueue,
   debtList,
@@ -18,7 +21,9 @@ import { Avatar, Badge, buttonClass, cx, FIELD_CLASS, NoticeBox } from "@ttt/ui"
 import {
   AlarmClock,
   ArrowLeft,
+  Banknote,
   ChevronRight,
+  History,
   Hourglass,
   Search,
   Settings,
@@ -31,6 +36,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FilterChips, PageLink } from "@/components/list-controls";
 import { DecideButtons } from "@/components/tuition/charge-actions";
+import { BANK_PAGE, REMINDER_HISTORY_PAGE } from "@/lib/bank-transaction-messages";
 import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 import { TUITION_SETTINGS_PAGE } from "@/lib/tuition-settings-messages";
@@ -100,6 +106,9 @@ async function TuitionScreen({ searchParams }: PageProps<"/quan-tri/hoc-phi">) {
   const today = vnDay(new Date());
   const counts = list.counts;
   const isOwner = session.user.roles.includes("OWNER");
+  // [VI] G2-18: giao dịch ngân hàng cần Giáo vụ xem. / [EN] G2-18: bank transactions staff should look at.
+  const bank = await bankReviewCounts(paymentsRuntime(), session);
+  const bankOpen = bank ? bank.unmatched + bank.review : 0;
 
   return (
     <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
@@ -112,15 +121,24 @@ async function TuitionScreen({ searchParams }: PageProps<"/quan-tri/hoc-phi">) {
       </Link>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-3xl leading-tight">Học phí</h1>
-        {isOwner ? (
+        <div className="flex flex-wrap gap-2">
           <Link
-            href={TUITION_SETTINGS_PAGE}
+            href={REMINDER_HISTORY_PAGE}
             className={buttonClass({ variant: "secondary", size: "sm" })}
           >
-            <Settings className="size-4" aria-hidden />
-            Cài đặt học phí
+            <History className="size-4" aria-hidden />
+            Lịch sử nhắc
           </Link>
-        ) : null}
+          {isOwner ? (
+            <Link
+              href={TUITION_SETTINGS_PAGE}
+              className={buttonClass({ variant: "secondary", size: "sm" })}
+            >
+              <Settings className="size-4" aria-hidden />
+              Cài đặt học phí
+            </Link>
+          ) : null}
+        </div>
       </div>
       <p className="mt-2 max-w-prose text-muted">
         Khoản thu tự tạo khi HV vào lớp đang học. Bấm một dòng để thu tiền mặt, gia hạn hoặc giảm
@@ -133,7 +151,7 @@ async function TuitionScreen({ searchParams }: PageProps<"/quan-tri/hoc-phi">) {
         </div>
       ) : null}
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Figure
           icon={Wallet}
           label="Còn phải thu"
@@ -156,6 +174,18 @@ async function TuitionScreen({ searchParams }: PageProps<"/quan-tri/hoc-phi">) {
           note={isOwner ? "yêu cầu cần bạn duyệt" : "yêu cầu chờ Chủ TT"}
           tone={counts.approvals > 0 ? "warning" : undefined}
           href={tuitionHref("approvals")}
+        />
+        <Figure
+          icon={Banknote}
+          label="Giao dịch cần xem"
+          value={String(bankOpen)}
+          note={
+            bank && bank.refundPending > 0
+              ? `${String(bank.refundPending)} đề xuất hoàn chờ duyệt`
+              : "chưa khớp hoặc chuyển thừa"
+          }
+          tone={bankOpen > 0 ? "warning" : undefined}
+          href={BANK_PAGE}
         />
       </div>
 

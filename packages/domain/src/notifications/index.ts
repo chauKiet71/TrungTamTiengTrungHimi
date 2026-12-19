@@ -26,12 +26,14 @@ export {
   myNotifications,
   notify,
   openNotification,
+  sentNotifications,
   unreadNotificationCount,
   type MyNotificationsView,
   type NotificationChannel,
   type NotificationView,
   type NotificationsDeps,
   type OpenNotificationResult,
+  type SentNotification,
 } from "./service";
 
 /**

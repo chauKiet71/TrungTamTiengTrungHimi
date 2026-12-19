@@ -14,6 +14,7 @@ import { isAdminRole, type Role } from "@ttt/shared";
 import type { CommandItem } from "@ttt/ui";
 import {
   Activity,
+  Banknote,
   Bell,
   BookMarked,
   CalendarDays,
@@ -21,9 +22,11 @@ import {
   ClipboardCheck,
   FileSignature,
   GraduationCap,
+  History,
   Home,
   ImageIcon,
   Library,
+  type LucideIcon,
   Monitor,
   Moon,
   Presentation,
@@ -35,7 +38,6 @@ import {
   UserRound,
   Users,
   Wallet,
-  type LucideIcon,
 } from "lucide-react";
 
 /** [VI] Một mục menu. / [EN] One menu item. */
@@ -223,6 +225,24 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: Wallet,
             href: "/quan-tri/hoc-phi?tab=cho-duyet",
             keywords: "hoc phi cong no giam gia huy khoan thu cho duyet",
+          },
+          {
+            // [VI] G2-18: giao dịch ngân hàng chưa khớp, cần xử lý. / [EN] G2-18: unmatched/needs-review transactions.
+            id: "action:bank-transactions",
+            label: "Giao dịch ngân hàng",
+            group: "Thao tác",
+            icon: Banknote,
+            href: "/quan-tri/hoc-phi/giao-dich",
+            keywords:
+              "giao dich ngan hang chua khop can xu ly chuyen khoan thua hoan tien sepay sao ke",
+          },
+          {
+            id: "action:reminder-history",
+            label: "Lịch sử nhắc học phí",
+            group: "Thao tác",
+            icon: History,
+            href: "/quan-tri/hoc-phi/lich-su-nhac",
+            keywords: "lich su nhac hoc phi da nhac ai luc nao",
           },
           {
             id: "action:parental-consent",

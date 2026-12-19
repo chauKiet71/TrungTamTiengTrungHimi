@@ -947,9 +947,9 @@ model Installment {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  charge      Charge           @relation(fields: [chargeId], references: [id], onDelete: Cascade)
-  payments    TuitionPayment[]
-  paymentCode PaymentCode?
+  charge           Charge            @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  payments         TuitionPayment[]
+  paymentCode      PaymentCode?
   bankTransactions BankTransaction[]
 
   @@unique([chargeId, seq])
@@ -1233,31 +1233,47 @@ enum BankTransactionIssue {
   CANCELLED_CHARGE
 }
 
+/// [VI] Cách Giáo vụ xử lý giao dịch (G2-18): trừ vào đợt khác, đề xuất hoàn (chờ Chủ TT), đã hoàn, không phải học phí.
+/// [EN] How staff handled a transaction (G2-18): applied elsewhere, refund proposed (awaiting an owner), refunded,
+///      not tuition money.
+enum BankTransactionResolution {
+  APPLIED
+  REFUND_PROPOSED
+  REFUNDED
+  DISMISSED
+}
+
 /// [VI] Một giao dịch ngân hàng nhận từ SePay (I.5, G2-16): giữ nguyên dữ liệu thô để đối soát, mỗi mã giao dịch SePay
 ///      chỉ một dòng (bỏ trùng). Khớp mã thì ghi số tiền vào đợt (`matchedVnd`), phần thừa (`excessVnd`) chờ Giáo vụ.
 /// [EN] One bank transaction received from SePay (I.5, G2-16): the raw data is kept for reconciliation, one row per
 ///      SePay transaction id (deduplicated). When the code matches, `matchedVnd` goes to the installment and any excess
 ///      (`excessVnd`) waits for staff.
 model BankTransaction {
-  id            String                @id @default(uuid(7)) @db.Uuid
-  sepayId       BigInt                @unique
-  source        BankTransactionSource
-  direction     BankTransferDirection
-  amountVnd     BigInt
-  content       String                @db.VarChar(1000)
-  referenceCode String?               @db.VarChar(100)
-  gateway       String                @db.VarChar(100)
-  accountNumber String                @db.VarChar(40)
-  transactionAt DateTime              @db.Timestamptz(3)
-  raw           Json
-  status        BankTransactionStatus
-  issue         BankTransactionIssue?
-  installmentId String?               @db.Uuid
-  matchedVnd    Int                   @default(0)
-  excessVnd     BigInt                @default(0)
-  receivedAt    DateTime              @default(now()) @db.Timestamptz(3)
-  resolvedAt    DateTime?             @db.Timestamptz(3)
-  resolvedById  String?               @db.Uuid
+  id             String                     @id @default(uuid(7)) @db.Uuid
+  sepayId        BigInt                     @unique
+  source         BankTransactionSource
+  direction      BankTransferDirection
+  amountVnd      BigInt
+  content        String                     @db.VarChar(1000)
+  referenceCode  String?                    @db.VarChar(100)
+  gateway        String                     @db.VarChar(100)
+  accountNumber  String                     @db.VarChar(40)
+  transactionAt  DateTime                   @db.Timestamptz(3)
+  raw            Json
+  status         BankTransactionStatus
+  issue          BankTransactionIssue?
+  installmentId  String?                    @db.Uuid
+  matchedVnd     Int                        @default(0)
+  excessVnd      BigInt                     @default(0)
+  receivedAt     DateTime                   @default(now()) @db.Timestamptz(3)
+  resolvedAt     DateTime?                  @db.Timestamptz(3)
+  resolvedById   String?                    @db.Uuid
+  /// [VI] Giáo vụ gán tay (null = tự khớp). / [EN] Staff who assigned it by hand (null = auto-matched).
+  matchedById    String?                    @db.Uuid
+  resolution     BankTransactionResolution?
+  resolutionNote String?                    @db.VarChar(300)
+  proposedById   String?                    @db.Uuid
+  proposedAt     DateTime?                  @db.Timestamptz(3)
 
   installment Installment? @relation(fields: [installmentId], references: [id], onDelete: SetNull)
 

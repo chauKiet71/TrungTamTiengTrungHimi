@@ -138,7 +138,7 @@ export interface InstallmentBrief {
  * @req I.5
  */
 export async function installmentBrief(
-  db: DbClient,
+  db: DbClient | TxClient,
   installmentId: string,
 ): Promise<InstallmentBrief | null> {
   if (!isUuid(installmentId)) return null;
