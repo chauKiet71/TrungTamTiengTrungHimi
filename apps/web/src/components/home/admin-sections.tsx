@@ -27,6 +27,7 @@ import {
   Banknote,
   BookOpen,
   CalendarDays,
+  CalendarOff,
   ChevronRight,
   ClipboardCheck,
   GraduationCap,
@@ -47,6 +48,7 @@ import { DecideButtons } from "@/components/tuition/charge-actions";
 import { CONFIRM_PAGE } from "@/lib/attendance-messages";
 import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction-messages";
 import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
+import { HOLIDAYS_PAGE } from "@/lib/holiday-messages";
 import { monthTrend, rateText, rateTone, vnMonthLabel } from "@/lib/home-messages";
 import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
 import { TIMETABLE_PAGE } from "@/lib/schedule-messages";
@@ -237,8 +239,22 @@ export function todayTasks(input: {
   overdue: number | null;
   photos: number | null;
   consent: number | null;
+  /** [VI] Buổi rơi vào ngày nghỉ chưa dời (G2-19). / [EN] Sessions on days off not yet moved (G2-19). */
+  holidays?: number | null;
 }): TodayTask[] {
   const tasks: TodayTask[] = [];
+  if (input.holidays) {
+    tasks.push({
+      key: "holidays",
+      icon: CalendarOff,
+      title: "Buổi rơi vào ngày nghỉ",
+      body: `${String(input.holidays)} buổi học trùng ngày nghỉ, cần dời trước khi lớp học`,
+      count: input.holidays,
+      href: HOLIDAYS_PAGE,
+      action: "Dời buổi",
+      urgent: true,
+    });
+  }
   if (input.confirm && input.confirm.ready + input.confirm.blocked > 0) {
     tasks.push({
       key: "confirm",

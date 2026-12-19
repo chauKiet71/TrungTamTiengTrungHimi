@@ -89,6 +89,7 @@ export const modelOwner = {
   Receipt: "tuition",
   PaymentCode: "payments",
   BankTransaction: "payments",
+  Holiday: "holidays",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

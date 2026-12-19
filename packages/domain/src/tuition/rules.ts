@@ -23,13 +23,17 @@ export interface TuitionSettingsData {
   reminderHour: number;
   cashEnabled: boolean;
   onlineEnabled: boolean;
+  /** [VI] Hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp (mục S, G2-19). / [EN] Shift due dates off holidays. */
+  shiftDueOnHolidays: boolean;
 }
 
 /**
  * [VI] Mặc định khi Chủ TT chưa cài: thu một đợt, hạn 7 ngày sau ngày bắt đầu tính phí, Giáo vụ tự giảm tối đa 10%,
- *      không gợi ý mức giảm, nhắc trước 3 ngày lúc 8:00, nhận tiền mặt, chưa bật chuyển khoản.
+ *      không gợi ý mức giảm, nhắc trước 3 ngày lúc 8:00, nhận tiền mặt, chưa bật chuyển khoản, hạn rơi vào ngày nghỉ thì
+ *      lùi.
  * [EN] Defaults until the owner sets them: one installment due 7 days after billing starts, staff may discount up to
- *      10%, no suggested discounts, remind 3 days ahead at 8:00, cash accepted, transfers off.
+ *      10%, no suggested discounts, remind 3 days ahead at 8:00, cash accepted, transfers off, due dates on days off
+ *      shifted.
  */
 export const TUITION_DEFAULTS: TuitionSettingsData = {
   installmentCount: 1,
@@ -43,6 +47,7 @@ export const TUITION_DEFAULTS: TuitionSettingsData = {
   reminderHour: 8,
   cashEnabled: true,
   onlineEnabled: false,
+  shiftDueOnHolidays: true,
 };
 
 /** [VI] Giới hạn nhập liệu và trang. / [EN] Input and paging limits. */

@@ -247,6 +247,7 @@ export type ScheduleFailure =
         | "finished"
         | "not_cancelled"
         | "has_makeup"
+        | "no_suggestion"
         | "unavailable";
     };
 
@@ -279,6 +280,12 @@ export function noticeForScheduleFailure(failure: ScheduleFailure): Notice {
       return { tone: "warning", title: "Chỉ xếp dạy bù cho buổi đã báo nghỉ." };
     case "has_makeup":
       return { tone: "info", title: "Buổi này đã có buổi dạy bù.", body: "Tải lại trang để xem." };
+    case "no_suggestion":
+      return {
+        tone: "warning",
+        title: "Chưa tìm được giờ đề xuất.",
+        body: "Mở trang buổi học và bấm “Dời buổi” để chọn giờ bằng tay.",
+      };
     case "conflict":
       return {
         tone: "warning",

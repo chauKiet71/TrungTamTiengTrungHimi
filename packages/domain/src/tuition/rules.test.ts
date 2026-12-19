@@ -164,6 +164,7 @@ describe("settings form (G2-12)", () => {
     reminderHour: "8",
     cashEnabled: true,
     onlineEnabled: false,
+    shiftDueOnHolidays: true,
   };
 
   it("accepts sane values and keeps the toggles", () => {
@@ -181,7 +182,13 @@ describe("settings form (G2-12)", () => {
         reminderHour: 8,
         cashEnabled: true,
         onlineEnabled: false,
+        shiftDueOnHolidays: true,
       },
+    });
+    // [VI] G2-19: bỏ tick thì tắt lùi hạn. / [EN] G2-19: unticked turns due-date shifting off.
+    expect(parseSettings({ ...good, shiftDueOnHolidays: false })).toMatchObject({
+      ok: true,
+      value: { shiftDueOnHolidays: false },
     });
   });
 

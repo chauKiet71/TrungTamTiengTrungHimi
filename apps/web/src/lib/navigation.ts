@@ -18,6 +18,7 @@ import {
   Bell,
   BookMarked,
   CalendarDays,
+  CalendarOff,
   CalendarPlus,
   ClipboardCheck,
   FileSignature,
@@ -217,6 +218,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: ClipboardCheck,
             href: "/quan-tri/xac-nhan-buoi",
             keywords: "xac nhan buoi day diem danh luong giao vien",
+          },
+          {
+            // [VI] G2-19: lịch nghỉ lễ, dời buổi rơi vào ngày nghỉ. / [EN] G2-19: days off, moving sessions on them.
+            id: "action:holidays",
+            label: "Ngày nghỉ lễ",
+            group: "Thao tác",
+            icon: CalendarOff,
+            href: "/quan-tri/ngay-nghi",
+            keywords: "ngay nghi le tet gio to am lich doi buoi hoc nghi rieng",
           },
           {
             id: "action:tuition-approvals",

@@ -16,9 +16,11 @@ import { TUITION_CONSUMERS } from "@ttt/domain/tuition";
 
 /**
  * [VI] Mọi consumer đang chạy. `tuition.createCharge`, `tuition.billOpenedClass` có từ G2-07;
- *      `notifications.notifyOwners`, `notifications.photoReviewed` từ G2-13.
+ *      `notifications.notifyOwners`, `notifications.photoReviewed` từ G2-13; `tuition.shiftDueDates`,
+ *      `notifications.notifyClass`, `notifications.holidayAdded` từ G2-19.
  * [EN] Every live consumer. `tuition.createCharge` and `tuition.billOpenedClass` arrived with G2-07;
- *      `notifications.notifyOwners` and `notifications.photoReviewed` with G2-13.
+ *      `notifications.notifyOwners` and `notifications.photoReviewed` with G2-13; `tuition.shiftDueDates`,
+ *      `notifications.notifyClass` and `notifications.holidayAdded` with G2-19.
  */
 export const CONSUMERS: readonly EventConsumer[] = [
   ...TUITION_CONSUMERS,

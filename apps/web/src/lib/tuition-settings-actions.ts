@@ -72,6 +72,7 @@ export async function saveTuitionSettingsAction(
   const input: SettingsInput = {
     cashEnabled: form.get("cashEnabled") === "on",
     onlineEnabled: form.get("onlineEnabled") === "on",
+    shiftDueOnHolidays: form.get("shiftDueOnHolidays") === "on",
   };
   for (const key of SETTINGS_NUMBER_FIELDS) input[key] = field(form, key);
   let result: Awaited<ReturnType<typeof updateTuitionSettings>>;

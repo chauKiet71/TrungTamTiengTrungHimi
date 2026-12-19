@@ -25,9 +25,11 @@ import { toActor, type SessionView } from "../accounts";
 import { emitEvent } from "../kernel/events";
 import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import { vnToday } from "../kernel/vn";
+import { daysOffBetween, shiftIsoDay } from "../holidays";
 import * as repo from "./repo";
 import {
   findClashes,
+  isoDate,
   parseReason,
   parseSessionTime,
   planSessions,
@@ -53,6 +55,8 @@ export type ScheduleSession = repo.SessionRow;
 
 const Uuid = z.uuid();
 const MAX_LESSONS = 300;
+/** [VI] Xem trước ngày nghỉ bao xa khi đề xuất giờ. / [EN] How far ahead days off are read for suggestions. */
+export const HOLIDAY_LOOKAHEAD_DAYS = 120;
 
 // ───────────── 1. Cho classes / For classes ─────────────
 
@@ -210,6 +214,15 @@ async function othersFor(
 }
 
 /**
+ * [VI] Chỗ trùng GV/phòng của một buổi dự kiến với mọi buổi còn diễn ra khác (G2-19: lọc giờ đề xuất).
+ * [EN] Teacher/room clashes of one candidate with every other live session (G2-19: filters suggestions).
+ * @req 3E, S
+ */
+export async function clashesOf(db: repo.ScheduleDb, candidate: Booking): Promise<Clash[]> {
+  return findClashes([candidate], await othersFor(db, [candidate], null));
+}
+
+/**
  * [VI] Xem trước chỗ trùng nếu lưu lịch lớp này: các buổi sẽ xếp từ lúc này trở đi so với buổi của lớp khác (cùng GV
  *      hoặc cùng phòng). Buổi đã qua không cảnh báo.
  * [EN] Previews clashes if this class schedule were saved: sessions to be planned from now on, compared with other
@@ -327,7 +340,14 @@ export type SessionActionResult =
   | { ok: true; sessionId: string }
   | {
       ok: false;
-      reason: "forbidden" | "not_found" | "conflict" | "finished" | "not_cancelled" | "has_makeup";
+      reason:
+        | "forbidden"
+        | "not_found"
+        | "conflict"
+        | "finished"
+        | "not_cancelled"
+        | "has_makeup"
+        | "no_suggestion";
     }
   | { ok: false; reason: "invalid"; errors: Record<string, ScheduleFieldIssue> }
   | { ok: false; reason: "clashes"; clashes: Clash[] };
@@ -422,6 +442,29 @@ export async function moveSession(
   if (!mayManageSchedule(deps, session)) return { ok: false, reason: "forbidden" };
   const row = await findSession(deps.db, input.sessionId);
   if (!row) return { ok: false, reason: "not_found" };
+  return applyMove(deps, session, row, {
+    time: input.time,
+    acceptClashes: input.acceptClashes,
+    cause: { kind: "manual" },
+  });
+}
+
+/** [VI] Lý do dời buổi. / [EN] Why a session is moved. */
+export type MoveCause = { kind: "manual" } | { kind: "holiday"; holidayId: string };
+
+/**
+ * [VI] Phần chung của dời buổi (tay hoặc vì ngày nghỉ): kiểm buổi còn chưa bắt đầu, giờ mới hợp lệ, chỗ trùng; rồi lưu,
+ *      audit `session.rescheduled` và phát sự kiện cùng nguyên nhân. Người gọi đã kiểm quyền.
+ * [EN] Shared move logic (manual or for a holiday): checks the session has not started, the new time and clashes; then
+ *      saves, audits `session.rescheduled` and emits the event with its cause. The caller checked permission.
+ * @req 3E, S
+ */
+export async function applyMove(
+  deps: ScheduleDeps,
+  session: SessionView,
+  row: ScheduleSession,
+  input: { time: SessionTimeInput; acceptClashes: boolean; cause: MoveCause },
+): Promise<SessionActionResult> {
   const now = deps.now();
   if (row.status !== "SCHEDULED") return { ok: false, reason: "conflict" };
   if (row.startsAt <= now) return { ok: false, reason: "finished" };
@@ -432,6 +475,7 @@ export async function moveSession(
   const candidate: Booking = { ...row, ...time };
   const clashes = findClashes([candidate], await othersFor(deps.db, [candidate], null));
   if (clashes.length > 0 && !input.acceptClashes) return { ok: false, reason: "clashes", clashes };
+  const holidayId = input.cause.kind === "holiday" ? input.cause.holidayId : undefined;
   return deps.transact(async (tx) => {
     const done = await repo.moveSession(tx, row.id, {
       ...time,
@@ -447,6 +491,8 @@ export async function moveSession(
         fromStartsAt: row.startsAt.toISOString(),
         toStartsAt: time.startsAt.toISOString(),
         clashesAccepted: clashes.length,
+        cause: input.cause.kind,
+        ...(holidayId ? { holidayId } : {}),
       },
     });
     await emitEvent(tx, {
@@ -458,7 +504,8 @@ export async function moveSession(
         fromStartsAt: row.startsAt.toISOString(),
         toStartsAt: time.startsAt.toISOString(),
         toEndsAt: time.endsAt.toISOString(),
-        cause: "manual",
+        cause: input.cause.kind,
+        ...(holidayId ? { holidayId } : {}),
       },
       actor: { kind: "user", id: session.user.id },
       occurredAt: now,
@@ -537,15 +584,23 @@ export interface SessionTimeSuggestion {
 }
 
 /**
- * [VI] Giá trị điền sẵn cho form dạy bù: "nối cuối khóa" theo thứ và giờ học của lớp, phòng như buổi nghỉ.
- * [EN] Prefilled make-up values: "append to the end of the course" on the class's weekday and time, same room.
+ * [VI] Giá trị điền sẵn cho form dạy bù: "nối cuối khóa" theo thứ và giờ học của lớp, phòng như buổi nghỉ, bỏ qua ngày
+ *      nghỉ đã chốt (G2-19).
+ * [EN] Prefilled make-up values: "append to the end of the course" on the class's weekday and time, same room, skipping
+ *      confirmed days off (G2-19).
  * @req 3E, S
  */
 export async function makeupSuggestion(
-  db: repo.ScheduleDb,
+  db: DbClient,
   row: ScheduleSession,
   now: Date,
 ): Promise<SessionTimeSuggestion | null> {
-  const proposal = proposeMakeup(await repo.sessionsOfClass(db, row.classId), now);
+  const today = isoDate(vnToday(now));
+  const daysOff = await daysOffBetween(db, today, shiftIsoDay(today, HOLIDAY_LOOKAHEAD_DAYS));
+  const proposal = proposeMakeup(
+    await repo.sessionsOfClass(db, row.classId),
+    now,
+    new Set(daysOff.map((off) => off.day)),
+  );
   return proposal ? { ...proposal, room: row.room } : null;
 }

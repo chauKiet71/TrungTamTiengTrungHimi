@@ -250,6 +250,13 @@ describe("proposeMakeup", () => {
       ),
     ).toBeNull();
   });
+
+  it("G2-19: bỏ qua ngày nghỉ, kể cả nhiều ngày liền", () => {
+    const now = at("2027-01-05T00:00:00.000Z");
+    expect(proposeMakeup(sessions, now, new Set(["2027-01-18"]))?.date).toBe("2027-01-20");
+    const longBreak = new Set(["2027-01-18", "2027-01-20", "2027-01-25"]);
+    expect(proposeMakeup(sessions, now, longBreak)?.date).toBe("2027-01-27");
+  });
 });
 
 describe("timetableRange", () => {

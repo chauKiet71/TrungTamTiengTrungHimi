@@ -34,6 +34,7 @@ import { parseVndAmount } from "../kernel/money";
 import { isUniqueViolation, type DbClient, type Transact, type TxClient } from "../kernel/runtime";
 import { parseIsoDate, vnToday } from "../kernel/vn";
 import { searchStudentBriefs, studentBriefs, studentIdOfUser } from "../students";
+import { shiftPlanOffHolidays } from "./holiday-service";
 import * as repo from "./repo";
 import {
   TUITION_DEFAULTS,
@@ -112,6 +113,7 @@ export async function loadSettings(db: DbClient | TxClient): Promise<TuitionSett
     reminderHour: row.reminderHour,
     cashEnabled: row.cashEnabled,
     onlineEnabled: row.onlineEnabled,
+    shiftDueOnHolidays: row.shiftDueOnHolidays,
   };
 }
 
@@ -184,7 +186,9 @@ async function billFacts(tx: TxClient, facts: EnrollmentBillingFacts): Promise<B
   if (await repo.findChargeByEnrollment(tx, facts.enrollmentId)) return "exists";
   const settings = await loadSettings(tx);
   const start = billingStart(facts.openedOn, facts.joinedOn);
-  const plan = installmentPlan(facts.tuitionVnd, start, settings);
+  const planned = installmentPlan(facts.tuitionVnd, start, settings);
+  // [VI] G2-19: hạn rơi vào ngày nghỉ thì lùi ngay khi tạo. / [EN] G2-19: shift due dates off days off at creation.
+  const plan = settings.shiftDueOnHolidays ? await shiftPlanOffHolidays(tx, planned) : planned;
   const charge = await repo.insertCharge(tx, {
     enrollmentId: facts.enrollmentId,
     studentId: facts.studentId,

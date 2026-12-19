@@ -24,7 +24,7 @@ export interface RosterMember {
  * @req 3F
  */
 export async function sessionRoster(
-  db: DbClient,
+  db: DbClient | TxClient,
   classId: string,
   day: Date,
 ): Promise<RosterMember[]> {

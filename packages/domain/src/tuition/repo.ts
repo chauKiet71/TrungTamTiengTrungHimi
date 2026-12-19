@@ -315,6 +315,22 @@ export async function moveDueDate(
 }
 
 /**
+ * [VI] Lùi hạn một đợt vì ngày nghỉ (G2-19) nếu hạn chưa đổi và chưa đóng đủ; không tính là gia hạn.
+ * [EN] Moves an installment's due date for a day off (G2-19) if unchanged and unpaid; not counted as an extension.
+ */
+export async function shiftDueDate(
+  db: TuitionDb,
+  row: { id: string; dueOn: Date },
+  next: Date,
+): Promise<number> {
+  const result = await db.installment.updateMany({
+    where: { id: row.id, dueOn: row.dueOn, paidAt: null },
+    data: { dueOn: next },
+  });
+  return result.count;
+}
+
+/**
  * [VI] Áp giảm giá vào khoản thu đang mở nếu số giảm chưa đổi; trả số dòng đổi.
  * [EN] Applies a discount to an open charge if its discount is unchanged; returns rows changed.
  */

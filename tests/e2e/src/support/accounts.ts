@@ -277,6 +277,18 @@ export async function deleteTestData(): Promise<number> {
   });
   await deleteScans(materials.map((item) => item.fileKey));
   await db.material.deleteMany({ where: { id: { in: materials.map((item) => item.id) } } });
+  // [VI] G2-19: ngày nghỉ do tài khoản e2e thêm, kèm sự kiện và thông báo của nó (gửi cả Chủ TT/Giáo vụ có sẵn).
+  // [EN] G2-19: days off added by e2e accounts, with their events and notifications (sent to seeded admins too).
+  const holidays = await db.holiday.findMany({
+    where: { createdById: { in: userIds } },
+    select: { id: true },
+  });
+  const holidayIds = holidays.map((item) => item.id);
+  await db.notification.deleteMany({
+    where: { OR: holidayIds.map((id) => ({ dedupeKey: { startsWith: `holiday:${id}` } })) },
+  });
+  await db.outbox.deleteMany({ where: { aggregateId: { in: holidayIds } } });
+  await db.holiday.deleteMany({ where: { id: { in: holidayIds } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({

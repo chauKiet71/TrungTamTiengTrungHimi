@@ -9,7 +9,13 @@
 import { getDb } from "../kernel/runtime";
 import type { NotificationsDeps } from "./service";
 
-export { NOTIFICATIONS_CONSUMERS, notifyOwnersConsumer, photoReviewedConsumer } from "./consumers";
+export {
+  NOTIFICATIONS_CONSUMERS,
+  holidayAddedConsumer,
+  notifyClassConsumer,
+  notifyOwnersConsumer,
+  photoReviewedConsumer,
+} from "./consumers";
 export {
   NOTIFICATION_KINDS,
   NOTIFICATION_LIMITS,

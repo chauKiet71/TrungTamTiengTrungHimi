@@ -135,7 +135,13 @@ export {
   type SaveSettingsResult,
   type TuitionSettingsPage,
 } from "./settings-service";
-export { TUITION_CONSUMERS, billOpenedClassConsumer, createChargeConsumer } from "./consumers";
+export {
+  TUITION_CONSUMERS,
+  billOpenedClassConsumer,
+  createChargeConsumer,
+  shiftDueDatesConsumer,
+} from "./consumers";
+export { shiftDueDatesForHoliday, shiftPlanOffHolidays } from "./holiday-service";
 
 /**
  * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.

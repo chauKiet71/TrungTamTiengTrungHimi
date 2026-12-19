@@ -18,6 +18,8 @@ export const KIND_LABEL: Record<NotificationKindId, string> = {
   AVATAR_APPROVED: "Ảnh đại diện",
   AVATAR_REJECTED: "Ảnh đại diện",
   PAYMENT_RECEIVED: "Đã nhận học phí",
+  SCHEDULE_CHANGED: "Đổi lịch học",
+  HOLIDAY_ADDED: "Ngày nghỉ",
   GENERAL: "Thông báo",
 };
 

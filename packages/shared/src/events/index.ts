@@ -18,6 +18,7 @@ import {
   EnrollmentAddedV1,
   EnrollmentRemovedV1,
 } from "./classes";
+import { HolidayConfirmedV1 } from "./holidays";
 import { PaymentMatchedV1, PaymentOverpaidV1 } from "./payments";
 import { SessionCancelledV1, SessionRescheduledV1 } from "./schedule";
 import { BankAccountChangedV1, TuitionPaymentRecordedV1 } from "./tuition";
@@ -48,6 +49,7 @@ export const EVENT_CONTRACTS = {
   "payment.matched": { 1: PaymentMatchedV1 },
   "payment.overpaid": { 1: PaymentOverpaidV1 },
   "profilePhoto.reviewed": { 1: ProfilePhotoReviewedV1 },
+  "holiday.confirmed": { 1: HolidayConfirmedV1 },
 } as const;
 
 /** [VI] Tên một sự kiện. / [EN] An event name. */
@@ -70,6 +72,7 @@ export const CURRENT_VERSION = {
   "payment.matched": 1,
   "payment.overpaid": 1,
   "profilePhoto.reviewed": 1,
+  "holiday.confirmed": 1,
 } as const satisfies { [T in EventType]: keyof (typeof EVENT_CONTRACTS)[T] };
 
 /** [VI] Payload của version đang phát. / [EN] The payload of the emitted version. */

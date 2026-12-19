@@ -35,6 +35,17 @@ export {
   type WeeklySlot,
 } from "./rules";
 export {
+  holidayImpactCount,
+  holidayImpacts,
+  moveForHoliday,
+  type HolidayImpact,
+  type HolidayMoveSuggestion,
+} from "./holiday-service";
+export {
+  applyMove,
+  clashesOf,
+  HOLIDAY_LOOKAHEAD_DAYS,
+  type MoveCause,
   cancelSession,
   classSessions,
   dropClassSessions,

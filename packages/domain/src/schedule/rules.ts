@@ -307,9 +307,11 @@ export function parseReason(text: string): ScheduleParsed<string> {
 
 /**
  * [VI] Đề xuất giờ dạy bù: "nối cuối khóa" theo đúng thứ và giờ học quen thuộc của lớp, tức buổi trống đầu tiên sau buổi
- *      cuối cùng của lớp (và sau lúc này). Lớp chưa có buổi thường nào thì không đề xuất.
+ *      cuối cùng của lớp (và sau lúc này). Lớp chưa có buổi thường nào thì không đề xuất. G2-19: bỏ qua các ngày nghỉ
+ *      trong `skipDays` ("YYYY-MM-DD").
  * [EN] Suggests a make-up time: "append to the end of the course" on the class's usual weekday and time, i.e. the first
  *      slot after the class's last session (and after now). No suggestion when the class has no regular sessions.
+ *      G2-19: skips the days off in `skipDays` ("YYYY-MM-DD").
  * @req 3E, S
  */
 export function proposeMakeup(
@@ -320,6 +322,7 @@ export function proposeMakeup(
     endsAt: Date;
   }[],
   now: Date,
+  skipDays: ReadonlySet<string> = new Set(),
 ): { date: string; start: number; duration: number } | null {
   const pattern = new Map<string, WeeklySlot>();
   for (const session of sessions) {
@@ -340,8 +343,10 @@ export function proposeMakeup(
   const latest = Math.max(now.getTime(), ...sessions.map((session) => session.startsAt.getTime()));
   const from = vnParts(new Date(latest)).day;
   const slots = [...pattern.values()].sort((a, b) => a.startMinute - b.startMinute);
-  for (let offset = 0; offset <= 14; offset += 1) {
+  // [VI] Cửa sổ đủ rộng để vượt qua đợt nghỉ dài nhất (60 ngày). / [EN] Wide enough to clear the longest break (60 days).
+  for (let offset = 0; offset <= 80; offset += 1) {
     const day = new Date(from.getTime() + offset * DAY_MS);
+    if (skipDays.has(isoDate(day))) continue;
     for (const slot of slots) {
       if (slot.weekday !== isoWeekday(day)) continue;
       if (vnInstant(day, slot.startMinute).getTime() <= latest) continue;

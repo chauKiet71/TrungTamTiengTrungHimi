@@ -44,12 +44,15 @@ describe("lịch thử lại / retry schedule", () => {
     expect(eventIdOfJob(null, undefined)).toBeNull();
   });
 
-  it("registry lists the tuition and notification consumers with unique names (G2-07, G2-13)", () => {
+  it("registry lists the tuition and notification consumers with unique names (G2-07, G2-13, G2-19)", () => {
     expect(CONSUMERS.map((consumer) => consumer.name)).toEqual([
       "tuition.createCharge",
       "tuition.billOpenedClass",
+      "tuition.shiftDueDates",
       "notifications.notifyOwners",
       "notifications.photoReviewed",
+      "notifications.notifyClass",
+      "notifications.holidayAdded",
     ]);
     expect(() => consumerRoutes(CONSUMERS)).not.toThrow();
   });

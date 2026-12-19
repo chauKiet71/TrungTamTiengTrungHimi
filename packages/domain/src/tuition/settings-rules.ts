@@ -26,7 +26,7 @@ export const SETTINGS_RANGES = {
 /** [VI] Ô số của form cài đặt. / [EN] Numeric fields of the settings form. */
 export type SettingsNumberField = keyof typeof SETTINGS_RANGES;
 /** [VI] Ô bật/tắt của form cài đặt. / [EN] Toggle fields of the settings form. */
-export type SettingsToggleField = "cashEnabled" | "onlineEnabled";
+export type SettingsToggleField = "cashEnabled" | "onlineEnabled" | "shiftDueOnHolidays";
 
 /** [VI] Danh sách ô số theo thứ tự trên form. / [EN] Numeric fields in form order. */
 export const SETTINGS_NUMBER_FIELDS = Object.keys(SETTINGS_RANGES) as SettingsNumberField[];
@@ -70,7 +70,8 @@ export function parseSettings(input: SettingsInput): SettingsParsed {
   const onlineEnabled = input.onlineEnabled === true;
   if (!cashEnabled && !onlineEnabled) errors.methods = "no_method";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { ...numbers, cashEnabled, onlineEnabled } };
+  const shiftDueOnHolidays = input.shiftDueOnHolidays === true;
+  return { ok: true, value: { ...numbers, cashEnabled, onlineEnabled, shiftDueOnHolidays } };
 }
 
 /**

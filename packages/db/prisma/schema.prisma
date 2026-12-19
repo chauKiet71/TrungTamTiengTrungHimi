@@ -823,6 +823,8 @@ enum NotificationKind {
   AVATAR_APPROVED
   AVATAR_REJECTED
   PAYMENT_RECEIVED
+  SCHEDULE_CHANGED
+  HOLIDAY_ADDED
   GENERAL
 }
 
@@ -873,6 +875,9 @@ model TuitionSettings {
   cashEnabled             Boolean  @default(true)
   /// [VI] Bật chuyển khoản VietQR (cần tài khoản ngân hàng; SePay ở G2-16). / [EN] VietQR transfers on (needs a bank account).
   onlineEnabled           Boolean  @default(false)
+  /// [VI] Hạn đợt rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp (mục S, G2-19).
+  /// [EN] Move due dates that fall on a day off to the next working day (section S, G2-19).
+  shiftDueOnHolidays      Boolean  @default(true)
   updatedById             String?  @db.Uuid
   updatedAt               DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -1281,4 +1286,25 @@ model BankTransaction {
   @@index([transactionAt])
   @@index([source, receivedAt])
   @@index([installmentId])
+}
+
+/// [VI] Loại ngày nghỉ: lễ cố định, lễ theo âm lịch (Tết, Giỗ Tổ), ngày nghỉ riêng của trung tâm (mục S, G2-19).
+/// [EN] Kind of day off: fixed holiday, lunar holiday (Tết, Hung Kings' day), the center's own day off (section S).
+enum HolidayKind {
+  FIXED
+  LUNAR
+  CUSTOM
+}
+
+/// [VI] Một ngày nghỉ đã xác nhận (mục S, G2-19): mỗi ngày một dòng. Gợi ý lễ cố định và âm lịch không lưu cho tới khi
+///      Chủ TT hoặc Giáo vụ xác nhận.
+/// [EN] One confirmed day off (section S, G2-19): one row per day. Fixed and lunar suggestions are not stored until an
+///      owner or staff member confirms them.
+model Holiday {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  day         DateTime    @unique @db.Date
+  name        String      @db.VarChar(80)
+  kind        HolidayKind
+  createdById String      @db.Uuid
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
 }

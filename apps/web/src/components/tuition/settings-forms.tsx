@@ -51,6 +51,7 @@ const grouped = (amount: number) => new Intl.NumberFormat("vi-VN").format(amount
 export type SettingsValues = Record<SettingsNumberField, number> & {
   cashEnabled: boolean;
   onlineEnabled: boolean;
+  shiftDueOnHolidays: boolean;
 };
 
 /**
@@ -81,6 +82,7 @@ export function TuitionSettingsForm({
   );
   const [cash, setCash] = useState(values.cashEnabled);
   const [online, setOnline] = useState(values.onlineEnabled);
+  const [shiftDue, setShiftDue] = useState(values.shiftDueOnHolidays);
   const errors = state.errors ?? {};
   const notice = state.failure ? noticeForSettingsFailure(state.failure) : undefined;
 
@@ -201,6 +203,16 @@ export function TuitionSettingsForm({
             Bật ít nhất một phương thức thanh toán.
           </p>
         ) : null}
+      </Group>
+
+      <Group title="Ngày nghỉ" note="Áp dụng cho ngày nghỉ lễ và ngày nghỉ riêng đã xác nhận.">
+        <Toggle
+          name="shiftDueOnHolidays"
+          checked={shiftDue}
+          onChange={setShiftDue}
+          label="Lùi hạn rơi vào ngày nghỉ"
+          body="Hạn đóng rơi vào ngày nghỉ tự lùi sang ngày làm việc kế tiếp; ngày nhắc tính lại theo hạn mới."
+        />
       </Group>
 
       <div className="flex justify-end">

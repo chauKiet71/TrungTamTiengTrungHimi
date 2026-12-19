@@ -39,6 +39,7 @@ import {
   photoRuntime,
 } from "@ttt/domain/accounts";
 import { classesRuntime, upcomingSessions } from "@ttt/domain/classes";
+import { holidayImpactCount, scheduleRuntime } from "@ttt/domain/schedule";
 import { materialsRuntime, myMaterialClasses } from "@ttt/domain/materials";
 import {
   homeNotices,
@@ -163,6 +164,7 @@ async function Home({ done }: { done: string | null }) {
     attendance,
     materials,
     options,
+    holidayCount,
   ] = await Promise.all([
     countAwaitingConsent(session),
     systemHealth(opsRuntime(), session),
@@ -180,6 +182,7 @@ async function Home({ done }: { done: string | null }) {
     isStudent ? myAttendance(attendanceRuntime(), session) : null,
     isStudent ? myMaterialClasses(materialsRuntime(), session) : null,
     isStudent ? paymentOptions(tuitionRuntime()) : null,
+    isAdmin ? holidayImpactCount(scheduleRuntime(), session).catch(() => null) : null,
   ]);
   // [VI] Chủ TT nhận danh sách (G1-11); người khác nhận rỗng. / [EN] Owners get the list (G1-11); others [].
   const lockedAdmins = isAdmin ? await lockedAdminAccounts(await accountsRuntime(), session) : [];
@@ -190,6 +193,7 @@ async function Home({ done }: { done: string | null }) {
     overdue: tuition?.overdue ?? null,
     photos,
     consent: consentWaiting,
+    holidays: holidayCount,
   });
   const decidable = approvals?.ok && approvals.canDecide ? approvals.rows : [];
   const refundRows = refunds?.ok

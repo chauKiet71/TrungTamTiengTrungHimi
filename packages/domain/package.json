@@ -24,6 +24,7 @@
     "./payments": "./src/payments/index.ts",
     "./events": "./src/events/index.ts",
     "./courses": "./src/courses/index.ts",
+    "./holidays": "./src/holidays/index.ts",
     "./courses/client": "./src/courses/client.ts",
     "./classes": "./src/classes/index.ts",
     "./classes/client": "./src/classes/client.ts"

@@ -19,6 +19,8 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  CalendarClock,
+  CalendarOff,
   CheckCheck,
   ChevronRight,
   ImageIcon,
@@ -50,6 +52,8 @@ const KIND_STYLE: Record<NotificationKindId, { icon: LucideIcon; tone: string }>
   AVATAR_APPROVED: { icon: ImageIcon, tone: "bg-success-soft text-success" },
   AVATAR_REJECTED: { icon: ImageOff, tone: "bg-warning-soft text-warning" },
   PAYMENT_RECEIVED: { icon: ReceiptText, tone: "bg-success-soft text-success" },
+  SCHEDULE_CHANGED: { icon: CalendarClock, tone: "bg-info-soft text-info" },
+  HOLIDAY_ADDED: { icon: CalendarOff, tone: "bg-warning-soft text-warning" },
   GENERAL: { icon: Bell, tone: "bg-surface-2 text-muted" },
 };
 
