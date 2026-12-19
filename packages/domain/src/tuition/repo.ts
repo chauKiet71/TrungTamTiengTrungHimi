@@ -196,6 +196,33 @@ export function overdueInstallments(db: TuitionDb, today: Date) {
   });
 }
 
+/**
+ * [VI] Đợt chưa đóng đủ của khoản thu đang mở có hạn trong [from, to] (G2-14: ứng viên nhắc học phí), kèm số đợt của
+ *      khoản thu để ghi "đợt 1/3".
+ * [EN] Unpaid installments of open charges due within [from, to] (G2-14: tuition reminder candidates), with the
+ *      charge's installment count for "instalment 1/3".
+ */
+export function installmentsDueBetween(db: TuitionDb, from: Date, to: Date) {
+  return db.installment.findMany({
+    where: { paidAt: null, dueOn: { gte: from, lte: to }, charge: { status: "OPEN" } },
+    orderBy: [{ dueOn: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      seq: true,
+      amountVnd: true,
+      paidVnd: true,
+      dueOn: true,
+      charge: {
+        select: {
+          studentId: true,
+          classId: true,
+          _count: { select: { installments: true } },
+        },
+      },
+    },
+  });
+}
+
 /** [VI] Tổng còn phải thu của các khoản đang mở. / [EN] Total still owed on open charges. */
 export function openTotals(db: TuitionDb) {
   return db.charge.aggregate({

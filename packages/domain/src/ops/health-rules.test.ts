@@ -67,6 +67,7 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     beat("auth-session-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("error-log-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("event-cleanup", { lastSuccessAt: ago(7 * 60) }),
+    beat("tuition-reminders", { lastSuccessAt: ago(10), details: { reminded: 2 } }),
   ];
   const replaced = new Map((over.beats ?? []).map((b) => [b.job, b]));
   return {
@@ -84,6 +85,24 @@ function item(input: HealthInput, key: HealthItemKey) {
   if (found === undefined) throw new Error(`missing item ${key}`);
   return found;
 }
+
+describe("evaluateHealth: tuition reminders (G2-14)", () => {
+  it("cả ngày không chạy thì đỏ, lỗi lần gần nhất thì vàng / red after a day, yellow on failure", () => {
+    expect(item(healthy(), "tuitionReminders")).toMatchObject({
+      level: "ok",
+      summary: "Chạy đều đặn; lần gần nhất gửi 2 lời nhắc.",
+    });
+    const late = healthy({
+      beats: [beat("tuition-reminders", { lastSuccessAt: ago(25 * 60), lastStatus: "FAILED" })],
+    });
+    expect(item(late, "tuitionReminders").level).toBe("critical");
+    expect(evaluateHealth(late).level).toBe("critical");
+    const failed = healthy({
+      beats: [beat("tuition-reminders", { lastSuccessAt: ago(20), lastStatus: "FAILED" })],
+    });
+    expect(item(failed, "tuitionReminders").level).toBe("warning");
+  });
+});
 
 describe("evaluateHealth: overall", () => {
   it("is green when everything is fine", () => {

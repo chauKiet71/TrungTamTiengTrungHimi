@@ -65,6 +65,14 @@ export const JOBS = {
     schedule: { kind: "daily", at: "03:30" },
     lateAfterMinutes: 26 * 60,
   },
+  // [VI] G2-14: nhắc học phí 15 phút/lần (giờ gửi thật theo cài đặt). Cả ngày không chạy được thì ô tình trạng đỏ.
+  // [EN] G2-14: tuition reminders every 15 minutes (the real send time follows the settings). A full day without a
+  //      successful run turns the health tile red.
+  "tuition-reminders": {
+    label: "Nhắc học phí",
+    schedule: { kind: "interval", minutes: 15 },
+    lateAfterMinutes: 24 * 60,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

@@ -46,6 +46,7 @@ import {
   receiptView,
   recordCashPayment,
   requestVoid,
+  runTuitionReminders,
   tuitionSettingsPage,
   updateBankAccount,
   updateTuitionSettings,
@@ -529,6 +530,95 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
     const voided = await debtList(deps, staff, { tab: "void", search: `P${run}` });
     expect(voided.ok && voided.list.rows.map((row) => row.studentCode)).toEqual([`P${run}3`]);
   });
+  it("nhắc học phí đúng 1 lần lúc 8:00 ngày 17/12 cho hạn 20/12 / reminds once at 08:00 on 17/12 for 20/12", async () => {
+    // [VI] Dùng năm xa (2031) để không đụng khoản thu khác trong DB. / [EN] A far year (2031) avoids other charges.
+    const vn = (wall: string) => new Date(`${wall}+07:00`);
+    const before = await db.tuitionSettings.findUniqueOrThrow({ where: { id: 1 } });
+    await db.tuitionSettings.update({
+      where: { id: 1 },
+      data: { reminderDaysBefore: 3, reminderHour: 8 },
+    });
+    try {
+      const r = await newLearner(5);
+      learners.push(r);
+      expect(await db.$transaction((tx) => billEnrollment(tx, r.enrollmentId))).toBe("created");
+      const [first, second] = (await chargeOf(r.enrollmentId))?.installments ?? [];
+      if (!first || !second) throw new Error("no installments");
+      await db.installment.update({
+        where: { id: first.id },
+        data: { dueOn: new Date("2031-12-20T00:00:00.000Z") },
+      });
+      await db.installment.update({
+        where: { id: second.id },
+        data: { dueOn: new Date("2032-01-20T00:00:00.000Z") },
+      });
+      const mine = () =>
+        db.notification.findMany({
+          where: { userId: r.session.user.id, kind: "TUITION_REMINDER" },
+          orderBy: { createdAt: "asc" },
+        });
+
+      expect(await runTuitionReminders(deps, vn("2031-12-17T07:59:00"))).toMatchObject({
+        reminded: 0,
+        waiting: 1,
+      });
+      expect(await mine()).toHaveLength(0);
+
+      expect(await runTuitionReminders(deps, vn("2031-12-17T08:00:00"))).toMatchObject({
+        reminded: 1,
+      });
+      // [VI] Chạy lần 2 không sinh thông báo thứ hai. / [EN] A second run adds nothing.
+      expect(await runTuitionReminders(deps, vn("2031-12-17T08:15:00"))).toMatchObject({
+        reminded: 0,
+        alreadySent: 1,
+      });
+      const once = await mine();
+      expect(once).toHaveLength(1);
+      expect(once[0]).toMatchObject({
+        title: "Sắp đến hạn học phí 20/12",
+        href: "/hoc-phi",
+        dedupeKey: `nhac:${first.id}:2031-12-20`,
+      });
+      expect(once[0]?.body).toContain("đợt 1/2: cần đóng 1.500.000đ");
+
+      // [VI] Gia hạn sang 23/12 thì nhắc lại theo hạn mới. / [EN] Extending to 23/12 reminds again for the new date.
+      await db.installment.update({
+        where: { id: first.id },
+        data: { dueOn: new Date("2031-12-23T00:00:00.000Z") },
+      });
+      // [VI] 19/12 chưa tới khoảng quét của hạn 23/12. / [EN] On 19/12 the 23/12 due day is not yet in the window.
+      expect(await runTuitionReminders(deps, vn("2031-12-19T09:00:00"))).toMatchObject({
+        checked: 0,
+        reminded: 0,
+      });
+      expect(await runTuitionReminders(deps, vn("2031-12-20T08:00:00"))).toMatchObject({
+        reminded: 1,
+      });
+      // [VI] Quá hạn thì không nhắc thêm. / [EN] No more reminders once overdue.
+      expect(await runTuitionReminders(deps, vn("2031-12-24T09:00:00"))).toMatchObject({
+        reminded: 0,
+      });
+      expect(await mine()).toHaveLength(2);
+
+      // [VI] HV bảo lưu thì bỏ qua. / [EN] Paused students are skipped.
+      await db.student.update({ where: { id: r.studentId }, data: { status: "RESERVED" } });
+      await db.installment.update({
+        where: { id: first.id },
+        data: { dueOn: new Date("2031-12-27T00:00:00.000Z") },
+      });
+      expect(await runTuitionReminders(deps, vn("2031-12-25T08:00:00"))).toMatchObject({
+        reminded: 0,
+        skipped: 1,
+      });
+      expect(await mine()).toHaveLength(2);
+    } finally {
+      await db.tuitionSettings.update({
+        where: { id: 1 },
+        data: { reminderDaysBefore: before.reminderDaysBefore, reminderHour: before.reminderHour },
+      });
+    }
+  });
+
   describe("settings (G2-12)", () => {
     const SETTINGS = {
       installmentCount: "3",

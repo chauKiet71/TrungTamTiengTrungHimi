@@ -2,13 +2,13 @@
  * [VI] Điểm khởi động worker. Chạy các tác vụ định kỳ theo lịch trong `JOBS` (G1-15): thu số liệu máy chủ mỗi phút,
  *      kiểm tra chứng chỉ HTTPS mỗi giờ, tạo partition audit, xóa phiên cũ, xóa nhật ký lỗi cũ, dọn sự kiện cũ mỗi đêm.
  *      Mỗi lần chạy ghi nhịp chạy vào JobHeartbeat cho ô "Tình trạng hệ thống". G2-04: phát sự kiện outbox (nghe
- *      `outbox_new`, tự hỏi lại mỗi giây) và chạy consumer trên BullMQ. Sau này thêm nhắc học phí (G2-14), đối soát
- *      SePay (G2-17), dọn dữ liệu theo hạn lưu (G6-06), quét file (G5).
+ *      `outbox_new`, tự hỏi lại mỗi giây) và chạy consumer trên BullMQ. G2-14: nhắc học phí 15 phút/lần. Sau này thêm
+ *      đối soát SePay (G2-17), dọn dữ liệu theo hạn lưu (G6-06), quét file (G5).
  * [EN] Worker entry point. Runs the scheduled jobs per `JOBS` (G1-15): host metrics every minute, HTTPS certificate
  *      check hourly, audit partitions, old session/error/event cleanup nightly. Each run writes a heartbeat to
  *      JobHeartbeat for the system health tile. G2-04: dispatches outbox events (listening to `outbox_new`, polling
- *      every second) and runs consumers on BullMQ. Later: tuition reminders (G2-14), SePay reconciliation (G2-17),
- *      retention cleanup (G6-06), file scanning (G5).
+ *      every second) and runs consumers on BullMQ. G2-14: tuition reminders every 15 minutes. Later: SePay
+ *      reconciliation (G2-17), retention cleanup (G6-06), file scanning (G5).
  * @req 9.1, 11, I.4, I.5, 8.1
  */
 import {
@@ -21,6 +21,7 @@ import {
   type JobName,
 } from "@ttt/domain/ops";
 import { consumerRoutes, dispatchPending, eventsRuntime, purgeOldEvents } from "@ttt/domain/events";
+import { runTuitionReminders, tuitionRuntime } from "@ttt/domain/tuition";
 import { createEventBus } from "./events/bus";
 import { createDispatcher } from "./events/dispatcher";
 import { CONSUMERS } from "./events/registry";
@@ -51,6 +52,7 @@ const dispatcher = createDispatcher({ dispatch, connectionString: process.env.DA
 const work = createJobWork(deps, readConfig(), {
   dispatch,
   cleanup: () => purgeOldEvents(eventsDeps),
+  remindTuition: () => runTuitionReminders(tuitionRuntime()),
 });
 const states = new Map<JobName, JobState>(
   JOB_NAMES.map((job) => [job, { lastStartedAt: null, lastSuccessAt: null }]),

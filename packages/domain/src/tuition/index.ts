@@ -14,6 +14,16 @@ import { getDb, transactionRunner } from "../kernel/runtime";
 import type { TuitionDeps } from "./service";
 
 export {
+  reminderAt,
+  reminderDecision,
+  reminderKey,
+  reminderText,
+  reminderWindow,
+  type ReminderDecision,
+  type ReminderSettings,
+} from "./reminder-rules";
+export { runTuitionReminders, type ReminderRunResult } from "./reminder-service";
+export {
   DISCOUNT_KINDS,
   TUITION_DEFAULTS,
   TUITION_LIMITS,

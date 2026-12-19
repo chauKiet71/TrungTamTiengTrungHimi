@@ -23,6 +23,7 @@
  *      - Audit partitions < 14 days ahead yellow, < 3 days red.
  *      - No worker measurements for 10 minutes is red.
  *      - A late or failed daily job is yellow.
+ *      - Tuition reminders (G2-14): no successful run for 24 hours is red, a failed last run is yellow.
  *      - Any application error within 24 hours is yellow.
  * @req 9.1, 3M
  */
@@ -122,6 +123,7 @@ export type HealthItemKey =
   | "https"
   | "auditPartitions"
   | "jobs"
+  | "tuitionReminders"
   | "errors"
   | "deadLetters";
 
@@ -407,6 +409,45 @@ function jobsItem(input: HealthInput): HealthItem {
     : { key: "jobs", label, level: "warning", summary: `${problems.join("; ")}.` };
 }
 
+/**
+ * [VI] Mục "Nhắc học phí" (G2-14): cả ngày không chạy được thì đỏ (HV không nhận nhắc), lần gần nhất lỗi thì vàng.
+ * [EN] The "Tuition reminders" item (G2-14): red after a day without a successful run (students get no reminders),
+ *      yellow when the last run failed.
+ */
+function tuitionRemindersItem(beat: HeartbeatInput | undefined, now: Date): HealthItem {
+  const key = "tuitionReminders";
+  const label = "Nhắc học phí";
+  if (beat === undefined) return { key, label, level: "unknown", summary: "Chưa chạy lần nào." };
+  if (isLate(beat, "tuition-reminders", now)) {
+    const since = beat.lastSuccessAt;
+    return {
+      key,
+      label,
+      level: "critical",
+      summary:
+        since === null
+          ? "Chưa chạy xong lần nào. HV sẽ không nhận nhắc học phí."
+          : `Không chạy được đã ${formatSpan(now.getTime() - since.getTime())}. HV sẽ không nhận nhắc học phí.`,
+    };
+  }
+  if (beat.lastStatus === "FAILED") {
+    return {
+      key,
+      label,
+      level: "warning",
+      summary: "Lần chạy gần nhất bị lỗi, worker sẽ thử lại sau 15 phút.",
+    };
+  }
+  const details = beat.details as { reminded?: unknown } | null;
+  const reminded = typeof details?.reminded === "number" ? details.reminded : 0;
+  return {
+    key,
+    label,
+    level: "ok",
+    summary: `Chạy đều đặn; lần gần nhất gửi ${String(reminded)} lời nhắc.`,
+  };
+}
+
 function errorsItem(groups: number): HealthItem {
   return groups === 0
     ? {
@@ -493,6 +534,7 @@ export function evaluateHealth(input: HealthInput): HealthReport {
     ...resourceItems(metrics, fresh, now),
     partitionItem(input.partitionLastDay, now),
     jobsItem(input),
+    tuitionRemindersItem(findBeat(input, "tuition-reminders"), now),
     errorsItem(input.recentErrorGroups),
     deadLettersItem(input.deadLetters, now),
   ];

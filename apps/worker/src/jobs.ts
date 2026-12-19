@@ -38,6 +38,8 @@ export interface WorkerConfig {
 
 /** [VI] Phần việc sự kiện (G2-04) do index.ts nối vào. / [EN] Event work (G2-04) wired in by index.ts. */
 export interface EventJobs {
+  /** [VI] G2-14: một lượt nhắc học phí. / [EN] G2-14: one tuition reminder pass. */
+  remindTuition: () => Promise<{ reminded: number; checked: number; skipped: number }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -98,5 +100,6 @@ export function createJobWork(
     "error-log-cleanup": async () => ({ deleted: await purgeOldErrors(deps) }),
     "event-dispatch": async () => ({ ...(await events.dispatch()) }),
     "event-cleanup": async () => ({ ...(await events.cleanup()) }),
+    "tuition-reminders": async () => ({ ...(await events.remindTuition()) }),
   };
 }
