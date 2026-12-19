@@ -12,11 +12,18 @@
  * @req 3A, 10, 9.1
  */
 import { ROLE_LABEL_VI } from "@ttt/shared";
+import {
+  attendanceRuntime,
+  confirmationCounts,
+  teachingToday,
+  type TodaySession,
+} from "@ttt/domain/attendance";
 import { accountsRuntime, lockedAdminAccounts } from "@ttt/domain/accounts";
 import { opsRuntime, systemHealth } from "@ttt/domain/ops";
 import { consentQueue } from "@ttt/domain/students";
 import {
   CalendarDays,
+  ClipboardCheck,
   GraduationCap,
   ChevronRight,
   MessagesSquare,
@@ -28,8 +35,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { Badge, buttonClass } from "@ttt/ui";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
 import { SystemHealthTile } from "@/components/system-health";
+import { attendanceHref, CONFIRM_PAGE } from "@/lib/attendance-messages";
+import { sessionHref, timeRange } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 import { studentsDeps } from "@/lib/runtime";
 
@@ -90,6 +100,12 @@ async function Home() {
     consentWaiting !== null ? await lockedAdminAccounts(await accountsRuntime(), session) : [];
   // [VI] Chỉ Chủ TT nhận báo cáo (G1-15); người khác nhận null. / [EN] Owners only (G1-15); others get null.
   const health = await systemHealth(opsRuntime(), session);
+  // [VI] G2-06: admin thấy số buổi chờ xác nhận, GV thấy buổi dạy hôm nay; người khác nhận null.
+  // [EN] G2-06: admins see sessions awaiting confirmation, teachers see today's sessions; others get null.
+  const [confirmCounts, today] = await Promise.all([
+    confirmationCounts(attendanceRuntime(), session),
+    teachingToday(attendanceRuntime(), session),
+  ]);
   const upcoming = [
     { icon: CalendarDays, title: "Lịch học", body: "Thời khóa biểu theo tuần và tháng." },
     { icon: MessagesSquare, title: "Tin nhắn", body: "Nhóm chat của lớp và tin nhắn riêng." },
@@ -112,8 +128,27 @@ async function Home() {
 
       {health !== null ? <SystemHealthTile report={health} /> : null}
 
+      {today !== null ? <TodayTeaching sessions={today} /> : null}
+
       {consentWaiting !== null ? (
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          {confirmCounts !== null ? (
+            <AdminTile
+              href={CONFIRM_PAGE}
+              icon={<ClipboardCheck className="size-5" aria-hidden />}
+              title="Xác nhận buổi dạy"
+              body={
+                confirmCounts.ready + confirmCounts.blocked === 0
+                  ? "Không có buổi nào chờ xác nhận."
+                  : `${String(confirmCounts.ready)} buổi chờ xác nhận${
+                      confirmCounts.blocked > 0
+                        ? ` · ${String(confirmCounts.blocked)} buổi GV chưa điểm danh`
+                        : ""
+                    }.`
+              }
+              count={confirmCounts.ready}
+            />
+          ) : null}
           <AdminTile
             href="/quan-tri/hoc-vien"
             icon={<GraduationCap className="size-5" aria-hidden />}
@@ -168,6 +203,71 @@ async function Home() {
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * [VI] Buổi dạy hôm nay của GV (mục 2A, G2-06): giờ, lớp, phòng, trạng thái điểm danh và nút "Điểm danh" khi buổi đã
+ *      bắt đầu.
+ * [EN] The teacher's sessions today (section 2A, G2-06): time, class, room, attendance state and an "Attendance" button
+ *      once the session has started.
+ * @req 3F, 3E
+ */
+function TodayTeaching({ sessions }: { sessions: readonly TodaySession[] }) {
+  return (
+    <section aria-labelledby="today-title" className="mt-8">
+      <h2 id="today-title" className="font-heading text-xl">
+        Buổi dạy hôm nay
+      </h2>
+      {sessions.length === 0 ? (
+        <p className="mt-2 text-muted">Hôm nay bạn không có buổi dạy nào.</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {sessions.map((item) => (
+            <li
+              key={item.sessionId}
+              className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">
+                  {item.className}{" "}
+                  <span className="font-normal text-muted">· Bài {item.lessonNo}</span>
+                </p>
+                <p className="text-sm text-muted">
+                  <span className="tabular-nums">{timeRange(item.startsAt, item.endsAt)}</span> ·{" "}
+                  {item.online ? "Trực tuyến" : `Phòng ${item.room ?? "?"}`}
+                </p>
+              </div>
+              {item.state === "cancelled" ? (
+                <Badge tone="neutral">Đã nghỉ</Badge>
+              ) : item.state === "confirmed" ? (
+                <Badge tone="success">Đã xác nhận</Badge>
+              ) : item.taken ? (
+                <Badge tone="info">Đã điểm danh</Badge>
+              ) : null}
+              {item.state === "open" ? (
+                <Link
+                  href={attendanceHref(item.sessionId)}
+                  className={buttonClass({
+                    variant: item.taken ? "secondary" : "primary",
+                    size: "sm",
+                  })}
+                >
+                  {item.taken ? "Sửa điểm danh" : "Điểm danh"}
+                </Link>
+              ) : (
+                <Link
+                  href={sessionHref(item.sessionId)}
+                  className={buttonClass({ variant: "ghost", size: "sm" })}
+                >
+                  Chi tiết
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

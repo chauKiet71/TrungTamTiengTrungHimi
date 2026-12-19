@@ -268,6 +268,7 @@ model Student {
   consents      ParentalConsent[]
   statusChanges StudentStatusChange[]
   enrollments   Enrollment[]
+  attendance    AttendanceRecord[]
 
   @@index([status])
   @@index([searchName])
@@ -666,15 +667,73 @@ model ClassSession {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
 
-  class     Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
-  teacher   Teacher?      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
-  makeupFor ClassSession? @relation("SessionMakeup", fields: [makeupForId], references: [id], onDelete: SetNull)
-  makeup    ClassSession? @relation("SessionMakeup")
+  class      Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher    Teacher?           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  makeupFor  ClassSession?      @relation("SessionMakeup", fields: [makeupForId], references: [id], onDelete: SetNull)
+  makeup     ClassSession?      @relation("SessionMakeup")
+  attendance AttendanceRecord[]
+  sheet      AttendanceSheet?
 
   @@index([classId, startsAt])
   @@index([teacherId, startsAt])
   @@index([roomKey, startsAt])
   @@index([startsAt])
+}
+
+// ───────────── attendance ─────────────
+
+/// [VI] Kết quả điểm danh một HV trong một buổi (3F). / [EN] One student's attendance mark in a session (3F).
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  EXCUSED
+  ABSENT
+}
+
+/// [VI] Điểm danh của một HV trong một buổi (3F, G2-06). Mỗi HV một dòng mỗi buổi; GV lưu lại thì sửa dòng cũ. Xóa buổi thì
+///      xóa theo (chỉ buổi chưa bắt đầu mới bị xóa, lúc đó chưa có điểm danh).
+/// [EN] One student's attendance in one session (3F, G2-06). One row per student per session; saving again updates it.
+///      Deleted with the session (only sessions that have not started get deleted, and those have no attendance yet).
+model AttendanceRecord {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  sessionId    String           @db.Uuid
+  studentId    String           @db.Uuid
+  status       AttendanceStatus
+  recordedById String           @db.Uuid
+  recordedAt   DateTime         @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+
+  session ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, studentId])
+  @@index([studentId, sessionId])
+}
+
+/// [VI] Phiếu điểm danh của một buổi (3F, G2-06): GV điểm danh lần đầu lúc nào, sửa lần cuối lúc nào, và Giáo vụ xác nhận
+///      buổi dạy lúc nào. Chỉ buổi đã xác nhận mới vào lương (3J); teacherId chép GV của buổi lúc xác nhận để lương đọc
+///      đúng người dạy. Đã xác nhận thì khóa điểm danh, muốn sửa phải bỏ xác nhận. Gộp SessionConfirmation của ADR-0002.
+/// [EN] A session's attendance sheet (3F, G2-06): when the teacher first took attendance, when it was last saved, and
+///      when staff confirmed the session. Only confirmed sessions count for payroll (3J); teacherId copies the session's
+///      teacher at confirmation so payroll reads who actually taught. Confirmed sheets are locked until unconfirmed.
+///      Replaces ADR-0002's SessionConfirmation.
+model AttendanceSheet {
+  sessionId     String    @id @db.Uuid
+  takenById     String    @db.Uuid
+  takenAt       DateTime  @db.Timestamptz(3)
+  savedById     String    @db.Uuid
+  savedAt       DateTime  @db.Timestamptz(3)
+  teacherId     String?   @db.Uuid
+  confirmedAt   DateTime? @db.Timestamptz(3)
+  confirmedById String?   @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  session ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([confirmedAt])
+  @@index([teacherId, confirmedAt])
 }
 
 // ───────────── audit ─────────────

@@ -9,12 +9,18 @@
  *      staff get Cancel, Move and Schedule make-up; only admins see the cancel reason.
  * @req 3E, 7, 10
  */
+import {
+  attendanceRuntime,
+  sessionAttendanceSummary,
+  type SessionAttendanceSummary,
+} from "@ttt/domain/attendance";
 import { classesRuntime, sessionDetail, type SessionDetail } from "@ttt/domain/classes";
-import { Badge, NoticeBox } from "@ttt/ui";
+import { Badge, NoticeBox, buttonClass } from "@ttt/ui";
 import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  ClipboardCheck,
   Clock3,
   MapPin,
   School,
@@ -30,6 +36,7 @@ import {
   SessionTimeButton,
   type SessionTimeDefaults,
 } from "@/components/schedule/session-dialogs";
+import { attendanceHref, breakdownLine, MARK_LOOK, presentLine } from "@/lib/attendance-messages";
 import { CLASSES_PAGE, MY_CLASSES_PAGE, clock } from "@/lib/class-messages";
 import {
   longWhen,
@@ -74,7 +81,10 @@ export default function SessionPage(props: PageProps<"/lich-hoc/[id]">) {
 async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const result = await sessionDetail(classesRuntime(), session, id);
+  const [result, attendance] = await Promise.all([
+    sessionDetail(classesRuntime(), session, id),
+    sessionAttendanceSummary(attendanceRuntime(), session, id),
+  ]);
   if (!result.ok) notFound();
   const detail = result.detail;
   const done = SCHEDULE_DONE[first(query.xong) ?? ""];
@@ -130,6 +140,8 @@ async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]
 
       <Links detail={detail} />
 
+      {attendance ? <AttendanceCard sessionId={detail.id} summary={attendance} /> : null}
+
       {detail.canManage ? <AdminActions detail={detail} label={label} now={now} /> : null}
 
       <Link
@@ -140,6 +152,69 @@ async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]
         {detail.canManage ? "Mở trang lớp" : "Lớp của tôi"}
       </Link>
     </div>
+  );
+}
+
+/**
+ * [VI] Khung điểm danh (G2-06): GV, admin thấy số có mặt và nút Điểm danh / Xem điểm danh; HV thấy trạng thái của mình.
+ * [EN] Attendance box (G2-06): teachers and admins see the present count and an Attend / View button; students see
+ *      their own mark.
+ * @req 3F
+ */
+function AttendanceCard({
+  sessionId,
+  summary,
+}: {
+  sessionId: string;
+  summary: SessionAttendanceSummary;
+}) {
+  if (summary.state === "cancelled") return null;
+  if (summary.view === "own") {
+    if (summary.state === "not_started") return null;
+    return (
+      <section
+        aria-label="Điểm danh của bạn"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card"
+      >
+        <ClipboardCheck className="size-5 text-muted" aria-hidden />
+        <p className="flex-1 font-semibold">Điểm danh của bạn</p>
+        {summary.status ? (
+          <Badge tone={MARK_LOOK[summary.status].tone}>{MARK_LOOK[summary.status].label}</Badge>
+        ) : (
+          <span className="text-sm text-muted">GV chưa điểm danh</span>
+        )}
+      </section>
+    );
+  }
+  const line =
+    summary.state === "not_started"
+      ? "Mở khi tới giờ học."
+      : summary.taken
+        ? `${presentLine(summary.counts, summary.counts.total)} · ${breakdownLine(summary.counts)}`
+        : "Chưa điểm danh.";
+  return (
+    <section
+      aria-label="Điểm danh"
+      className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card"
+    >
+      <ClipboardCheck className="size-5 text-muted" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2 font-semibold">
+          Điểm danh
+          {summary.confirmedAt ? <Badge tone="success">Đã xác nhận</Badge> : null}
+        </p>
+        <p className="text-sm text-muted">{line}</p>
+      </div>
+      <Link
+        href={attendanceHref(sessionId)}
+        className={buttonClass({
+          variant: summary.canRecord ? "primary" : "secondary",
+          size: "sm",
+        })}
+      >
+        {summary.canRecord ? (summary.taken ? "Sửa điểm danh" : "Điểm danh") : "Xem điểm danh"}
+      </Link>
+    </section>
   );
 }
 

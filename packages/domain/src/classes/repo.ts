@@ -341,5 +341,18 @@ export function openClassOptions(db: ClassesDb) {
   });
 }
 
+/**
+ * [VI] HV thuộc lớp vào một ngày: đã vào lớp từ ngày đó trở về trước và chưa rời (G2-06: danh sách điểm danh).
+ * [EN] A class's students on a day: joined on or before it and not yet left (G2-06: attendance rosters).
+ * @req 3F
+ */
+export function enrollmentsOn(db: ClassesDb, classId: string, day: Date) {
+  return db.enrollment.findMany({
+    where: { classId, joinedOn: { lte: day }, OR: [{ leftOn: null }, { leftOn: { gt: day } }] },
+    select: { id: true, studentId: true },
+    orderBy: [{ joinedOn: "asc" }, { createdAt: "asc" }],
+  });
+}
+
 /** [VI] Kiểu lớp đọc từ DB. / [EN] The class row type. */
 export type ClassRow = NonNullable<Awaited<ReturnType<typeof findClass>>>;

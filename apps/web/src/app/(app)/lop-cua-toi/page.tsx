@@ -1,14 +1,18 @@
 /**
  * [VI] Trang "Lớp của tôi" (3D, G2-03) cho GV và HV: các lớp đang tuyển/đang học mà GV đang phụ trách hoặc HV đang học.
  *      Mỗi lớp hiện khóa, lịch học hằng tuần, phòng hoặc trực tuyến, thời gian; GV thấy sĩ số, HV thấy tên GV. Không
- *      có số điện thoại hay dữ liệu riêng của người khác. Admin vào thì chuyển sang trang "Lớp học".
+ *      có số điện thoại hay dữ liệu riêng của người khác. Admin vào thì chuyển sang trang "Lớp học". G2-06: HV thấy tỷ lệ
+ *      chuyên cần của mình ở từng lớp (số buổi có mặt, muộn, vắng và 5 buổi gần nhất).
  * [EN] The "My classes" page (3D, G2-03) for teachers and students: recruiting/active classes the teacher currently
  *      teaches or the student attends. Each class shows its course, weekly schedule, room or online, dates; teachers
  *      see the head count, students see the teacher's name. No phone numbers or other people's private data. Admins
- *      are sent to the "Classes" page.
- * @req 3D, 7, 10
+ *      are sent to the "Classes" page. G2-06: students see their own attendance rate per class (present, late, absent
+ *      counts and the 5 latest sessions).
+ * @req 3D, 3F, 7, 10
  */
+import { attendanceRuntime, myAttendance, type ClassAttendance } from "@ttt/domain/attendance";
 import { classesRuntime, myClasses, type ClassRow } from "@ttt/domain/classes";
+import { Badge, cx, TONE_SOFT } from "@ttt/ui";
 import { formatCalendarDate, isAdminRole } from "@ttt/shared";
 import { ArrowLeft, MapPin, School, UserRound, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -16,8 +20,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClassStatusBadge, ScheduleLine } from "@/components/class/class-bits";
+import { breakdownLine, MARK_LOOK, rateText, rateTone } from "@/lib/attendance-messages";
 import { CLASS_MODE, CLASSES_PAGE } from "@/lib/class-messages";
-import { TIMETABLE_PAGE } from "@/lib/schedule-messages";
+import { sessionHref, shortWhen, TIMETABLE_PAGE } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Lớp của tôi" };
@@ -51,7 +56,11 @@ async function MyClassesScreen() {
   const session = await requireSession();
   if (session.user.roles.some(isAdminRole)) redirect(CLASSES_PAGE);
   const isTeacher = session.user.roles.includes("TEACHER");
-  const rows = await myClasses(classesRuntime(), session);
+  const [rows, attendance] = await Promise.all([
+    myClasses(classesRuntime(), session),
+    myAttendance(attendanceRuntime(), session),
+  ]);
+  const attendanceOf = new Map((attendance ?? []).map((item) => [item.classId, item]));
 
   return (
     <div className="rise mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
@@ -88,7 +97,12 @@ async function MyClassesScreen() {
       ) : (
         <ul className="mt-8 space-y-4">
           {rows.map((row) => (
-            <MyClassCard key={row.id} row={row} isTeacher={isTeacher} />
+            <MyClassCard
+              key={row.id}
+              row={row}
+              isTeacher={isTeacher}
+              attendance={attendanceOf.get(row.id) ?? null}
+            />
           ))}
         </ul>
       )}
@@ -100,7 +114,15 @@ async function MyClassesScreen() {
  * [VI] Thẻ một lớp. / [EN] One class card.
  * @req 3D
  */
-function MyClassCard({ row, isTeacher }: { row: ClassRow; isTeacher: boolean }) {
+function MyClassCard({
+  row,
+  isTeacher,
+  attendance,
+}: {
+  row: ClassRow;
+  isTeacher: boolean;
+  attendance: ClassAttendance | null;
+}) {
   return (
     <li className="rounded-card border border-line bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -147,6 +169,53 @@ function MyClassCard({ row, isTeacher }: { row: ClassRow; isTeacher: boolean }) 
           </dd>
         </div>
       </dl>
+      {attendance ? <AttendanceBox attendance={attendance} /> : null}
     </li>
+  );
+}
+
+/**
+ * [VI] Chuyên cần của HV trong lớp (3F): tỷ lệ lớn có màu, số buổi theo trạng thái, 5 buổi gần nhất (bấm mở buổi).
+ * [EN] The student's attendance in a class (3F): a coloured rate, counts by mark, the 5 latest sessions (linking to
+ *      each session).
+ * @req 3F
+ */
+function AttendanceBox({ attendance }: { attendance: ClassAttendance }) {
+  const { counts, rate } = attendance;
+  return (
+    <section
+      aria-label="Chuyên cần của bạn"
+      className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4"
+    >
+      <span
+        className={cx(
+          "grid min-w-16 place-items-center rounded-ctl px-3 py-1.5 text-lg font-bold tabular-nums",
+          TONE_SOFT[rateTone(rate)],
+        )}
+      >
+        {rateText(rate)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">Chuyên cần</p>
+        <p className="text-sm text-muted">
+          {counts.total === 0
+            ? "Chưa có buổi nào được điểm danh."
+            : `${String(counts.present + counts.late)}/${String(counts.total)} buổi có mặt · ${breakdownLine(counts)}`}
+        </p>
+      </div>
+      {attendance.recent.length > 0 ? (
+        <ul aria-label="Các buổi gần nhất" className="flex w-full flex-wrap gap-1.5 sm:w-auto">
+          {attendance.recent.map((item) => (
+            <li key={item.sessionId}>
+              <Link href={sessionHref(item.sessionId)} className="rounded-full">
+                <Badge tone={MARK_LOOK[item.status].tone}>
+                  {shortWhen(item.startsAt)} · {MARK_LOOK[item.status].short}
+                </Badge>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

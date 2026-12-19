@@ -17,6 +17,7 @@ import {
   BookMarked,
   CalendarDays,
   CalendarPlus,
+  ClipboardCheck,
   FileSignature,
   GraduationCap,
   Home,
@@ -190,6 +191,14 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: Presentation,
             href: "/quan-tri/tai-khoan/tao-moi?vai-tro=giao-vien",
             keywords: "tao tai khoan giao vien gv moi ho so",
+          },
+          {
+            id: "action:confirm-sessions",
+            label: "Xác nhận buổi dạy",
+            group: "Thao tác",
+            icon: ClipboardCheck,
+            href: "/quan-tri/xac-nhan-buoi",
+            keywords: "xac nhan buoi day diem danh luong giao vien",
           },
           {
             id: "action:parental-consent",

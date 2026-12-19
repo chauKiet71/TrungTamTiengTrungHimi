@@ -2,12 +2,12 @@
  * [VI] Trang một lớp (3D, Q, G2-03) cho Chủ TT và Giáo vụ. Đầu trang: tên, trạng thái, nút Sửa/Mở/Kết thúc/Hủy theo
  *      trạng thái. Lớp đang tuyển có thẻ "Việc cần làm để mở lớp" (GV, sĩ số tối thiểu). Thẻ "Học viên" (thước sĩ số,
  *      thêm HV, rút HV), "Đã rời lớp", "Thông tin lớp", "GV phụ trách" (chọn/đổi/bỏ, lịch sử phụ trách). Lớp đã kết
- *      thúc/đã hủy chỉ xem. Người khác vào thì 404.
+ *      thúc/đã hủy chỉ xem. Người khác vào thì 404. G2-06: mỗi HV hiện tỷ lệ chuyên cần.
  * [EN] One class (3D, Q, G2-03) for owners and staff. Header: name, status, Edit/Open/End/Cancel buttons by status.
  *      Recruiting classes get a "To open this class" card (teacher, minimum size). Cards: "Students" (seat meter, add,
  *      remove), "Left the class", "Class details", "Teacher" (pick/change/remove, assignment history). Ended/cancelled
- *      classes are read-only. Anyone else gets a 404.
- * @req 3D, Q, 5, 10
+ *      classes are read-only. Anyone else gets a 404. G2-06: each student shows their attendance rate.
+ * @req 3D, 3F, Q, 5, 10
  */
 import {
   classDetail,
@@ -17,8 +17,9 @@ import {
   type ClassDetailView,
   type ClassScheduleSummary,
 } from "@ttt/domain/classes";
+import { attendanceRuntime, classAttendanceRates } from "@ttt/domain/attendance";
 import { formatCalendarDate } from "@ttt/shared";
-import { Avatar, Badge, cx, NoticeBox } from "@ttt/ui";
+import { Avatar, Badge, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
 import {
   ArrowLeft,
   CalendarDays,
@@ -59,6 +60,7 @@ import {
   timetableHref,
   vnDay,
 } from "@/lib/schedule-messages";
+import { rateTone } from "@/lib/attendance-messages";
 import { requireSession } from "@/lib/session";
 import { STUDENT_STATUS } from "@/lib/student-messages";
 import { formatVnd, TEACHERS_PAGE } from "@/lib/teacher-messages";
@@ -95,9 +97,12 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
   const options = open ? await classFormOptions(deps, session) : null;
   const teachers = options?.ok ? options.teachers : [];
   const done = CLASS_DONE[first(query.xong) ?? ""];
-  const schedule = detail.course
-    ? await classScheduleSummary(deps, session, { classId: detail.id, courseId: detail.course.id })
-    : null;
+  const [schedule, rates] = await Promise.all([
+    detail.course
+      ? classScheduleSummary(deps, session, { classId: detail.id, courseId: detail.course.id })
+      : Promise.resolve(null),
+    classAttendanceRates(attendanceRuntime(), session, detail.id),
+  ]);
 
   return (
     <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
@@ -168,7 +173,7 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
       <div className="mt-8 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-5">
           {detail.status === "RECRUITING" ? <ReadinessCard detail={detail} /> : null}
-          <StudentsCard detail={detail} open={open} />
+          <StudentsCard detail={detail} open={open} rates={rates} />
           {detail.formerStudents.length > 0 ? <FormerCard detail={detail} /> : null}
         </div>
         <div className="space-y-5">
@@ -357,7 +362,15 @@ function ReadinessCard({ detail }: { detail: ClassDetailView }) {
  * [VI] Danh sách HV đang học trong lớp. / [EN] The students currently in the class.
  * @req 3D, Q
  */
-function StudentsCard({ detail, open }: { detail: ClassDetailView; open: boolean }) {
+function StudentsCard({
+  detail,
+  open,
+  rates,
+}: {
+  detail: ClassDetailView;
+  open: boolean;
+  rates: ReadonlyMap<string, { rate: number | null }> | null;
+}) {
   const seatsLeft = Math.max(0, detail.maxStudents - detail.enrolledCount);
   return (
     <Card
@@ -389,6 +402,7 @@ function StudentsCard({ detail, open }: { detail: ClassDetailView; open: boolean
         <ul className="mt-4 divide-y divide-line">
           {detail.students.map((student) => {
             const status = STUDENT_STATUS[student.studentStatus];
+            const rate = rates?.get(student.studentId)?.rate ?? null;
             return (
               <li key={student.enrollmentId} className="flex items-center gap-3 py-2.5">
                 <Avatar name={student.fullName} size="sm" />
@@ -405,6 +419,18 @@ function StudentsCard({ detail, open }: { detail: ClassDetailView; open: boolean
                     {` · vào ${formatCalendarDate(student.joinedOn)}`}
                   </p>
                 </div>
+                {rate !== null ? (
+                  <span
+                    title="Tỷ lệ chuyên cần"
+                    className={cx(
+                      "rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums",
+                      TONE_SOFT[rateTone(rate)],
+                    )}
+                  >
+                    <span className="sr-only">Chuyên cần </span>
+                    {rate}%
+                  </span>
+                ) : null}
                 {student.studentStatus !== "STUDYING" ? (
                   <Badge tone={status.tone}>{status.label}</Badge>
                 ) : null}

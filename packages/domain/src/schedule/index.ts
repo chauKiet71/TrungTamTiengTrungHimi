@@ -46,6 +46,7 @@ export {
   previewTeacherClashes,
   scheduleMakeup,
   sessionsBetween,
+  sessionsByIds,
   setClassTeacher,
   syncClassSessions,
   type ClassPlan,

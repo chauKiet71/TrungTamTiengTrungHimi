@@ -72,6 +72,13 @@ export {
 } from "./service";
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
 export {
+  classIdsOfStudent,
+  classIdsOfTeacher,
+  classNamesById,
+  sessionRoster,
+  type RosterMember,
+} from "./roster-service";
+export {
   classScheduleSummary,
   describeClashes,
   sessionDetail,

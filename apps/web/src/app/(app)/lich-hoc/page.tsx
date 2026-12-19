@@ -10,8 +10,8 @@
  * @req 3E, 7, 10
  */
 import { classesRuntime, timetable, type TimetableResult } from "@ttt/domain/classes";
-import { NoticeBox, TONE_SOFT, cx, type CalendarEvent } from "@ttt/ui";
-import { Filter, X } from "lucide-react";
+import { NoticeBox, TONE_SOFT, buttonClass, cx, type CalendarEvent } from "@ttt/ui";
+import { ClipboardCheck, Filter, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -26,6 +26,7 @@ import {
   vnClock,
   vnDay,
 } from "@/lib/schedule-messages";
+import { CONFIRM_PAGE } from "@/lib/attendance-messages";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Lịch học" };
@@ -86,9 +87,17 @@ async function TimetableScreen({ searchParams }: PageProps<"/lich-hoc">) {
 
   return (
     <div className="rise mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-      <header>
-        <h1 className="font-heading text-3xl leading-tight">{copy.title}</h1>
-        <p className="mt-2 max-w-2xl text-muted">{copy.sub}</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl leading-tight">{copy.title}</h1>
+          <p className="mt-2 max-w-2xl text-muted">{copy.sub}</p>
+        </div>
+        {result.scope === "admin" ? (
+          <Link href={CONFIRM_PAGE} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <ClipboardCheck className="size-4" aria-hidden />
+            Xác nhận buổi dạy
+          </Link>
+        ) : null}
       </header>
 
       {result.scope === "admin" && result.clashCount > 0 ? (

@@ -74,6 +74,8 @@ export const modelOwner = {
   ClassSlot: "classes",
   ClassTeacher: "classes",
   ClassSession: "schedule",
+  AttendanceRecord: "attendance",
+  AttendanceSheet: "attendance",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

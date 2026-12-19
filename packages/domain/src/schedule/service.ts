@@ -307,6 +307,19 @@ export async function findSession(
   return Uuid.safeParse(id).success ? repo.findSession(db, id) : null;
 }
 
+/**
+ * [VI] Nhiều buổi theo mã, sắp theo giờ (G2-06: danh sách buổi đã xác nhận). Mã sai dạng bị bỏ qua.
+ * [EN] Several sessions by id, by start time (G2-06: confirmed sessions). Malformed ids are skipped.
+ * @req 3E, 3F
+ */
+export async function sessionsByIds(
+  db: repo.ScheduleDb,
+  ids: readonly string[],
+): Promise<ScheduleSession[]> {
+  const valid = [...new Set(ids)].filter((id) => Uuid.safeParse(id).success);
+  return valid.length === 0 ? [] : repo.sessionsByIds(db, valid);
+}
+
 // ───────────── 2. Cho admin / For admins ─────────────
 
 /** [VI] Kết quả thao tác trên một buổi. / [EN] Outcome of an action on a session. */

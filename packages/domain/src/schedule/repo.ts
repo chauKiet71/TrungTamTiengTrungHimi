@@ -54,6 +54,18 @@ export function findSession(db: ScheduleDb, id: string) {
 }
 
 /**
+ * [VI] Nhiều buổi theo mã, sắp theo giờ. / [EN] Several sessions by id, by start time.
+ * @req 3F
+ */
+export function sessionsByIds(db: ScheduleDb, ids: readonly string[]) {
+  return db.classSession.findMany({
+    where: { id: { in: [...ids] } },
+    select: SESSION_SELECT,
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+  });
+}
+
+/**
  * [VI] Các buổi chồng lên khoảng [from, to), theo bộ lọc, sắp theo giờ. / [EN] Sessions overlapping [from, to), by filter.
  * @req 3E
  */
