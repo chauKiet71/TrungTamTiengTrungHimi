@@ -33,6 +33,8 @@ export {
 export {
   attendanceSheet,
   classAttendanceRates,
+  classOverview,
+  CLASS_OVERVIEW_LIMIT,
   confirmationCounts,
   confirmationQueue,
   confirmSessions,
@@ -47,6 +49,7 @@ export {
   type AttendanceSheetResult,
   type AttendanceSheetView,
   type ClassAttendance,
+  type ClassOverviewRow,
   type ConfirmResult,
   type ConfirmationQueue,
   type ConfirmedSession,

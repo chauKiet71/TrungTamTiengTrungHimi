@@ -90,6 +90,8 @@ export {
   describeClashes,
   sessionDetail,
   timetable,
+  upcomingSessions,
+  UPCOMING_DAYS,
   type ClashView,
   type ClassScheduleSummary,
   type SessionDetail,

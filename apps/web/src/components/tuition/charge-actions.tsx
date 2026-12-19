@@ -541,7 +541,7 @@ export function DecideButtons({
 }: {
   approvalId: string;
   chargeId: string;
-  from: "queue" | "charge";
+  from: "queue" | "charge" | "home";
   summary: string;
 }) {
   const [approving, setApproving] = useState(false);

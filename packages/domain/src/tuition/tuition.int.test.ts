@@ -45,6 +45,7 @@ import {
   paymentOptions,
   receiptView,
   recordCashPayment,
+  tuitionCounts,
   requestVoid,
   runTuitionReminders,
   tuitionSettingsPage,
@@ -323,6 +324,9 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
       await recordCashPayment(deps, staff, { installmentId: first.id, amount: "abc" }),
     ).toEqual({ ok: false, reason: "amount_invalid" });
 
+    // [VI] G2-10: trang chủ admin cộng số đã thu trong tháng. / [EN] G2-10: the admin home sums this month's takings.
+    const countsBefore = await tuitionCounts(deps, staff);
+    expect(await tuitionCounts(deps, a.session)).toBeNull();
     const partial = await recordCashPayment(deps, staff, {
       installmentId: first.id,
       amount: "1.000.000",
@@ -355,6 +359,9 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
     });
     const after = await chargeOf(a.enrollmentId);
     expect(after).toMatchObject({ paidVnd: 1_500_000, status: "OPEN" });
+    const countsAfter = await tuitionCounts(deps, staff);
+    expect((countsAfter?.collectedVnd ?? 0) - (countsBefore?.collectedVnd ?? 0)).toBe(1_500_000);
+    expect((countsAfter?.collectedCount ?? 0) - (countsBefore?.collectedCount ?? 0)).toBe(2);
     expect(after?.installments[0]?.paidAt).not.toBeNull();
 
     const receipt = await receiptView(deps, a.session, partial.receiptId);

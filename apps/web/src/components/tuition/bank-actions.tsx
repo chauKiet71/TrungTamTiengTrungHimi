@@ -199,9 +199,12 @@ function NoteForm({
 export function RefundDecision({
   bankTransactionId,
   summary,
+  from = "transaction",
 }: {
   bankTransactionId: string;
   summary: string;
+  /** [VI] Bấm từ đâu, để quay về đúng trang. / [EN] Where it was pressed, to return there. */
+  from?: "transaction" | "home";
 }) {
   const [approving, setApproving] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -216,6 +219,7 @@ export function RefundDecision({
     data.set("bankTransactionId", bankTransactionId);
     data.set("decision", decision);
     data.set("note", text);
+    data.set("from", from);
     startTransition(() => formAction(data));
   };
   return (

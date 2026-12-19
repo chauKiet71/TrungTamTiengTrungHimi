@@ -41,9 +41,9 @@ import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 import { TUITION_SETTINGS_PAGE } from "@/lib/tuition-settings-messages";
 import {
+  approvalSummary,
   CHARGE_STATE,
   chargeHref,
-  DISCOUNT_KIND,
   dueText,
   formatVnd,
   installmentLabel,
@@ -404,17 +404,6 @@ function Empty({ searching, tab }: { searching: boolean; tab: TuitionTabId }) {
       </p>
     </div>
   );
-}
-
-/** [VI] Mô tả ngắn một yêu cầu. / [EN] A short request summary. */
-function approvalSummary(row: ApprovalView): string {
-  if (row.kind === "VOID") return `Hủy khoản thu của ${row.studentName} · ${row.className}`;
-  const kind = row.discountKind ? DISCOUNT_KIND[row.discountKind] : "Giảm giá";
-  const percent =
-    row.percentAfter === null
-      ? ""
-      : ` · tổng giảm ${String(row.percentAfter).replace(".", ",")}% giá gốc`;
-  return `Giảm ${formatVnd(row.amountVnd ?? 0)} (${kind}) cho ${row.studentName} · ${row.className}${percent}`;
 }
 
 /** [VI] "dd/mm/yyyy" theo giờ Việt Nam của một thời điểm. / [EN] Vietnam-time "dd/mm/yyyy" of an instant. */

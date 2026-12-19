@@ -1,0 +1,475 @@
+/**
+ * [VI] Các khối trang chủ của Chủ TT và Giáo vụ (mục 2A.2, G2-10), kiểu "Bảng điều hành":
+ *      - Hàng số liệu: đã thu tháng này (so tháng trước), còn phải thu, quá hạn, lớp đang học.
+ *      - "Việc chờ duyệt" (Chủ TT): giảm giá vượt mức, hủy khoản thu, đề xuất hoàn tiền; duyệt ngay trên thẻ trong
+ *        2 chạm (nút + xác nhận), không phải mở trang khác.
+ *      - "Việc hôm nay" (Chủ TT, Giáo vụ): thẻ việc có số đếm và nút đi thẳng tới chỗ làm; hết việc thì báo xanh.
+ *      - "Các lớp đang học": sĩ số và chuyên cần, lớp chuyên cần thấp lên trước.
+ *      - Lối tắt tới các trang quản trị.
+ *      Chỉ hiển thị, dữ liệu do trang chủ đọc sẵn.
+ * [EN] Owner and staff home blocks (section 2A.2, G2-10), "operations board" style:
+ *      - Figures row: collected this month (vs last month), still owed, overdue, running classes.
+ *      - "Awaiting approval" (owners): over-limit discounts, charge voids, refund proposals; decided right on the card
+ *        in 2 taps (button + confirm) without opening another page.
+ *      - "Today" (owners, staff): task cards with counts and a button straight to the work; all clear shows green.
+ *      - "Running classes": enrolment and attendance, lowest attendance first.
+ *      - Shortcuts to the admin pages.
+ *      Render only; the home page loads the data.
+ * @req 10, I.1, I.2, I.5, 3F
+ * @see implementation-plan 2A.2, 2A.4
+ */
+import type { ClassOverviewRow } from "@ttt/domain/attendance";
+import type { BankListRow } from "@ttt/domain/payments";
+import type { ApprovalView, TuitionCounts } from "@ttt/domain/tuition";
+import { Badge, buttonClass, cx, Progress, Section, Stat, TaskCard } from "@ttt/ui";
+import {
+  AlertTriangle,
+  Banknote,
+  BookOpen,
+  CalendarDays,
+  ChevronRight,
+  ClipboardCheck,
+  GraduationCap,
+  Hourglass,
+  ImageIcon,
+  Presentation,
+  Receipt,
+  School,
+  ShieldCheck,
+  UserRoundCheck,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { RefundDecision } from "@/components/tuition/bank-actions";
+import { DecideButtons } from "@/components/tuition/charge-actions";
+import { CONFIRM_PAGE } from "@/lib/attendance-messages";
+import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction-messages";
+import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
+import { monthTrend, rateText, rateTone, vnMonthLabel } from "@/lib/home-messages";
+import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
+import { TIMETABLE_PAGE } from "@/lib/schedule-messages";
+import {
+  approvalSummary,
+  chargeHref,
+  formatVnd,
+  TUITION_PAGE,
+  tuitionHref,
+} from "@/lib/tuition-messages";
+
+/**
+ * [VI] Hàng số liệu học phí và lớp. / [EN] The tuition and class figures row.
+ * @req I.2, 10
+ */
+export function FiguresRow({
+  tuition,
+  activeClasses,
+  now,
+}: {
+  tuition: TuitionCounts;
+  activeClasses: number | null;
+  now: Date;
+}) {
+  const trend = monthTrend(tuition.collectedVnd, tuition.collectedLastMonthVnd);
+  return (
+    <section aria-label="Số liệu chính" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Stat
+        label={`Đã thu ${vnMonthLabel(now)}`}
+        value={formatVnd(tuition.collectedVnd)}
+        note={trend.text}
+        tone={trend.tone}
+        icon={Wallet}
+      />
+      <Stat
+        label="Còn phải thu"
+        value={formatVnd(tuition.outstandingVnd)}
+        note={`${String(tuition.open)} khoản đang mở`}
+        icon={Receipt}
+      />
+      <Stat
+        label="Quá hạn"
+        value={formatVnd(tuition.overdueVnd)}
+        note={
+          tuition.overdue > 0 ? `${String(tuition.overdue)} khoản quá hạn` : "Không có khoản nào"
+        }
+        tone={tuition.overdue > 0 ? "danger" : "success"}
+        icon={AlertTriangle}
+      />
+      <Stat
+        label="Lớp đang học"
+        value={activeClasses === null ? "—" : String(activeClasses)}
+        note="Đang có buổi học"
+        icon={School}
+      />
+    </section>
+  );
+}
+
+/** [VI] Số yêu cầu hiện trên trang chủ. / [EN] Requests shown on the home page. */
+const APPROVALS_ON_HOME = 5;
+
+/**
+ * [VI] "Việc chờ duyệt" của Chủ TT: yêu cầu học phí và đề xuất hoàn tiền, duyệt ngay trên thẻ.
+ * [EN] The owner's "Awaiting approval": tuition requests and refund proposals, decided on the card.
+ * @req I.1, I.2, I.5
+ */
+export function ApprovalsSection({
+  approvals,
+  refunds,
+}: {
+  approvals: readonly ApprovalView[];
+  refunds: readonly BankListRow[];
+}) {
+  const total = approvals.length + refunds.length;
+  const shownApprovals = approvals.slice(0, APPROVALS_ON_HOME);
+  const shownRefunds = refunds.slice(0, Math.max(0, APPROVALS_ON_HOME - shownApprovals.length));
+  const hidden = total - shownApprovals.length - shownRefunds.length;
+  return (
+    <Section
+      title="Việc chờ duyệt"
+      icon={Hourglass}
+      count={total}
+      className="mt-6"
+      state={total === 0 ? "empty" : "ready"}
+      empty={{
+        illustration: "done",
+        title: "Không có việc nào chờ bạn duyệt",
+        hint: "Giáo vụ gửi yêu cầu khi giảm giá vượt mức, muốn hủy khoản thu hoặc hoàn tiền thừa.",
+      }}
+      action={
+        <Link
+          href={tuitionHref("approvals")}
+          className="inline-flex min-h-11 items-center gap-1 rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          Xem tất cả
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      }
+    >
+      <ul className="space-y-3" data-testid="home-approvals">
+        {shownApprovals.map((row) => (
+          <li key={row.id}>
+            <TaskCard
+              icon={row.kind === "VOID" ? Receipt : Wallet}
+              tone={row.kind === "VOID" ? "danger" : "warning"}
+              title={row.kind === "VOID" ? "Hủy khoản thu" : "Giảm giá vượt mức"}
+              meta={
+                <>
+                  <span className="text-ink">{approvalSummary(row)}</span>
+                  <span className="mt-0.5 block">
+                    “{row.reason}” · {row.requestedByName} ·{" "}
+                    <Link
+                      href={chargeHref(row.chargeId)}
+                      className="font-semibold text-brand underline-offset-4 hover:underline"
+                    >
+                      Xem khoản thu
+                    </Link>
+                  </span>
+                </>
+              }
+              actions={
+                <DecideButtons
+                  approvalId={row.id}
+                  chargeId={row.chargeId}
+                  from="home"
+                  summary={approvalSummary(row)}
+                />
+              }
+            />
+          </li>
+        ))}
+        {shownRefunds.map(({ tx, studentName }) => {
+          const summary = `Hoàn ${formatVnd(tx.excessVnd)} tiền thừa cho ${studentName ?? "HV"}`;
+          return (
+            <li key={tx.id}>
+              <TaskCard
+                icon={Banknote}
+                tone="info"
+                title="Hoàn tiền thừa"
+                meta={
+                  <>
+                    <span className="text-ink">{summary}</span>
+                    <span className="mt-0.5 block">
+                      {tx.resolutionNote ? `“${tx.resolutionNote}” · ` : ""}
+                      <Link
+                        href={bankTransactionHref(tx.id)}
+                        className="font-semibold text-brand underline-offset-4 hover:underline"
+                      >
+                        Xem giao dịch
+                      </Link>
+                    </span>
+                  </>
+                }
+                actions={<RefundDecision bankTransactionId={tx.id} summary={summary} from="home" />}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      {hidden > 0 ? (
+        <p className="mt-3 text-sm text-muted">Còn {hidden} việc khác trong trang Học phí.</p>
+      ) : null}
+    </Section>
+  );
+}
+
+/** [VI] Một việc trong "Việc hôm nay". / [EN] One "Today" task. */
+export interface TodayTask {
+  key: string;
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  count: number;
+  href: string;
+  action: string;
+  urgent?: boolean;
+}
+
+/**
+ * [VI] Dựng danh sách "Việc hôm nay" từ các số đếm; việc có số 0 bị bỏ. Hàm thuần để trang chủ gọi.
+ * [EN] Builds the "Today" list from counts; zero-count tasks are dropped. A pure helper for the home page.
+ * @req 10, 3F, I.2, I.5, 3K
+ */
+export function todayTasks(input: {
+  confirm: { ready: number; blocked: number } | null;
+  bank: { unmatched: number; review: number } | null;
+  overdue: number | null;
+  photos: number | null;
+  consent: number | null;
+}): TodayTask[] {
+  const tasks: TodayTask[] = [];
+  if (input.confirm && input.confirm.ready + input.confirm.blocked > 0) {
+    tasks.push({
+      key: "confirm",
+      icon: ClipboardCheck,
+      title: "Xác nhận buổi dạy",
+      body:
+        input.confirm.blocked > 0
+          ? `${String(input.confirm.ready)} buổi chờ xác nhận · ${String(input.confirm.blocked)} buổi GV chưa điểm danh`
+          : `${String(input.confirm.ready)} buổi đã điểm danh, chờ bạn xác nhận`,
+      count: input.confirm.ready + input.confirm.blocked,
+      href: CONFIRM_PAGE,
+      action: "Xác nhận",
+    });
+  }
+  if (input.bank && input.bank.unmatched > 0) {
+    tasks.push({
+      key: "unmatched",
+      icon: Banknote,
+      title: "Giao dịch chưa khớp",
+      body: `${String(input.bank.unmatched)} khoản chuyển khoản sai hoặc thiếu mã, cần gán vào đúng HV`,
+      count: input.bank.unmatched,
+      href: BANK_PAGE,
+      action: "Gán giao dịch",
+      urgent: true,
+    });
+  }
+  if (input.bank && input.bank.review > 0) {
+    tasks.push({
+      key: "review",
+      icon: Banknote,
+      title: "Giao dịch cần xử lý",
+      body: `${String(input.bank.review)} khoản thừa tiền hoặc vào đợt đã đóng`,
+      count: input.bank.review,
+      href: bankHref("review"),
+      action: "Xử lý",
+    });
+  }
+  if (input.overdue !== null && input.overdue > 0) {
+    tasks.push({
+      key: "overdue",
+      icon: AlertTriangle,
+      title: "Công nợ quá hạn",
+      body: `${String(input.overdue)} khoản học phí đã quá hạn`,
+      count: input.overdue,
+      href: tuitionHref("overdue"),
+      action: "Xem công nợ",
+    });
+  }
+  if (input.photos !== null && input.photos > 0) {
+    tasks.push({
+      key: "photos",
+      icon: ImageIcon,
+      title: "Duyệt ảnh đại diện",
+      body: `${String(input.photos)} ảnh mới đang chờ duyệt`,
+      count: input.photos,
+      href: PHOTO_REVIEW_PAGE,
+      action: "Duyệt ảnh",
+    });
+  }
+  if (input.consent !== null && input.consent > 0) {
+    tasks.push({
+      key: "consent",
+      icon: UserRoundCheck,
+      title: "Đồng ý của phụ huynh",
+      body: `${String(input.consent)} HV dưới 18 tuổi chưa đăng nhập được`,
+      count: input.consent,
+      href: "/quan-tri/dong-y-phu-huynh",
+      action: "Xem danh sách",
+    });
+  }
+  return tasks;
+}
+
+/**
+ * [VI] Khối "Việc hôm nay". / [EN] The "Today" block.
+ * @req 10
+ */
+export function TodaySection({ tasks }: { tasks: readonly TodayTask[] }) {
+  return (
+    <Section
+      title="Việc hôm nay"
+      icon={CalendarDays}
+      count={tasks.length}
+      className="mt-6"
+      state={tasks.length === 0 ? "empty" : "ready"}
+      empty={{
+        illustration: "done",
+        title: "Hôm nay không còn việc nào tồn",
+        hint: "Buổi dạy đã xác nhận, giao dịch đã khớp, không có công nợ quá hạn.",
+      }}
+    >
+      <ul className="space-y-3" data-testid="home-today">
+        {tasks.map((task) => (
+          <li key={task.key}>
+            <TaskCard
+              icon={task.icon}
+              tone={task.urgent ? "danger" : "brand"}
+              title={task.title}
+              urgent={task.urgent ?? false}
+              meta={task.body}
+              actions={
+                <Link
+                  href={task.href}
+                  className={buttonClass({
+                    size: "sm",
+                    variant: task.urgent ? "primary" : "secondary",
+                  })}
+                >
+                  {task.action}
+                  <span className="ml-1 rounded-full bg-surface/20 px-1.5 text-xs tabular-nums">
+                    {task.count}
+                  </span>
+                </Link>
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/**
+ * [VI] "Các lớp đang học": sĩ số (thanh tiến độ) và chuyên cần (huy hiệu có màu và chữ). Trên điện thoại thành danh sách.
+ * [EN] "Running classes": enrolment (progress bar) and attendance (coloured badge with text). A list on phones.
+ * @req 3D, 3F
+ */
+export function ClassesSection({
+  rows,
+  total,
+}: {
+  rows: readonly ClassOverviewRow[];
+  total: number;
+}) {
+  return (
+    <Section
+      title="Các lớp đang học"
+      icon={School}
+      count={total}
+      className="mt-6"
+      state={rows.length === 0 ? "empty" : "ready"}
+      empty={{
+        illustration: "calendar",
+        title: "Chưa có lớp nào đang học",
+        hint: "Mở lớp khi đủ học viên để lớp hiện ở đây.",
+        action: (
+          <Link href={CLASSES_PAGE} className={buttonClass({ size: "sm" })}>
+            Tới danh sách lớp
+          </Link>
+        ),
+      }}
+      action={
+        <Link
+          href={CLASSES_PAGE}
+          className="inline-flex min-h-11 items-center gap-1 rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          Tất cả lớp
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      }
+    >
+      <ul className="divide-y divide-line" data-testid="home-classes">
+        {rows.map((row) => {
+          const seats = row.maxStudents > 0 ? (row.enrolled / row.maxStudents) * 100 : 0;
+          return (
+            <li key={row.classId}>
+              <Link
+                href={`${CLASSES_PAGE}/${row.classId}`}
+                className="grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 py-3 hover:bg-surface-2/60 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{row.className}</span>
+                  <span className="block truncate text-sm text-muted">
+                    {row.teacherName ?? "Chưa có GV"}
+                  </span>
+                </span>
+                <span className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
+                  <Progress
+                    value={seats}
+                    label={`Sĩ số ${String(row.enrolled)}/${String(row.maxStudents)}`}
+                    tone={seats >= 100 ? "success" : "brand"}
+                  />
+                </span>
+                <Badge tone={rateTone(row.rate)}>{rateText(row.rate)}</Badge>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
+
+/** [VI] Lối tắt quản trị. / [EN] Admin shortcuts. */
+const SHORTCUTS: readonly { href: string; icon: LucideIcon; label: string }[] = [
+  { href: "/quan-tri/hoc-vien", icon: GraduationCap, label: "Học viên" },
+  { href: "/quan-tri/giao-vien", icon: Presentation, label: "Giáo viên" },
+  { href: CLASSES_PAGE, icon: School, label: "Lớp học" },
+  { href: COURSES_PAGE, icon: BookOpen, label: "Khóa học" },
+  { href: TIMETABLE_PAGE, icon: CalendarDays, label: "Lịch học" },
+  { href: TUITION_PAGE, icon: Wallet, label: "Học phí" },
+  { href: "/quan-tri/tai-khoan", icon: Users, label: "Tài khoản" },
+];
+
+/**
+ * [VI] Hàng lối tắt tới các trang quản trị; Chủ TT có thêm "Hệ thống".
+ * [EN] Shortcut row to the admin pages; owners also get "System".
+ * @req 10
+ */
+export function ShortcutsRow({ owner }: { owner: boolean }) {
+  const items = owner
+    ? [...SHORTCUTS, { href: "/quan-tri/he-thong", icon: ShieldCheck, label: "Hệ thống" }]
+    : SHORTCUTS;
+  return (
+    <nav aria-label="Lối tắt" className="mt-6">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {items.map(({ href, icon: Icon, label }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              className={cx(
+                "flex min-h-12 items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-sm font-semibold shadow-card",
+                "transition-colors duration-150 hover:border-brand/40 hover:text-brand",
+              )}
+            >
+              <Icon className="size-5 shrink-0 text-brand" aria-hidden />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

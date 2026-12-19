@@ -188,7 +188,14 @@ test.describe("điểm danh / attendance", () => {
     page,
   }) => {
     await signInFully(page, staff);
-    await expect(page.getByRole("link", { name: /Xác nhận buổi dạy/ })).toBeVisible();
+    // [VI] G2-10: trang chủ có thẻ việc "Xác nhận buổi dạy" với nút đi thẳng tới hàng chờ.
+    // [EN] G2-10: the home page has a "Confirm sessions" task card whose button goes to the queue.
+    const today = page.getByTestId("home-today");
+    await expect(today).toContainText("Xác nhận buổi dạy");
+    await expect(today.getByRole("link", { name: /^Xác nhận/ })).toHaveAttribute(
+      "href",
+      "/quan-tri/xac-nhan-buoi",
+    );
     await page.goto("/quan-tri/xac-nhan-buoi");
     await expect(page.getByRole("heading", { level: 1, name: "Xác nhận buổi dạy" })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: `Chọn ${className} bài 2` })).toBeChecked();

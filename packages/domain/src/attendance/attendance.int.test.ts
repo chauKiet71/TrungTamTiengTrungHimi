@@ -18,7 +18,7 @@ import {
   type AccountsDeps,
   type SessionView,
 } from "../accounts";
-import { addStudent, createClass, type ClassesDeps } from "../classes";
+import { addStudent, createClass, upcomingSessions, type ClassesDeps } from "../classes";
 import { createCourse } from "../courses";
 import { createMemoryFileStore } from "../kernel/file-store";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
@@ -26,6 +26,7 @@ import { createTeacherAccount, type TeachersDeps } from "../teachers";
 import {
   attendanceSheet,
   classAttendanceRates,
+  classOverview,
   confirmationQueue,
   confirmSessions,
   confirmedSessionsBetween,
@@ -368,5 +369,29 @@ describe.skipIf(!hasInfra)("attendance (integration)", () => {
       [second, "not_started", false],
     ]);
     expect(await teachingToday(later, staff)).toBeNull();
+  });
+  it("tóm tắt lớp đang học cho admin, buổi sắp tới cho HV / class overview for admins, upcoming for students", async () => {
+    const later = at("2027-03-09T00:00:00Z");
+    await db.class.update({
+      where: { id: classId },
+      data: { status: "ACTIVE", openedOn: new Date("2027-03-01T00:00:00Z") },
+    });
+    const overview = await classOverview(later, staff);
+    expect(overview?.total).toBeGreaterThanOrEqual(1);
+    expect(overview?.rows.length).toBeLessThanOrEqual(8);
+    const rates = (overview?.rows ?? []).map((row) => row.rate ?? 101);
+    expect(rates).toEqual([...rates].sort((x, y) => x - y));
+    const mine = overview?.rows.find((row) => row.classId === classId);
+    if (mine) expect(mine).toMatchObject({ enrolled: 3, maxStudents: 10 });
+    expect(await classOverview(later, teacherA.session)).toBeNull();
+    expect(await classOverview(later, learner.session)).toBeNull();
+
+    // [VI] 10:00 UTC ngày 8/3: buổi 18:30 VN hôm đó là buổi tới. / [EN] 10:00 UTC on 8 Mar: that evening's lesson is next.
+    const monday = at("2027-03-08T10:00:00Z");
+    const next = await upcomingSessions(monday, learner.session, 2);
+    expect(next.map((row) => row.id)).toEqual([second, expect.any(String)]);
+    expect(next[0]).toMatchObject({ classId, online: true });
+    expect((await upcomingSessions(monday, teacherA.session, 1))[0]?.id).toBe(second);
+    expect(await upcomingSessions(monday, staff)).toEqual([]);
   });
 });

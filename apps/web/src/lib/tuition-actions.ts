@@ -23,6 +23,7 @@ import {
 } from "@ttt/domain/tuition";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { homeDoneHref } from "./home-messages";
 import { requireSession } from "./session";
 import {
   chargeHref,
@@ -167,8 +168,8 @@ export async function voidAction(
 }
 
 /**
- * [VI] Chủ TT duyệt hoặc từ chối một yêu cầu; về lại trang đã bấm (khoản thu hoặc thẻ "Chờ duyệt").
- * [EN] An owner approves or rejects a request; returns to where it was pressed (the charge or the approvals tab).
+ * [VI] Chủ TT duyệt hoặc từ chối một yêu cầu; về lại trang đã bấm (khoản thu, thẻ "Chờ duyệt" hoặc trang chủ).
+ * [EN] An owner approves or rejects a request; returns to where it was pressed (the charge, the approvals tab or home).
  * @req I.1
  */
 export async function decideAction(
@@ -188,6 +189,7 @@ export async function decideAction(
   if ("failure" in result) return { attempt, failure: result.failure };
   refresh();
   const done = approve ? "duyet" : "tu-choi";
+  if (field(form, "from") === "home") redirect(homeDoneHref(done));
   if (field(form, "from") === "queue") redirect(`${tuitionHref("approvals")}&xong=${done}`);
   redirect(chargeHref(field(form, "chargeId"), done));
 }

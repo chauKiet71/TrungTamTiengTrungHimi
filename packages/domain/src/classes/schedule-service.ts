@@ -281,6 +281,41 @@ export async function timetable(
   };
 }
 
+/** [VI] Số ngày nhìn tới cho "buổi sắp tới". / [EN] Days looked ahead for "upcoming sessions". */
+export const UPCOMING_DAYS = 14;
+
+/**
+ * [VI] Các buổi chưa kết thúc của chính người xem (GV: buổi mình dạy; HV: lớp đang học) trong 14 ngày tới, gần trước,
+ *      bỏ buổi đã nghỉ; cho thẻ "Buổi học tới" trên trang chủ (mục 2A.2). Admin nhận danh sách rỗng.
+ * [EN] The viewer's own unfinished sessions (teacher: ones they teach; student: running classes) in the next 14 days,
+ *      nearest first, cancelled ones dropped; for the home "Next lesson" card (section 2A.2). Admins get an empty list.
+ * @req 3E, 7
+ */
+export async function upcomingSessions(
+  deps: TimetableDeps,
+  session: SessionView,
+  limit = 3,
+): Promise<TimetableEntry[]> {
+  const now = deps.now();
+  const who = await scopeOf(deps, session);
+  if (who.scope === "admin") return [];
+  if (who.scope === "student" && who.classIds.length === 0) return [];
+  // [VI] Lấy từ 1 ngày trước để không sót buổi đang diễn ra. / [EN] Start a day back so a running session is kept.
+  const from = new Date(now.getTime() - 86_400_000);
+  const to = new Date(now.getTime() + UPCOMING_DAYS * 86_400_000);
+  const rows = await sessionsBetween(
+    deps.db,
+    who.scope === "teacher"
+      ? { from, to, teacherId: who.teacherId }
+      : { from, to, classIds: who.classIds },
+  );
+  const next = rows
+    .filter((row) => row.status === "SCHEDULED" && row.endsAt.getTime() > now.getTime())
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .slice(0, Math.max(1, Math.min(limit, 10)));
+  return toEntries(deps.db, next);
+}
+
 /** [VI] Chi tiết một buổi. / [EN] One session in detail. */
 export interface SessionDetail extends TimetableEntry {
   cancelledAt: Date | null;

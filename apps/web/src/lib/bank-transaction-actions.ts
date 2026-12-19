@@ -27,6 +27,7 @@ import {
   bankTransactionHref,
   type BankFailureReason,
 } from "./bank-transaction-messages";
+import { homeDoneHref } from "./home-messages";
 import { requireSession } from "./session";
 import { MY_TUITION_PAGE, TUITION_PAGE } from "./tuition-messages";
 
@@ -149,6 +150,7 @@ export async function decideRefundAction(
   );
   if ("failure" in result) return { attempt: previous.attempt + 1, failure: result.failure };
   refresh();
+  if (field(form, "from") === "home") redirect(homeDoneHref(approve ? "hoan" : "tu-choi-hoan"));
   redirect(bankTransactionHref(id, approve ? "hoan" : "tu-choi"));
 }
 

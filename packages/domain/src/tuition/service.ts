@@ -494,6 +494,25 @@ export interface TuitionCounts {
   approvals: number;
   outstandingVnd: number;
   overdueVnd: number;
+  /** [VI] Đã thu trong tháng này (giờ VN). / [EN] Collected this month (Vietnam time). */
+  collectedVnd: number;
+  /** [VI] Số khoản đóng trong tháng này. / [EN] Payments this month. */
+  collectedCount: number;
+  /** [VI] Đã thu tháng trước, để so sánh. / [EN] Collected last month, for comparison. */
+  collectedLastMonthVnd: number;
+}
+
+/**
+ * [VI] Mốc đầu tháng này, đầu tháng trước và đầu tháng sau theo giờ VN (dạng thời điểm UTC).
+ * [EN] Starts of this, last and next month in Vietnam time (as UTC instants).
+ */
+function vnMonthBounds(now: Date): { last: Date; start: Date; next: Date } {
+  const offset = 7 * 3_600_000;
+  const local = new Date(now.getTime() + offset);
+  const year = local.getUTCFullYear();
+  const month = local.getUTCMonth();
+  const at = (m: number) => new Date(Date.UTC(year, m, 1) - offset);
+  return { last: at(month - 1), start: at(month), next: at(month + 1) };
 }
 
 /** [VI] Một dòng công nợ. / [EN] One debt row. */
@@ -521,11 +540,14 @@ export type DebtListResult = { ok: true; list: DebtList } | TuitionFailure;
 
 async function countsOf(deps: TuitionDeps): Promise<TuitionCounts> {
   const today = vnToday(deps.now());
-  const [groups, overdue, totals, approvals] = await Promise.all([
+  const month = vnMonthBounds(deps.now());
+  const [groups, overdue, totals, approvals, thisMonth, lastMonth] = await Promise.all([
     repo.countCharges(deps.db),
     repo.overdueInstallments(deps.db, today),
     repo.openTotals(deps.db),
     repo.countPendingApprovals(deps.db),
+    repo.paymentTotalBetween(deps.db, month.start, month.next),
+    repo.paymentTotalBetween(deps.db, month.last, month.start),
   ]);
   const byStatus = new Map(groups.map((group) => [group.status, group._count._all]));
   return {
@@ -536,12 +558,17 @@ async function countsOf(deps: TuitionDeps): Promise<TuitionCounts> {
     approvals,
     outstandingVnd: (totals._sum.amountVnd ?? 0) - (totals._sum.paidVnd ?? 0),
     overdueVnd: overdue.reduce((sum, row) => sum + (row.amountVnd - row.paidVnd), 0),
+    collectedVnd: thisMonth._sum.amountVnd ?? 0,
+    collectedCount: thisMonth._count._all,
+    collectedLastMonthVnd: lastMonth._sum.amountVnd ?? 0,
   };
 }
 
 /**
- * [VI] Số liệu học phí cho trang chủ Chủ TT, Giáo vụ: còn nợ, quá hạn, chờ duyệt, tổng còn phải thu. Người khác null.
- * [EN] Tuition figures for the owner/staff home: open, overdue, pending approvals, total owed. Others get null.
+ * [VI] Số liệu học phí cho trang chủ Chủ TT, Giáo vụ: còn nợ, quá hạn, chờ duyệt, tổng còn phải thu, đã thu tháng này
+ *      và tháng trước (giờ VN). Người khác null.
+ * [EN] Tuition figures for the owner/staff home: open, overdue, pending approvals, total owed, collected this and last
+ *      month (Vietnam time). Others get null.
  * @req I.2, 10
  */
 export async function tuitionCounts(

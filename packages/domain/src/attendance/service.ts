@@ -21,7 +21,13 @@ import { can, type Actor } from "@ttt/policy";
 import type { Role } from "@ttt/shared";
 import { z } from "zod";
 import { toActor, type SessionView } from "../accounts";
-import { classIdsOfStudent, classIdsOfTeacher, classNamesById, sessionRoster } from "../classes";
+import {
+  classIdsOfStudent,
+  classIdsOfTeacher,
+  classNamesById,
+  listClasses,
+  sessionRoster,
+} from "../classes";
 import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import { vnToday } from "../kernel/vn";
 import {
@@ -806,6 +812,61 @@ export async function classAttendanceRates(
       return [studentId, { counts, rate: attendanceRate(counts) }];
     }),
   );
+}
+
+/** [VI] Một lớp đang học trên trang chủ Chủ TT. / [EN] One running class on the owner home. */
+export interface ClassOverviewRow {
+  classId: string;
+  className: string;
+  enrolled: number;
+  maxStudents: number;
+  /** [VI] Chuyên cần cả lớp (%), null khi chưa điểm danh buổi nào. / [EN] Whole-class rate (%), null before any mark. */
+  rate: number | null;
+  teacherName: string | null;
+}
+
+/** [VI] Số lớp tối đa hiện trên trang chủ. / [EN] Most classes shown on the home page. */
+export const CLASS_OVERVIEW_LIMIT = 8;
+
+/**
+ * [VI] Sĩ số và chuyên cần các lớp đang học cho trang chủ Chủ TT, Giáo vụ (mục 2A.2): tối đa 8 lớp, lớp chuyên cần
+ *      thấp nhất lên trước để thấy ngay lớp cần quan tâm. Không phải admin thì null.
+ * [EN] Enrolment and attendance of running classes for the owner/staff home (section 2A.2): at most 8 classes, lowest
+ *      attendance first so the class needing attention shows at once. Null for non-admins.
+ * @req 3F, 3D
+ */
+export async function classOverview(
+  deps: AttendanceDeps,
+  session: SessionView,
+): Promise<{ rows: ClassOverviewRow[]; total: number } | null> {
+  const viewer = await viewerOf(deps, session);
+  if (!isAdmin(viewer)) return null;
+  const listed = await listClasses(deps, session, { status: "ACTIVE" });
+  if (!listed.ok) return null;
+  const rows = await Promise.all(
+    listed.rows.map(async (row): Promise<ClassOverviewRow> => {
+      const live = (await classSessions(deps.db, row.id)).filter(
+        (item) => item.status === "SCHEDULED",
+      );
+      const records = await repo.recordsOfSessions(
+        deps.db,
+        live.map((item) => item.id),
+      );
+      return {
+        classId: row.id,
+        className: row.name,
+        enrolled: row.enrolledCount,
+        maxStudents: row.maxStudents,
+        rate: attendanceRate(tally(records.map((record) => record.status))),
+        teacherName: row.teacher?.fullName ?? null,
+      };
+    }),
+  );
+  // [VI] Lớp chưa có điểm danh xếp cuối. / [EN] Classes without marks go last.
+  rows.sort(
+    (a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.className.localeCompare(b.className, "vi"),
+  );
+  return { rows: rows.slice(0, CLASS_OVERVIEW_LIMIT), total: listed.countByStatus.ACTIVE };
 }
 
 /** [VI] Một buổi dạy hôm nay của GV. / [EN] One of the teacher's sessions today. */

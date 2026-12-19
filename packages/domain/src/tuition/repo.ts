@@ -514,6 +514,18 @@ export function paymentsOfStudent(db: TuitionDb, studentId: string, take: number
   });
 }
 
+/**
+ * [VI] Tổng tiền đã thu trong khoảng [from, to). / [EN] Total collected within [from, to).
+ * @req I.2
+ */
+export function paymentTotalBetween(db: TuitionDb, from: Date, to: Date) {
+  return db.tuitionPayment.aggregate({
+    where: { receivedAt: { gte: from, lt: to } },
+    _sum: { amountVnd: true },
+    _count: { _all: true },
+  });
+}
+
 /** [VI] Một biên nhận kèm khoản đóng, đợt, khoản thu. / [EN] One receipt with its payment, installment and charge. */
 export function findReceipt(db: TuitionDb, id: string) {
   return db.receipt.findUnique({

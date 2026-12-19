@@ -282,3 +282,29 @@ export const TUITION_DONE: Readonly<Record<string, string>> = {
   duyet: "Đã duyệt yêu cầu.",
   "tu-choi": "Đã từ chối yêu cầu.",
 };
+
+/** [VI] Phần của một yêu cầu cần để tóm tắt. / [EN] The parts of a request needed for a summary. */
+export interface ApprovalLike {
+  kind: "DISCOUNT" | "VOID";
+  discountKind: DiscountKindId | null;
+  amountVnd: number | null;
+  percentAfter: number | null;
+  studentName: string;
+  className: string;
+}
+
+/**
+ * [VI] Một câu tóm tắt yêu cầu chờ duyệt: "Giảm 500.000 ₫ (Học bổng) cho … · tổng giảm 30% giá gốc" hoặc "Hủy khoản
+ *      thu của …". Dùng ở thẻ "Chờ duyệt" và trang chủ Chủ TT.
+ * [EN] A one-line summary of a pending request, used on the approvals tab and the owner home.
+ * @req I.1
+ */
+export function approvalSummary(row: ApprovalLike): string {
+  if (row.kind === "VOID") return `Hủy khoản thu của ${row.studentName} · ${row.className}`;
+  const kind = row.discountKind ? DISCOUNT_KIND[row.discountKind] : "Giảm giá";
+  const percent =
+    row.percentAfter === null
+      ? ""
+      : ` · tổng giảm ${String(row.percentAfter).replace(".", ",")}% giá gốc`;
+  return `Giảm ${formatVnd(row.amountVnd ?? 0)} (${kind}) cho ${row.studentName} · ${row.className}${percent}`;
+}

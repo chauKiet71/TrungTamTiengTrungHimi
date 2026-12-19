@@ -237,7 +237,7 @@ test.describe("học phí / tuition", () => {
 
   test("Chủ TT duyệt giảm giá và hủy khoản thu từ hàng chờ", async ({ page }) => {
     await signInFully(page, owner);
-    await expect(page.getByRole("link", { name: /Còn phải thu/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Số liệu chính" })).toContainText("Còn phải thu");
     await page.goto("/quan-tri/hoc-phi?tab=cho-duyet");
     await expect(page.getByRole("heading", { name: "Yêu cầu chờ duyệt" })).toBeVisible();
 
@@ -276,7 +276,7 @@ test.describe("học phí / tuition", () => {
 
   test("HV thấy học phí và biên nhận của mình; HV khác gặp 404", async ({ page, browser }) => {
     await signInFully(page, learner);
-    await expect(page.getByRole("link", { name: /Học phí cần đóng/ })).toContainText("1.500.000");
+    await expect(page.getByTestId("home-tuition")).toContainText("1.500.000");
     await page.goto("/hoc-phi");
     await expect(page.getByRole("heading", { level: 1, name: "Học phí" })).toBeVisible();
     const due = page.getByRole("region", { name: "Cần đóng" });
