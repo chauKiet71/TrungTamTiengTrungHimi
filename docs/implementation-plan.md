@@ -140,7 +140,7 @@ Mục tiêu: mỗi người mở app ra là thấy ngay **việc của mình hô
 - **Chữ tiếng Việt dễ hiểu**, không dùng từ kỹ thuật. Thông báo lỗi nói cách sửa ("Số điện thoại thiếu 1 số"), không nói mã lỗi.
 - **Luôn có phản hồi:** khung tải (skeleton) thay cho màn trắng, toast sau mỗi thao tác. Chat hiện tin ngay khi bấm gửi, không chờ server. Trạng thái trống có hướng dẫn bước tiếp theo.
 - **An toàn khi bấm nhầm:** việc không đảo ngược được (hoàn tiền, hủy lô nhập, phát hành hóa đơn) phải xác nhận và ghi rõ hậu quả. Việc nhỏ cho hoàn tác ngay trong toast.
-- **Font và chữ Hán:** Be Vietnam Pro cho tiếng Việt, Noto Sans SC cho chữ Hán, để dấu tiếng Việt và chữ Hán hiển thị đẹp, cùng cỡ.
+- **Font và chữ Hán:** theo bộ nhận diện Himi (đổi 19/12/2026): Nunito cho tiêu đề, Inter cho nội dung, Noto Sans SC cho chữ Hán, để dấu tiếng Việt và chữ Hán hiển thị đẹp, cùng cỡ. (Trước đó: Be Vietnam Pro.)
 - **Truy cập:** WCAG 2.2 mức AA, vùng chạm ≥ 44px, dùng được bằng bàn phím, có chế độ tối.
 
 ### 2A.2 Trang chủ và việc chính của từng vai trò
@@ -172,7 +172,7 @@ Mục tiêu: mỗi người mở app ra là thấy ngay **việc của mình hô
 | Thử với người thật (mục 2A.5) | Mỗi vai trò làm được 5 việc chính không cần hỏi |
 
 ### 2A.5 Quy trình thiết kế
-1. **Chọn hướng giao diện (G1-00):** làm 2 hướng (bảng màu, kiểu chữ, mật độ) bằng code chạy được cho trang chủ của cả 4 vai trò. Chủ TT bấm qua lại giữa hai hướng rồi chọn. Hướng được chọn thành design token. **Đã chọn hướng A "Mực & Son"** (17/12/2026): nền giấy ấm, tiêu đề Noto Serif, nút màu mực, điểm nhấn đỏ son, bo góc 18px. Token nằm ở `prototypes/g1-00-giao-dien/src/app/globals.css`, khối `[data-dir="a"]`.
+1. **Chọn hướng giao diện (G1-00):** làm 2 hướng (bảng màu, kiểu chữ, mật độ) bằng code chạy được cho trang chủ của cả 4 vai trò. Chủ TT bấm qua lại giữa hai hướng rồi chọn. Hướng được chọn thành design token. **Đã chọn hướng A "Mực & Son"** (17/12/2026): nền giấy ấm, tiêu đề Noto Serif, nút màu mực, điểm nhấn đỏ son, bo góc 18px. Token nằm ở `prototypes/g1-00-giao-dien/src/app/globals.css`, khối `[data-dir="a"]`. **Đổi ngày 19/12/2026:** trung tâm dùng bộ nhận diện Himi Chinese v2.0 (đỏ `#FF4C3B`, cam `#FF8E2D`, đen `#222222`, trắng; tiêu đề Nunito, nội dung Inter). Đã dựng 4 phiên bản trang chủ Chủ TT theo bộ này ([prototypes/g2-trang-chu-chu-tt](../prototypes/g2-trang-chu-chu-tt/README.md)); **Chủ TT chọn bản 2 "Bảng điều hành"**: thanh bên đen `#222`, nền xám nhạt `#F6F6F7`, thẻ trắng bo góc 12px, dày số liệu, bảng thay cho thẻ khi đủ rộng, chỉ số kèm đường xu hướng. Nút có chữ dùng đỏ đậm `#D93A2B` (chữ trắng trên `#FF4C3B` chỉ đạt 3,3:1). Token ở `prototypes/g2-trang-chu-chu-tt/src/app/globals.css`. Hướng này thay "Mực & Son" cho mọi màn hình; `packages/ui` cần đổi token và khung giao diện theo.
 2. **Mỗi task giao diện:** người viết code dùng skill `ui-ux-pro-max` khi dựng màn hình. Mỗi màn hình phải có đủ trạng thái đang tải, trống, lỗi, có dữ liệu.
 3. **Chụp màn hình tự động:** `ecc:e2e-runner` chụp mọi màn hình chính ở 3 cỡ (360, 768, 1280px) cho cả 4 vai trò. Ảnh được gom thành một trang để duyệt nhanh.
 4. **Chấm điểm UX:** cuối mỗi giai đoạn, `ecc:gan-evaluator` mở app thật, đóng vai từng vai trò, làm các việc chính và chấm theo bảng 2A.4. Dưới mức đạt thì sửa trước khi qua giai đoạn.

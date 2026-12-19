@@ -1,6 +1,8 @@
 # Trang chủ Chủ trung tâm · 4 phiên bản theo bộ nhận diện Himi
 
-Bản mẫu để chọn phong cách chính cho giao diện. Cả 4 bản dùng chung dữ liệu mẫu (hôm nay cố định Thứ Bảy 19/12/2026, tên người là tên giả), khác nhau ở bố cục và cảm giác. Không có cơ sở dữ liệu hay đăng nhập.
+Bản mẫu để chọn phong cách chính cho giao diện.
+
+**Đã chọn (19/12/2026): bản 2 "Bảng điều hành"** làm phong cách chính cho toàn bộ app. Các bản 1, 3, 4 giữ lại để tham khảo. Cả 4 bản dùng chung dữ liệu mẫu (hôm nay cố định Thứ Bảy 19/12/2026, tên người là tên giả), khác nhau ở bố cục và cảm giác. Không có cơ sở dữ liệu hay đăng nhập.
 
 ## Chạy
 
