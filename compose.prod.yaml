@@ -32,6 +32,8 @@ x-app-env: &app-env
   DATABASE_URL: postgresql://ttt_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-ttt}
   REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
   S3_ENDPOINT: http://storage:9000
+  # [VI] G4-01: web gọi API LiveKit trong mạng nội bộ. / [EN] G4-01: the web app calls the LiveKit API internally.
+  LIVEKIT_URL: http://livekit:7880
 
 services:
   postgres:
@@ -115,9 +117,51 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS to the domain}
       WEB_UPSTREAM: web:3000
       REALTIME_UPSTREAM: realtime:3001
+      LIVEKIT_UPSTREAM: livekit:7880
     extra_hosts: !reset []
     depends_on:
       web: { condition: service_healthy }
+
+  # [VI] G4-01: LiveKit trên VPS. Tín hiệu (wss /rtc) đi qua Caddy nên cổng 7880 không mở ra ngoài. Media mở thẳng:
+  #      7891/tcp, 7892/udp (mọi người dùng chung 1 cổng) và TURN 3479/udp cho mạng chặn UDP lạ. LiveKit tự dò IP công
+  #      khai. Webhook vào/ra gửi tới web trong mạng nội bộ. Tường lửa VPS phải mở đúng 4 cổng này
+  #      (docs/van-hanh/trien-khai-vps.md).
+  # [EN] G4-01: LiveKit on the VPS. Signalling (wss /rtc) goes through Caddy, so port 7880 stays private. Media is
+  #      published directly: 7891/tcp, 7892/udp (one shared port) and TURN 3479/udp for networks that block odd UDP.
+  #      LiveKit discovers its public IP. Join/leave webhooks go to web on the internal network. The VPS firewall must
+  #      open exactly these ports (docs/van-hanh/trien-khai-vps.md).
+  livekit:
+    logging: *logging
+    environment:
+      # [VI] Như bản dev, khác ở: tự dò IP công khai, webhook tới web trong mạng nội bộ.
+      # [EN] As in dev, except: public IP discovery and webhooks to web on the internal network.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        log_level: info
+        rtc:
+          tcp_port: 7891
+          udp_port: 7892
+          use_external_ip: true
+        turn:
+          enabled: true
+          udp_port: 3479
+          relay_range_start: 30000
+          relay_range_end: 30020
+        room:
+          max_participants: 40
+          empty_timeout: 300
+          departure_timeout: 20
+        keys:
+          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://web:3000/api/webhooks/livekit
+    ports: !override
+      - "7891:7891"
+      - "7892:7892/udp"
+      - "3479:3479/udp"
+    extra_hosts: !reset []
 
   # [VI] Sao lưu mã hóa hằng đêm (02:30 giờ VN) sang kho S3 ở nhà cung cấp khác. Xem infra/backup/backup.sh.
   # [EN] Nightly encrypted backup (02:30 Vietnam time) to an S3 store at another provider. See infra/backup/backup.sh.

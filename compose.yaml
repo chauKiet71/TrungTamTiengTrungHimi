@@ -124,6 +124,7 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       WEB_UPSTREAM: ${WEB_UPSTREAM:-host.docker.internal:3000}
       REALTIME_UPSTREAM: ${REALTIME_UPSTREAM:-host.docker.internal:3001}
+      LIVEKIT_UPSTREAM: ${LIVEKIT_UPSTREAM:-livekit:7880}
     ports:
       - "${CADDY_HTTP_PORT:-8088}:80"
       - "${CADDY_HTTPS_PORT:-8443}:443"
@@ -136,6 +137,57 @@ services:
       - caddy_config:/config
     cpus: 0.5
     mem_limit: 256m
+
+  # [VI] Gọi video tự host (G4-01, mục 4P, 10): LiveKit kèm TURN có sẵn. Cấu hình đưa qua biến LIVEKIT_CONFIG để Compose
+  #      điền khóa từ .env. Mọi kết nối media dồn vào 1 cổng UDP (7892) và 1 cổng TCP (7891) thay cho dải hàng nghìn cổng,
+  #      nên publish được qua Docker mà không cần mạng host. Cổng trong container trùng cổng máy vì LiveKit báo các cổng
+  #      này cho trình duyệt (ICE). Máy dev: node_ip 127.0.0.1, chỉ trình duyệt trên chính máy này gọi được.
+  #      Simulcast và giới hạn 9 ô video nằm ở phía trình duyệt (apps/web, G4-01). Tối đa 40 người một phòng (lớp 30 HV
+  #      cộng GV, admin). Giới hạn 2 vCPU để video không làm nghẽn web, chat và webhook thanh toán (mục 9.1).
+  # [EN] Self-hosted video (G4-01, sections 4P, 10): LiveKit with its built-in TURN. The config is passed through
+  #      LIVEKIT_CONFIG so Compose fills the keys from .env. All media is muxed onto one UDP port (7892) and one TCP port
+  #      (7891) instead of a range of thousands, so Docker can publish them without host networking. Container ports
+  #      match host ports because LiveKit advertises them to browsers (ICE). Dev: node_ip 127.0.0.1, so only a browser on
+  #      this machine can join. Simulcast and the 9-tile cap live in the browser (apps/web, G4-01). Up to 40 people per
+  #      room (30 students plus teacher and admins). Capped at 2 vCPU so video cannot starve web, chat and the payment
+  #      webhook (section 9.1).
+  livekit:
+    image: livekit/livekit-server:v1.9.11
+    restart: unless-stopped
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        log_level: info
+        rtc:
+          tcp_port: 7891
+          udp_port: 7892
+          use_external_ip: false
+          node_ip: 127.0.0.1
+        turn:
+          enabled: true
+          udp_port: 3479
+          relay_range_start: 30000
+          relay_range_end: 30020
+        room:
+          max_participants: 40
+          empty_timeout: 300
+          departure_timeout: 20
+        keys:
+          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://host.docker.internal:3000/api/webhooks/livekit
+    ports:
+      - "127.0.0.1:${LIVEKIT_HTTP_PORT:-7890}:7880"
+      - "127.0.0.1:7891:7891"
+      - "127.0.0.1:7892:7892/udp"
+      - "127.0.0.1:3479:3479/udp"
+    extra_hosts:
+      # [VI] Webhook gọi web chạy trên máy dev. / [EN] Webhooks reach the web app running on the dev host.
+      - "host.docker.internal:host-gateway"
+    cpus: 2
+    mem_limit: 1g
 
 volumes:
   pgdata:

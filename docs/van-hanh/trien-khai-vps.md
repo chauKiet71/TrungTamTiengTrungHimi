@@ -12,7 +12,8 @@ Tài liệu cho người vận hành. Mọi lệnh chạy trên VPS, trong thư 
 
 ## 2. Cài lần đầu
 
-1. Cài Docker Engine và plugin Compose. Mở cổng 22, 80 và 443 trên tường lửa, đóng mọi cổng khác.
+1. Cài Docker Engine và plugin Compose. Mở cổng 22, 80 và 443 trên tường lửa, cùng 3 cổng gọi video (mục 8): 7891/tcp,
+   7892/udp, 3479/udp. Đóng mọi cổng khác.
    Đặt journald giữ nhật ký tối đa 30 ngày (mục 8.1, 9.1). Mọi container ghi nhật ký qua journald:
    ```sh
    sudo mkdir -p /etc/systemd/journald.conf.d
@@ -30,6 +31,8 @@ Tài liệu cho người vận hành. Mọi lệnh chạy trên VPS, trong thư 
      kiểm tra hạn chứng chỉ HTTPS.
    - `CADDY_HTTP_PORT=80` và `CADDY_HTTPS_PORT=443`.
    - `PUBLIC_APP_URL`: địa chỉ `https://` của tên miền.
+   - Gọi video (G4-01): `LIVEKIT_API_KEY` (chuỗi ngắn bất kỳ), `LIVEKIT_API_SECRET` (`openssl rand -hex 32`),
+     `LIVEKIT_PUBLIC_URL=wss://<tên miền>`. Không cần đặt `LIVEKIT_URL`, compose tự trỏ vào LiveKit nội bộ.
    - Các biến `BACKUP_*`.
    - `BACKUP_PASSWORD`: chuỗi ngẫu nhiên dài.
 5. **Ghi ra giấy hoặc trình quản lý mật khẩu offline** hai thứ: `BACKUP_PASSWORD` và `TWO_FACTOR_ENCRYPTION_KEY`. Hai khóa này không nằm trong bản sao lưu. Mất `BACKUP_PASSWORD` là mất mọi bản sao lưu.
@@ -123,4 +126,18 @@ trang chủ, hoặc trang **Hệ thống** (`/quan-tri/he-thong`).
 - **Giới hạn của cách này:** khi cả VPS sập thì không ai được báo, cho tới khi có người mở web. Khi web vẫn mở được mà
   ô trên trang chủ chuyển đỏ, chụp màn hình trang Hệ thống gửi người phụ trách kỹ thuật.
 - **Giới hạn tài nguyên:** mỗi container có `cpus` và `mem_limit` trong `compose.yaml` và `compose.prod.yaml`.
-  LiveKit (G4-01) sẽ được giới hạn 2 vCPU.
+  LiveKit (G4-01) giới hạn 2 vCPU, 1 GB RAM.
+
+## 8. Gọi video (G4-01)
+
+- LiveKit chạy trong container `livekit`, kèm TURN có sẵn. Không ghi hình, không lưu gì xuống đĩa.
+- **Đường đi:**
+  - Tín hiệu: trình duyệt nối `wss://<tên miền>/rtc`, Caddy chuyển sang LiveKit. Cổng 7880 không mở ra ngoài.
+  - Âm thanh và hình: dồn vào 1 cổng UDP `7892` cho mọi người. Mạng chặn UDP thì dùng TCP `7891`.
+  - Mạng chặn cả hai thì đi qua TURN `3479/udp`.
+- **Còn thiếu:** TURN qua TLS cổng 443, cho mạng công ty chỉ cho ra web. Cách này cần một tên miền phụ riêng, ví dụ
+  `turn.<tên miền>`, kèm chứng chỉ. Làm khi đo tải trên VPS thử (G4-07) nếu thấy có người không vào được.
+- **Giới hạn:** tối đa 40 người một phòng, 2 lớp gọi cùng lúc (mục 10). Lớp thứ ba mở cuộc gọi thì bị từ chối kèm lời
+  nhắn. Vượt mức này thì tách LiveKit sang máy riêng: đổi `LIVEKIT_URL`, `LIVEKIT_PUBLIC_URL` và bỏ service `livekit`.
+- **Kiểm tra nhanh:** `curl -s http://127.0.0.1:7880` trong container trả `OK`. Nhật ký:
+  `docker compose -f compose.yaml -f compose.prod.yaml logs livekit`.
