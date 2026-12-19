@@ -8,7 +8,14 @@
  * @req 3A
  * @see ADR-0002, ADR-0005
  */
-import { getDb, getRedis, getTwoFactorKey, transactionRunner } from "../kernel/runtime";
+import {
+  getDb,
+  getFileStore,
+  getRedis,
+  getTwoFactorKey,
+  transactionRunner,
+} from "../kernel/runtime";
+import type { PhotoDeps } from "./photo-service";
 import type { AccountsDeps } from "./service";
 import { createRedisLoginThrottle } from "./throttle";
 
@@ -65,6 +72,30 @@ export {
   type UnlockAccountResult,
 } from "./admin-service";
 export { ENDED_SESSION_RETENTION_DAYS, purgeEndedSessions } from "./maintenance-service";
+export {
+  MAX_PHOTO_BYTES,
+  MAX_REJECT_REASON,
+  PHOTO_QUEUE_SIZE,
+  checkPhoto,
+  myPhotoState,
+  pendingPhotoCount,
+  pendingPhotoQueue,
+  photoLink,
+  removeMyPhoto,
+  reviewPhoto,
+  submitPhoto,
+  type MyPhotoState,
+  type PendingPhotoView,
+  type PendingPhotosResult,
+  type PhotoCheck,
+  type PhotoDeps,
+  type PhotoFailure,
+  type PhotoFailureReason,
+  type PhotoLinkResult,
+  type RemovePhotoResult,
+  type ReviewPhotoResult,
+  type SubmitPhotoResult,
+} from "./photo-service";
 export {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -133,4 +164,14 @@ export async function accountsRuntime(): Promise<AccountsDeps> {
     twoFactorKey: getTwoFactorKey(),
     now: () => new Date(),
   };
+}
+
+/**
+ * [VI] Phụ thuộc thật cho phần ảnh đại diện: DB, kho file, đồng hồ hệ thống.
+ * [EN] Real dependencies for avatars: the DB, the file store and the system clock.
+ * @req 6.1
+ */
+export function photoRuntime(): PhotoDeps {
+  const db = getDb();
+  return { db, transact: transactionRunner(db), files: getFileStore(), now: () => new Date() };
 }

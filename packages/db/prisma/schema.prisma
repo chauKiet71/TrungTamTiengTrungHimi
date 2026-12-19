@@ -133,6 +133,9 @@ model User {
   lockedById         String?        @db.Uuid
   lockReason         String?        @db.VarChar(200)
   statusBeforeLock   AccountStatus?
+  /// [VI] Ảnh đại diện đã duyệt đang dùng (G2-09). Ảnh chờ duyệt không ghi vào đây nên người khác không thấy.
+  /// [EN] The approved avatar in use (G2-09). Pending photos never land here, so others cannot see them.
+  avatarPhotoId      String?        @db.Uuid
   createdAt          DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
@@ -141,6 +144,7 @@ model User {
   termsAcceptances TermsAcceptance[]
   totpSecret       TotpSecret?
   recoveryCodes    TotpRecoveryCode[]
+  profilePhotos    ProfilePhoto[]
   student          Student?
   teacher          Teacher?
 }
@@ -234,6 +238,38 @@ model TermsAcceptance {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, termsVersion])
+}
+
+/// [VI] Trạng thái một ảnh đại diện gửi lên (G2-09). / [EN] State of a submitted avatar (G2-09).
+enum PhotoStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  /// [VI] Bị thay bằng ảnh mới hoặc người dùng gỡ; file đã xóa. / [EN] Replaced or removed; the file is deleted.
+  REPLACED
+}
+
+/// [VI] Ảnh đại diện người dùng gửi lên (6.1, G2-09). Trước khi có OCR, ảnh mới chờ Chủ TT/Giáo vụ duyệt; mỗi người tối
+///      đa một ảnh chờ (index riêng trong migration). Duyệt thì ghi vào User.avatarPhotoId; từ chối hoặc bị thay thì xóa file.
+/// [EN] Avatars users submit (6.1, G2-09). Until OCR exists, new photos wait for owner/staff review; at most one pending
+///      photo per user (partial index in the migration). Approval sets User.avatarPhotoId; rejected or replaced photos
+///      lose their file.
+model ProfilePhoto {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  userId       String      @db.Uuid
+  fileKey      String      @unique @db.VarChar(200)
+  contentType  String      @db.VarChar(40)
+  sizeBytes    Int
+  status       PhotoStatus @default(PENDING)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  reviewedAt   DateTime?   @db.Timestamptz(3)
+  reviewedById String?     @db.Uuid
+  rejectReason String?     @db.VarChar(200)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }
 
 // ───────────── students ─────────────

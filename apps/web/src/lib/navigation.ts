@@ -21,6 +21,7 @@ import {
   FileSignature,
   GraduationCap,
   Home,
+  ImageIcon,
   Library,
   Monitor,
   Moon,
@@ -228,6 +229,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: FileSignature,
             href: "/quan-tri/dong-y-phu-huynh",
             keywords: "dong y phu huynh duoi 18 tuoi phieu giay ma sms",
+          },
+          {
+            // [VI] G2-09: hàng đợi duyệt ảnh đại diện. / [EN] G2-09: avatar review queue.
+            id: "action:photo-review",
+            label: "Duyệt ảnh đại diện",
+            group: "Thao tác",
+            icon: ImageIcon,
+            href: "/quan-tri/duyet-anh",
+            keywords: "duyet anh dai dien avatar hinh tu choi",
           },
         ]
       : []),

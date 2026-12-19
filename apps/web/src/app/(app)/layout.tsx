@@ -35,7 +35,11 @@ async function Shell({ children }: { children: ReactNode }) {
   const session = await requireSession();
   return (
     <AppShell
-      user={{ displayName: session.user.displayName, roles: session.user.roles }}
+      user={{
+        displayName: session.user.displayName,
+        roles: session.user.roles,
+        photoId: session.user.photoId ?? null,
+      }}
       idleTimeoutSeconds={session.idleTimeoutSeconds}
     >
       {children}

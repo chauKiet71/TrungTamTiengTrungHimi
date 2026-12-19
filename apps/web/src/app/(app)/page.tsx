@@ -22,7 +22,12 @@ import {
   teachingToday,
   type TodaySession,
 } from "@ttt/domain/attendance";
-import { accountsRuntime, lockedAdminAccounts } from "@ttt/domain/accounts";
+import {
+  accountsRuntime,
+  lockedAdminAccounts,
+  pendingPhotoCount,
+  photoRuntime,
+} from "@ttt/domain/accounts";
 import { opsRuntime, systemHealth } from "@ttt/domain/ops";
 import { consentQueue } from "@ttt/domain/students";
 import { myTuition, tuitionCounts, tuitionRuntime, type MyTuitionView } from "@ttt/domain/tuition";
@@ -31,6 +36,7 @@ import {
   ClipboardCheck,
   GraduationCap,
   ChevronRight,
+  ImageIcon,
   MessagesSquare,
   Presentation,
   ShieldCheck,
@@ -44,6 +50,7 @@ import { Badge, buttonClass } from "@ttt/ui";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
 import { SystemHealthTile } from "@/components/system-health";
 import { attendanceHref, CONFIRM_PAGE } from "@/lib/attendance-messages";
+import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
 import { sessionHref, timeRange, vnDay } from "@/lib/schedule-messages";
 import {
   dueText,
@@ -116,11 +123,13 @@ async function Home() {
   // [EN] G2-06: admins see sessions awaiting confirmation, teachers see today's sessions; others get null.
   // [VI] G2-07: admin thấy số liệu học phí, HV thấy khoản cần đóng của mình. / [EN] G2-07: admins get tuition
   //      figures, students their own amount to pay.
-  const [confirmCounts, today, tuition, mine] = await Promise.all([
+  // [VI] G2-09: admin thấy số ảnh đại diện chờ duyệt. / [EN] G2-09: admins see avatars awaiting review.
+  const [confirmCounts, today, tuition, mine, photos] = await Promise.all([
     confirmationCounts(attendanceRuntime(), session),
     teachingToday(attendanceRuntime(), session),
     tuitionCounts(tuitionRuntime(), session),
     user.roles.includes("STUDENT") ? myTuition(tuitionRuntime(), session) : null,
+    pendingPhotoCount(photoRuntime(), session),
   ]);
   const upcoming = [
     { icon: CalendarDays, title: "Chuyển khoản QR", body: "Đóng học phí bằng mã VietQR." },
@@ -179,6 +188,15 @@ async function Home() {
                     }.`
               }
               count={confirmCounts.ready}
+            />
+          ) : null}
+          {photos !== null && photos > 0 ? (
+            <AdminTile
+              href={PHOTO_REVIEW_PAGE}
+              icon={<ImageIcon className="size-5" aria-hidden />}
+              title="Duyệt ảnh đại diện"
+              body={`${String(photos)} ảnh mới đang chờ duyệt.`}
+              count={photos}
             />
           ) : null}
           <AdminTile

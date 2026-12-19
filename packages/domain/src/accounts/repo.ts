@@ -8,7 +8,7 @@
  * @req 3A
  * @see ADR-0002
  */
-import type { AccountStatus, ModuleDb, Role, SessionEndReason } from "@ttt/db";
+import type { AccountStatus, ModuleDb, PhotoStatus, Role, SessionEndReason } from "@ttt/db";
 import { TERMS_VERSION } from "./terms";
 import type { SessionRecord } from "./views";
 
@@ -22,6 +22,7 @@ const SESSION_USER_SELECT = {
   username: true,
   displayName: true,
   mustChangePassword: true,
+  avatarPhotoId: true,
   roleGrants: { select: { role: true, branchId: true } },
   // [VI] Chỉ cần biết đã đồng ý bản hiện hành chưa. / [EN] Only whether the current version was accepted.
   termsAcceptances: { where: { termsVersion: TERMS_VERSION }, select: { id: true }, take: 1 },
@@ -761,4 +762,181 @@ export function findDisplayNames(db: AccountsDb, ids: readonly string[]) {
     where: { id: { in: [...ids] } },
     select: { id: true, displayName: true },
   });
+}
+
+// ---------------------------------------------------------------------------
+// [VI] Ảnh đại diện (G2-09): ảnh chờ duyệt, ảnh đang dùng, đổi trạng thái.
+// [EN] Profile photos (G2-09): pending photos, the photo in use, status changes.
+// ---------------------------------------------------------------------------
+
+/** [VI] Một ảnh với chủ ảnh. / [EN] One photo with its owner. */
+export interface PhotoRow {
+  id: string;
+  userId: string;
+  fileKey: string;
+  contentType: string;
+  sizeBytes: number;
+  status: PhotoStatus;
+  createdAt: Date;
+  reviewedAt: Date | null;
+  rejectReason: string | null;
+}
+
+const PHOTO_SELECT = {
+  id: true,
+  userId: true,
+  fileKey: true,
+  contentType: true,
+  sizeBytes: true,
+  status: true,
+  createdAt: true,
+  reviewedAt: true,
+  rejectReason: true,
+} as const;
+
+/**
+ * [VI] Một ảnh theo mã. / [EN] One photo by id.
+ * @req 6.1
+ */
+export function findPhoto(db: AccountsDb, id: string): Promise<PhotoRow | null> {
+  return db.profilePhoto.findUnique({ where: { id }, select: PHOTO_SELECT });
+}
+
+/**
+ * [VI] Ảnh đang chờ duyệt của một người (tối đa 1). / [EN] A user's pending photo (at most one).
+ * @req 6.1
+ */
+export function pendingPhotoOf(db: AccountsDb, userId: string): Promise<PhotoRow | null> {
+  return db.profilePhoto.findFirst({
+    where: { userId, status: "PENDING" },
+    select: PHOTO_SELECT,
+  });
+}
+
+/**
+ * [VI] Lần bị từ chối gần nhất của một người. / [EN] A user's latest rejection.
+ * @req 6.1
+ */
+export function lastRejectedOf(db: AccountsDb, userId: string): Promise<PhotoRow | null> {
+  return db.profilePhoto.findFirst({
+    where: { userId, status: "REJECTED" },
+    orderBy: { reviewedAt: "desc" },
+    select: PHOTO_SELECT,
+  });
+}
+
+/**
+ * [VI] Mã ảnh đang dùng của một người. / [EN] A user's current photo id.
+ * @req 6.1
+ */
+export async function avatarPhotoIdOf(db: AccountsDb, userId: string): Promise<string | null> {
+  const row = await db.user.findUnique({ where: { id: userId }, select: { avatarPhotoId: true } });
+  return row?.avatarPhotoId ?? null;
+}
+
+/**
+ * [VI] Ghi ảnh mới (chờ duyệt hoặc duyệt luôn). / [EN] Inserts a new photo (pending or approved).
+ * @req 6.1
+ */
+export function insertPhoto(
+  db: AccountsDb,
+  data: {
+    userId: string;
+    fileKey: string;
+    contentType: string;
+    sizeBytes: number;
+    status: "PENDING" | "APPROVED";
+    reviewedAt?: Date;
+    reviewedById?: string;
+  },
+) {
+  return db.profilePhoto.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Đổi trạng thái ảnh nếu đang ở trạng thái mong đợi; trả số dòng đổi được (0 khi người khác đã xử lý trước).
+ * [EN] Changes a photo's status when it is in the expected state; returns the changed count (0 when someone else won).
+ * @req 6.1
+ */
+export async function setPhotoStatus(
+  db: AccountsDb,
+  input: {
+    id: string;
+    from: PhotoStatus;
+    to: PhotoStatus;
+    reviewedAt?: Date;
+    reviewedById?: string;
+    rejectReason?: string;
+  },
+): Promise<number> {
+  const { count } = await db.profilePhoto.updateMany({
+    where: { id: input.id, status: input.from },
+    data: {
+      status: input.to,
+      ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),
+      ...(input.reviewedById ? { reviewedById: input.reviewedById } : {}),
+      ...(input.rejectReason ? { rejectReason: input.rejectReason } : {}),
+    },
+  });
+  return count;
+}
+
+/**
+ * [VI] Đặt ảnh đang dùng của một người (null là gỡ ảnh). / [EN] Sets a user's current photo (null removes it).
+ * @req 6.1
+ */
+export async function setAvatarPhoto(
+  db: AccountsDb,
+  userId: string,
+  photoId: string | null,
+): Promise<void> {
+  await db.user.update({ where: { id: userId }, data: { avatarPhotoId: photoId } });
+}
+
+/** [VI] Một ảnh trong hàng chờ duyệt. / [EN] One photo in the review queue. */
+export interface PendingPhotoRow {
+  id: string;
+  createdAt: Date;
+  sizeBytes: number;
+  user: {
+    id: string;
+    displayName: string;
+    username: string;
+    avatarPhotoId: string | null;
+    roleGrants: { role: "OWNER" | "STAFF" | "TEACHER" | "STUDENT" }[];
+  };
+}
+
+/**
+ * [VI] Hàng chờ duyệt, cũ trước. / [EN] The review queue, oldest first.
+ * @req 6.1
+ */
+export function pendingPhotos(db: AccountsDb, take: number): Promise<PendingPhotoRow[]> {
+  return db.profilePhoto.findMany({
+    where: { status: "PENDING" },
+    orderBy: { createdAt: "asc" },
+    take,
+    select: {
+      id: true,
+      createdAt: true,
+      sizeBytes: true,
+      user: {
+        select: {
+          id: true,
+          displayName: true,
+          username: true,
+          avatarPhotoId: true,
+          roleGrants: { select: { role: true } },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * [VI] Số ảnh đang chờ duyệt. / [EN] How many photos await review.
+ * @req 6.1
+ */
+export function countPendingPhotos(db: AccountsDb): Promise<number> {
+  return db.profilePhoto.count({ where: { status: "PENDING" } });
 }

@@ -306,6 +306,13 @@ export async function deleteTestData(): Promise<number> {
     ]),
   );
   await db.teacher.deleteMany({ where: { id: { in: teachers.map((teacher) => teacher.id) } } });
+  // [VI] G2-09: dòng ảnh đại diện xóa theo tài khoản (Cascade), nhưng file trong kho phải xóa riêng.
+  // [EN] G2-09: avatar rows cascade with the account, but the stored files must be deleted separately.
+  const photos = await db.profilePhoto.findMany({
+    where: { userId: { in: userIds } },
+    select: { fileKey: true },
+  });
+  await deleteScans(photos.map((item) => item.fileKey));
   const deleted = await db.user.deleteMany({ where: { id: { in: userIds } } });
   return deleted.count;
 }

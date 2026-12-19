@@ -61,6 +61,7 @@ export const modelOwner = {
   TermsAcceptance: "accounts",
   TotpSecret: "accounts",
   TotpRecoveryCode: "accounts",
+  ProfilePhoto: "accounts",
   Student: "students",
   StudentStatusChange: "students",
   Guardian: "students",

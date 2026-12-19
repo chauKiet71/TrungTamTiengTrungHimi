@@ -22,6 +22,8 @@ export interface SessionUserView {
   id: string;
   username: string;
   displayName: string;
+  /** [VI] Ảnh đại diện đã duyệt đang dùng (G2-09). / [EN] The approved avatar in use (G2-09). */
+  photoId?: string | null;
   /** [VI] Lần đầu đăng nhập phải đổi mật khẩu (G1-08). / [EN] Must change password on first sign-in (G1-08). */
   mustChangePassword: boolean;
   /** [VI] Rỗng thì được vào app. / [EN] Empty means the app may be used. */
@@ -55,6 +57,8 @@ export interface SessionRecord {
     username: string;
     displayName: string;
     mustChangePassword: boolean;
+    /** [VI] Ảnh đang dùng (G2-09). / [EN] Current avatar (G2-09). */
+    avatarPhotoId?: string | null;
     roleGrants: { role: Role; branchId: string | null }[];
     /** [VI] Lần đồng ý bản điều khoản hiện hành (0 hoặc 1 dòng). / [EN] Acceptance of the current terms (0 or 1 row). */
     termsAcceptances: { id: string }[];
@@ -86,6 +90,7 @@ export function toSessionView(record: SessionRecord, lastSeenAt = record.lastSee
       id: record.user.id,
       username: record.user.username,
       displayName: record.user.displayName,
+      photoId: record.user.avatarPhotoId ?? null,
       mustChangePassword: record.user.mustChangePassword,
       pendingSteps,
       twoFactorEnabled,

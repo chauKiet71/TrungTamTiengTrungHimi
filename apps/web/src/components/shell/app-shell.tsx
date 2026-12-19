@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { IdleGuard } from "@/components/idle-guard";
 import { BottomNav } from "./bottom-nav";
 import { CommandSearch } from "./command-search";
+import { avatarSrc } from "@/lib/photo-messages";
 import { SideNav } from "./side-nav";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -22,6 +23,8 @@ import { ThemeToggle } from "./theme-toggle";
 export interface ShellUser {
   displayName: string;
   roles: readonly Role[];
+  /** [VI] Ảnh đại diện đã duyệt (G2-09). / [EN] Approved avatar (G2-09). */
+  photoId?: string | null;
 }
 
 /**
@@ -47,7 +50,12 @@ export function AppShell({
         Bỏ qua tới nội dung chính
       </a>
       <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <SideNav roles={user.roles} displayName={user.displayName} roleLabel={roleLabel} />
+        <SideNav
+          roles={user.roles}
+          displayName={user.displayName}
+          roleLabel={roleLabel}
+          photoSrc={avatarSrc(user.photoId)}
+        />
         <div className="flex min-w-0 flex-col">
           <header className="sticky top-0 z-(--z-sticky) border-b border-line bg-surface">
             <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">

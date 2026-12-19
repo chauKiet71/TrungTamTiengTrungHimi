@@ -90,17 +90,44 @@ const AVATAR_HUES = [
 ] as const;
 
 /**
- * [VI] Avatar chữ cái đầu; màu cố định theo tên để cùng một người luôn cùng màu. Thuần trang trí (tên đã hiện cạnh bên).
- * [EN] Initials avatar; the colour is fixed per name so one person always gets one colour. Decorative (the name is
- *      shown alongside).
- * @req 10
+ * [VI] Avatar: ảnh đã duyệt nếu có (G2-09), không thì chữ cái đầu; màu cố định theo tên để cùng một người luôn cùng
+ *      màu. Thuần trang trí (tên đã hiện cạnh bên). Cỡ "xl" dùng ở trang hồ sơ.
+ * [EN] Avatar: the approved photo when there is one (G2-09), otherwise initials; the colour is fixed per name so one
+ *      person always gets one colour. Decorative (the name is shown alongside). Size "xl" is for profile pages.
+ * @req 10, 6.1
  */
-export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+export function Avatar({
+  name,
+  size = "md",
+  src,
+}: {
+  name: string;
+  size?: "sm" | "md" | "lg" | "xl";
+  /** [VI] Địa chỉ ảnh đã duyệt. / [EN] URL of the approved photo. */
+  src?: string | null;
+}) {
   let sum = 0;
   for (let i = 0; i < name.length; i += 1) sum += name.charCodeAt(i);
   const hue = AVATAR_HUES[sum % AVATAR_HUES.length];
   const dim =
-    size === "sm" ? "size-8 text-xs" : size === "lg" ? "size-12 text-base" : "size-10 text-sm";
+    size === "sm"
+      ? "size-8 text-xs"
+      : size === "lg"
+        ? "size-12 text-base"
+        : size === "xl"
+          ? "size-24 text-2xl"
+          : "size-10 text-sm";
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden
+        loading="lazy"
+        className={cx("shrink-0 rounded-full bg-surface-2 object-cover", dim)}
+      />
+    );
+  }
   return (
     <span
       aria-hidden

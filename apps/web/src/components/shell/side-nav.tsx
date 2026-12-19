@@ -25,10 +25,13 @@ export function SideNav({
   roles,
   displayName,
   roleLabel,
+  photoSrc = null,
 }: {
   roles: readonly Role[];
   displayName: string;
   roleLabel: string;
+  /** [VI] Ảnh đại diện đã duyệt (G2-09). / [EN] Approved avatar (G2-09). */
+  photoSrc?: string | null;
 }) {
   const pathname = usePathname();
   return (
@@ -70,7 +73,7 @@ export function SideNav({
         </ul>
       </nav>
       <div className="m-3 flex items-center gap-3 rounded-card bg-nav-hover p-3">
-        <Avatar name={displayName} />
+        <Avatar name={displayName} src={photoSrc} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{displayName}</p>
           <p className="truncate text-xs text-nav-muted">{roleLabel}</p>
