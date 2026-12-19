@@ -12,7 +12,11 @@ import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAtt
 import {
   Activity,
   Bell,
+  BarChart3,
   BookOpen,
+  CalendarDays,
+  MessageCircle,
+  Wallet,
   ChevronLeft,
   ChevronRight,
   GraduationCap,
@@ -29,19 +33,23 @@ import {
 import { LogoOnDark, Mascot } from "@/components/bits";
 import { ROLE_LABEL, SCREENS, type Role } from "@/lib/screens";
 
-export type NavKey = "home" | "classes" | "students" | "teachers" | "accounts" | "system" | "me";
+export type NavKey = "home" | "classes" | "schedule" | "students" | "teachers" | "finance" | "chat" | "reports" | "accounts" | "system" | "me";
 
 type NavItem = { key: NavKey | "more"; label: string; icon: LucideIcon; badge?: string };
 
 const ME: NavItem = { key: "me", label: "Tôi", icon: UserRound };
 
-/** [VI] Menu theo vai trò, khớp lib/navigation.ts của app thật. [EN] Role menus, matching the real app's lib/navigation.ts. */
+/** [VI] Menu theo vai trò: menu thật hiện nay cộng các mục sẽ có (Lịch học, Học phí, Tin nhắn, Báo cáo). [EN] Role menus: current real menu plus upcoming items. */
 const NAV: Record<Role, NavItem[]> = {
   owner: [
     { key: "home", label: "Trang chủ", icon: Home },
     { key: "classes", label: "Lớp học", icon: BookOpen },
+    { key: "schedule", label: "Lịch học", icon: CalendarDays },
     { key: "students", label: "Học viên", icon: GraduationCap },
     { key: "teachers", label: "Giáo viên", icon: Presentation },
+    { key: "finance", label: "Học phí", icon: Wallet },
+    { key: "chat", label: "Tin nhắn", icon: MessageCircle },
+    { key: "reports", label: "Báo cáo", icon: BarChart3 },
     { key: "accounts", label: "Tài khoản", icon: Users, badge: "1" },
     { key: "system", label: "Hệ thống", icon: Activity },
     ME,
@@ -49,13 +57,27 @@ const NAV: Record<Role, NavItem[]> = {
   staff: [
     { key: "home", label: "Trang chủ", icon: Home },
     { key: "classes", label: "Lớp học", icon: BookOpen },
+    { key: "schedule", label: "Lịch học", icon: CalendarDays },
     { key: "students", label: "Học viên", icon: GraduationCap, badge: "2" },
     { key: "teachers", label: "Giáo viên", icon: Presentation },
+    { key: "finance", label: "Học phí", icon: Wallet, badge: "3" },
+    { key: "chat", label: "Tin nhắn", icon: MessageCircle },
     { key: "accounts", label: "Tài khoản", icon: Users },
     ME,
   ],
-  teacher: [{ key: "home", label: "Hôm nay", icon: Home }, { key: "classes", label: "Lớp của tôi", icon: BookOpen }, ME],
-  student: [{ key: "home", label: "Trang chủ", icon: Home }, { key: "classes", label: "Lớp của tôi", icon: BookOpen }, ME],
+  teacher: [
+    { key: "home", label: "Hôm nay", icon: Home },
+    { key: "classes", label: "Lớp của tôi", icon: BookOpen },
+    { key: "chat", label: "Tin nhắn", icon: MessageCircle, badge: "2" },
+    ME,
+  ],
+  student: [
+    { key: "home", label: "Trang chủ", icon: Home },
+    { key: "classes", label: "Lớp của tôi", icon: BookOpen },
+    { key: "finance", label: "Học phí", icon: Wallet },
+    { key: "chat", label: "Tin nhắn", icon: MessageCircle },
+    ME,
+  ],
 };
 
 const PEOPLE: Record<Role, { name: string; initials: string; sub: string }> = {
@@ -141,7 +163,7 @@ function BottomNav({ role, active }: { role: Role; active: NavKey }) {
     <nav aria-label="Menu chính" className="fixed inset-x-0 bottom-0 z-30 flex bg-ink pb-[env(safe-area-inset-bottom)] text-white lg:hidden">
       {shown.map((n) => {
         const Icon = n.icon;
-        const on = n.key === active || (n.key === "more" && (active === "system" || active === "accounts" || active === "teachers"));
+        const on = n.key === active || (n.key === "more" && !shown.some((x) => x.key === active));
         return (
           <a key={n.key} href="#" aria-current={on ? "page" : undefined} className={`relative flex min-h-15 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium ${on ? "text-white" : "text-white/60"}`}>
             {on ? <span className="scarf absolute top-0 h-1 w-10 rounded-b-full" aria-hidden /> : null}

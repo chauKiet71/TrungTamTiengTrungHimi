@@ -1,6 +1,6 @@
 /**
- * [VI] Mục lục các màn đã có code, dựng lại theo phong cách bản 2. Nhóm theo khu vực, ghi vai trò đang xem và đường dẫn thật.
- * [EN] Index of already-built screens redone in version-2 style. Grouped by area, with the viewing role and the real route.
+ * [VI] Mục lục các màn theo phong cách bản 2: màn đã có code (ghi đường dẫn thật) và màn chưa có code (ghi mã task trong kế hoạch).
+ * [EN] Index of version-2 screens: built screens (with real route) and not-yet-built ones (with the plan task id).
  */
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -19,9 +19,9 @@ export default function ScreensIndex() {
           </Link>
         </div>
         <p className="mt-8 text-xs font-semibold tracking-wider text-muted uppercase">Bản mẫu · phong cách bản 2 “Bảng điều hành”</p>
-        <h1 className="font-heading text-3xl font-black sm:text-4xl">Các màn đã có trong app</h1>
+        <h1 className="font-heading text-3xl font-black sm:text-4xl">Các màn của app</h1>
         <p className="mt-2 max-w-2xl text-muted">
-          {SCREENS.length} màn đang chạy trong app thật, dựng lại theo phong cách đã chọn. Dữ liệu là dữ liệu mẫu. Trong từng màn, bấm phím ← → để chuyển màn.
+          {SCREENS.length} màn theo phong cách đã chọn: {SCREENS.filter((s) => !s.group.startsWith("Chưa")).length} màn đang chạy trong app thật, còn lại là màn chưa có code (ghi mã task trong kế hoạch). Dữ liệu là dữ liệu mẫu. Trong từng màn, bấm phím ← → để chuyển màn.
         </p>
         <div className="mt-8 space-y-6">
           {groups.map((g) => (

@@ -6,6 +6,8 @@ Bản mẫu để chọn phong cách chính cho giao diện.
 
 **Các màn đã có code, làm lại theo bản 2:** mở `http://localhost:3200/man-hinh`. Có 21 màn: đăng nhập, mã 2FA, bắt đầu, điều khoản, trang chủ Giáo vụ / Giáo viên / Học viên, tài khoản, tạo tài khoản, học viên (danh sách, hồ sơ, sửa), giáo viên (danh sách, hồ sơ, sửa, hồ sơ của tôi), đồng ý phụ huynh, hệ thống, trang Tôi, bảo mật, 404. Thanh đen trên cùng có nút màn trước/sau (phím ← →). Code ở `src/screens/`, khung dùng chung ở `src/components/shell.tsx`.
 
+**Các màn chưa có code (21 màn, cùng trang mục lục, ghi mã task trong kế hoạch):** lịch và điểm danh (thời khóa biểu, điểm danh, xác nhận buổi dạy, ngày nghỉ lễ, học bù), học phí (cài đặt học phí, học phí của HV, thanh toán VietQR, giao dịch và đối soát, chuyển lớp và bảo lưu), vận hành (tài liệu lớp, duyệt ảnh đại diện, thông báo, nhập Excel), giai đoạn sau (tin nhắn, tin bị gắn cờ, phòng học trực tuyến, nhập điểm, bảng lương, báo cáo, gửi thông báo). Menu bên đã thêm Lịch học, Học phí, Tin nhắn, Báo cáo cho các màn này.
+
 ## Chạy
 
 ```powershell
