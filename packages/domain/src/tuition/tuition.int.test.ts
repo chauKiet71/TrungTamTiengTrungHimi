@@ -7,6 +7,10 @@
  *      `billing=auto` students (once, reruns do not duplicate), joining a running class bills at once; cash has a
  *      receipt and emits `tuitionPayment.recorded`, never more than owed; extensions; staff discounts within the
  *      limit, over-limit ones wait for an owner; voids go propose → approve; students see only their own.
+ *      G2-12: chỉ Chủ TT xem/lưu cài đặt; bật chuyển khoản cần tài khoản; đổi tài khoản phải vừa nhập 2FA, ghi audit chỉ 4
+ *      số cuối và phát `bankAccount.changed`; Giáo vụ tạo khóa không có giá, chỉ Chủ TT đặt giá ở bảng giá.
+ *      G2-12: only owners view/save settings; transfers need an account; changing it needs a fresh 2FA, audits only the
+ *      last 4 digits and emits `bankAccount.changed`; staff-created courses are unpriced, only owners set prices.
  * @req I.1, I.2, I.3, Q, 7
  */
 import { hashPassword } from "@ttt/crypto";
@@ -21,7 +25,7 @@ import {
   type SessionView,
 } from "../accounts";
 import { addStudent, createClass, openClass, type ClassesDeps } from "../classes";
-import { createCourse } from "../courses";
+import { createCourse, setCoursePrice, updateCourse } from "../courses";
 import { createMemoryFileStore } from "../kernel/file-store";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import { vnToday } from "../kernel/vn";
@@ -38,9 +42,13 @@ import {
   decideApproval,
   extendInstallment,
   myTuition,
+  paymentOptions,
   receiptView,
   recordCashPayment,
   requestVoid,
+  tuitionSettingsPage,
+  updateBankAccount,
+  updateTuitionSettings,
   type TuitionDeps,
 } from "./index";
 
@@ -520,5 +528,162 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
     expect(list.list.rows.map((row) => row.studentCode).sort()).toEqual([`P${run}0`, `P${run}1`]);
     const voided = await debtList(deps, staff, { tab: "void", search: `P${run}` });
     expect(voided.ok && voided.list.rows.map((row) => row.studentCode)).toEqual([`P${run}3`]);
+  });
+  describe("settings (G2-12)", () => {
+    const SETTINGS = {
+      installmentCount: "3",
+      firstDueDays: "5",
+      installmentGapDays: "30",
+      staffDiscountMaxPercent: "15",
+      payOncePercent: "5",
+      siblingPercent: "10",
+      returningPercent: "0",
+      reminderDaysBefore: "4",
+      reminderHour: "9",
+      cashEnabled: true,
+      onlineEnabled: false,
+    };
+    const BANK = { bankBin: "970436", accountNumber: "0123 456 789", accountName: "Lê Thị Hoa" };
+    let settingsBefore: Awaited<ReturnType<typeof db.tuitionSettings.findUnique>> = null;
+    let bankBefore: Awaited<ReturnType<typeof db.bankAccount.findUnique>> = null;
+
+    beforeAll(async () => {
+      settingsBefore = await db.tuitionSettings.findUnique({ where: { id: 1 } });
+      bankBefore = await db.bankAccount.findUnique({ where: { id: 1 } });
+      await db.bankAccount.deleteMany({ where: { id: 1 } });
+    });
+
+    afterAll(async () => {
+      if (settingsBefore) {
+        const { id: _id, updatedAt: _at, ...rest } = settingsBefore;
+        await db.tuitionSettings.update({ where: { id: 1 }, data: rest });
+      }
+      await db.bankAccount.deleteMany({ where: { id: 1 } });
+      if (bankBefore) {
+        const { updatedAt: _at, ...rest } = bankBefore;
+        await db.bankAccount.create({ data: rest });
+      }
+      await db.outbox.deleteMany({
+        where: { type: "bankAccount.changed", aggregateId: { in: users } },
+      });
+    });
+
+    it("keeps settings owner-only and validates every field", async () => {
+      expect(await tuitionSettingsPage(deps, staff)).toEqual({ ok: false, reason: "forbidden" });
+      expect(await updateTuitionSettings(deps, staff, SETTINGS)).toEqual({
+        ok: false,
+        reason: "forbidden",
+      });
+      expect(
+        await updateTuitionSettings(deps, owner, {
+          ...SETTINGS,
+          installmentCount: "0",
+          reminderHour: "24",
+          cashEnabled: false,
+        }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: {
+          installmentCount: "out_of_range",
+          reminderHour: "out_of_range",
+          methods: "no_method",
+        },
+      });
+      // [VI] Chưa có tài khoản thì không bật chuyển khoản. / [EN] No account, no transfers.
+      expect(
+        await updateTuitionSettings(deps, owner, { ...SETTINGS, onlineEnabled: true }),
+      ).toEqual({ ok: false, reason: "bank_required" });
+
+      expect(await updateTuitionSettings(deps, owner, SETTINGS)).toMatchObject({ ok: true });
+      const page = await tuitionSettingsPage(deps, owner);
+      expect(page.ok && page.page.settings).toMatchObject({
+        installmentCount: 3,
+        reminderDaysBefore: 4,
+        reminderHour: 9,
+        payOncePercent: 5,
+      });
+      expect(await updateTuitionSettings(deps, owner, SETTINGS)).toEqual({ ok: true, changed: 0 });
+      const audit = await db.auditLog.findFirst({
+        where: { action: "tuitionSettings.updated", actorId: owner.user.id },
+        orderBy: { occurredAt: "desc" },
+      });
+      expect((audit?.metadata as { fields?: string[] } | null)?.fields).toContain("reminderHour");
+    });
+
+    it("asks for a fresh 2FA before changing the bank account and alerts owners", async () => {
+      expect(await updateBankAccount(deps, staff, BANK)).toEqual({
+        ok: false,
+        reason: "forbidden",
+      });
+      expect(await updateBankAccount(deps, owner, BANK)).toEqual({
+        ok: false,
+        reason: "two_factor_required",
+      });
+      const fresh: SessionView = { ...owner, twoFactorVerifiedAt: new Date() };
+      expect(
+        await updateBankAccount(deps, fresh, { ...BANK, accountNumber: "12ab" }),
+      ).toMatchObject({ ok: false, reason: "invalid", errors: { accountNumber: "invalid" } });
+      expect(await updateBankAccount(deps, fresh, BANK)).toEqual({ ok: true, changed: true });
+      expect(await updateBankAccount(deps, fresh, BANK)).toEqual({ ok: true, changed: false });
+
+      const row = await db.bankAccount.findUniqueOrThrow({ where: { id: 1 } });
+      expect(row).toMatchObject({ accountNumber: "0123456789", accountName: "LE THI HOA" });
+      const event = await db.outbox.findFirstOrThrow({
+        where: { type: "bankAccount.changed", aggregateId: owner.user.id },
+      });
+      expect(event.payload).toEqual({ changedById: owner.user.id });
+      const audit = await db.auditLog.findFirstOrThrow({
+        where: { action: "bankAccount.updated", actorId: owner.user.id },
+      });
+      expect(JSON.stringify(audit.metadata)).not.toContain("0123456789");
+
+      // [VI] Có tài khoản rồi thì bật được chuyển khoản. / [EN] With an account, transfers can be turned on.
+      expect(
+        await updateTuitionSettings(deps, owner, { ...SETTINGS, onlineEnabled: true }),
+      ).toMatchObject({ ok: true });
+      expect((await paymentOptions(deps)).bank).toMatchObject({
+        bankShort: "Vietcombank",
+        accountTail: "6789",
+      });
+    });
+
+    it("lets only owners price courses; staff edits keep the price", async () => {
+      const input = {
+        code: `gp${run}`,
+        name: "Giá thử",
+        level: "",
+        sessionCount: "20",
+        sessionMinutes: "90",
+        tuition: "9.000.000",
+        priceUnit: "COURSE",
+        description: "",
+      };
+      const created = await createCourse(deps, staff, input);
+      if (!created.ok) throw new Error("course failed");
+      courses.push(created.courseId);
+      const priceOf = () =>
+        db.course.findUniqueOrThrow({
+          where: { id: created.courseId },
+          select: { tuitionVnd: true, priceUnit: true },
+        });
+      expect(await priceOf()).toEqual({ tuitionVnd: null, priceUnit: "COURSE" });
+
+      expect(
+        await setCoursePrice(deps, staff, created.courseId, { tuition: "1", priceUnit: "COURSE" }),
+      ).toEqual({ ok: false, reason: "forbidden" });
+      expect(
+        await setCoursePrice(deps, owner, created.courseId, {
+          tuition: "250.000",
+          priceUnit: "SESSION",
+        }),
+      ).toEqual({ ok: true, courseId: created.courseId });
+      expect(await priceOf()).toEqual({ tuitionVnd: 250_000, priceUnit: "SESSION" });
+
+      expect(
+        await updateCourse(deps, staff, created.courseId, { ...input, name: "Giá thử 2" }),
+      ).toMatchObject({ ok: true });
+      expect(await priceOf()).toEqual({ tuitionVnd: 250_000, priceUnit: "SESSION" });
+    });
   });
 });

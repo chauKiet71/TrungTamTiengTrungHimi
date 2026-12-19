@@ -13,12 +13,18 @@ import type { CoursesDeps } from "./service";
 export {
   COURSE_LEVELS,
   COURSE_LIMITS,
+  PRICE_UNITS,
+  SESSIONS_PER_MONTH,
+  isPriceUnit,
   normalizeCourseCode,
   parseCourse,
+  parseCoursePrice,
+  suggestedClassFee,
   type CourseData,
   type CourseInput,
   type CourseLevelId,
   type FieldIssue as CourseFieldIssue,
+  type PriceUnitId,
 } from "./rules";
 export {
   activeCourseBriefs,
@@ -26,6 +32,7 @@ export {
   createCourse,
   listCourses,
   setCourseArchived,
+  setCoursePrice,
   updateCourse,
   type CourseBrief,
   type CourseSession,

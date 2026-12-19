@@ -19,6 +19,7 @@ import { ArchiveCourseButton, CourseDialogButton } from "@/components/class/cour
 import { CLASSES_PAGE, COURSE_DONE, COURSE_LEVEL } from "@/lib/class-messages";
 import { requireSession } from "@/lib/session";
 import { formatVnd } from "@/lib/teacher-messages";
+import { PRICE_UNIT_SUFFIX } from "@/lib/tuition-settings-messages";
 
 export const metadata: Metadata = { title: "Khóa học" };
 
@@ -62,6 +63,8 @@ async function CoursesScreen({
   const needCourse = first(query["can-khoa"]) === "1" && result.courses.length === 0;
   const active = result.courses.filter((course) => !course.archived);
   const archived = result.courses.filter((course) => course.archived);
+  // [VI] G2-12: chỉ Chủ TT đặt giá. / [EN] G2-12: only owners set prices.
+  const canPrice = session.user.roles.includes("OWNER");
 
   return (
     <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
@@ -80,7 +83,7 @@ async function CoursesScreen({
             thuộc một khóa.
           </p>
         </div>
-        <CourseDialogButton startOpen={needCourse} />
+        <CourseDialogButton startOpen={needCourse} canPrice={canPrice} />
       </div>
 
       {done ? (
@@ -111,6 +114,7 @@ async function CoursesScreen({
               key={course.id}
               course={course}
               counts={counts.get(course.id) ?? { total: 0, open: 0 }}
+              canPrice={canPrice}
             />
           ))}
         </ul>
@@ -126,9 +130,11 @@ async function CoursesScreen({
 function CourseItem({
   course,
   counts,
+  canPrice,
 }: {
   course: CourseView;
   counts: { total: number; open: number };
+  canPrice: boolean;
 }) {
   return (
     <li
@@ -148,7 +154,9 @@ function CourseItem({
         </div>
         <p className="mt-1 text-sm text-muted tabular-nums">
           {course.sessionCount} buổi × {course.sessionMinutes} phút
-          {course.tuitionVnd != null ? ` · ${formatVnd(course.tuitionVnd)}` : ""}
+          {course.tuitionVnd != null
+            ? ` · ${formatVnd(course.tuitionVnd)} ${PRICE_UNIT_SUFFIX[course.priceUnit]}`
+            : ""}
           {" · "}
           {counts.total === 0
             ? "chưa có lớp"
@@ -175,8 +183,10 @@ function CourseItem({
             sessionCount: course.sessionCount,
             sessionMinutes: course.sessionMinutes,
             tuitionVnd: course.tuitionVnd,
+            priceUnit: course.priceUnit,
             description: course.description,
           }}
+          canPrice={canPrice}
         />
         <ArchiveCourseButton
           courseId={course.id}

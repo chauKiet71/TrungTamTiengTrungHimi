@@ -6,13 +6,19 @@
  * @req 3D, 10
  */
 "use client";
-import { COURSE_LEVELS, COURSE_LIMITS } from "@ttt/domain/courses/client";
+import {
+  COURSE_LEVELS,
+  COURSE_LIMITS,
+  PRICE_UNITS,
+  type PriceUnitId,
+} from "@ttt/domain/courses/client";
 import { Button, cx, describedBy, Dialog, Field, FIELD_CLASS, NoticeBox } from "@ttt/ui";
 import { Archive, ArchiveRestore, Pencil, Plus, Save } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { useKeptSubmit } from "@/components/kept-form";
 import { archiveCourseAction, saveCourseAction, type ClassFormState } from "@/lib/class-actions";
 import { classFieldError, COURSE_LEVEL, noticeForClassFailure } from "@/lib/class-messages";
+import { PRICE_UNIT_LABEL, PRICE_UNIT_SUFFIX } from "@/lib/tuition-settings-messages";
 
 /** [VI] Một khóa học để sửa. / [EN] A course to edit. */
 export interface EditableCourse {
@@ -23,6 +29,7 @@ export interface EditableCourse {
   sessionCount: number;
   sessionMinutes: number;
   tuitionVnd: number | null;
+  priceUnit: PriceUnitId;
   description: string | null;
 }
 
@@ -38,9 +45,12 @@ const VND = new Intl.NumberFormat("vi-VN");
 export function CourseDialogButton({
   course,
   startOpen = false,
+  canPrice = false,
 }: {
   course?: EditableCourse;
   startOpen?: boolean;
+  /** [VI] Chỉ Chủ TT nhập giá (G2-12). / [EN] Only owners enter prices (G2-12). */
+  canPrice?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -68,14 +78,24 @@ export function CourseDialogButton({
         description="Khóa học là khung chung: số buổi, thời lượng, học phí gợi ý. Lớp tạo theo khóa."
         wide
       >
-        {open ? <CourseForm course={course} onCancel={() => setOpen(false)} /> : null}
+        {open ? (
+          <CourseForm course={course} canPrice={canPrice} onCancel={() => setOpen(false)} />
+        ) : null}
       </Dialog>
     </>
   );
 }
 
 /** [VI] Form khóa học. / [EN] The course form. */
-function CourseForm({ course, onCancel }: { course?: EditableCourse; onCancel: () => void }) {
+function CourseForm({
+  course,
+  canPrice,
+  onCancel,
+}: {
+  course?: EditableCourse;
+  canPrice: boolean;
+  onCancel: () => void;
+}) {
   const [state, formAction, pending] = useActionState<ClassFormState, FormData>(saveCourseAction, {
     attempt: 0,
   });
@@ -86,6 +106,7 @@ function CourseForm({ course, onCancel }: { course?: EditableCourse; onCancel: (
     sessionCount: course ? String(course.sessionCount) : "",
     sessionMinutes: course ? String(course.sessionMinutes) : "90",
     tuition: course?.tuitionVnd != null ? VND.format(course.tuitionVnd) : "",
+    priceUnit: course?.priceUnit ?? "COURSE",
     description: course?.description ?? "",
   });
   const id = useId();
@@ -179,26 +200,46 @@ function CourseForm({ course, onCancel }: { course?: EditableCourse; onCancel: (
           />
         </Field>
       </div>
-      <Field
-        id={`${id}-tuition`}
-        label="Học phí gợi ý (đồng)"
-        optional
-        hint="Điền sẵn khi tạo lớp; mỗi lớp vẫn đặt học phí riêng."
-        error={errorOf("tuition")}
-      >
-        <input
-          {...bind("tuition", true)}
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="4.500.000"
-          onBlur={(event) => {
-            const digits = event.target.value.replace(/\D/g, "");
-            if (digits)
-              setValues((current) => ({ ...current, tuition: VND.format(Number(digits)) }));
-          }}
-          className={FIELD_CLASS}
-        />
-      </Field>
+      {canPrice ? (
+        <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_10rem]">
+          <Field
+            id={`${id}-tuition`}
+            label="Học phí gợi ý (đồng)"
+            optional
+            hint="Điền sẵn khi tạo lớp; mỗi lớp vẫn đặt học phí riêng."
+            error={errorOf("tuition")}
+          >
+            <input
+              {...bind("tuition", true)}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="4.500.000"
+              onBlur={(event) => {
+                const digits = event.target.value.replace(/\D/g, "");
+                if (digits)
+                  setValues((current) => ({ ...current, tuition: VND.format(Number(digits)) }));
+              }}
+              className={FIELD_CLASS}
+            />
+          </Field>
+          <Field id={`${id}-priceUnit`} label="Tính theo">
+            <select {...bind("priceUnit")} className={FIELD_CLASS}>
+              {PRICE_UNITS.map((value) => (
+                <option key={value} value={value}>
+                  {PRICE_UNIT_LABEL[value]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      ) : (
+        <p className="rounded-ctl bg-surface-2 px-3 py-2.5 text-sm text-muted">
+          {course?.tuitionVnd != null
+            ? `Học phí gợi ý: ${VND.format(course.tuitionVnd)}đ ${PRICE_UNIT_SUFFIX[course.priceUnit]}. `
+            : "Chưa có học phí gợi ý. "}
+          Chủ trung tâm đặt giá ở trang <strong>Cài đặt học phí</strong>.
+        </p>
+      )}
       <Field id={`${id}-description`} label="Mô tả" optional error={errorOf("description")}>
         <textarea
           {...bind("description")}

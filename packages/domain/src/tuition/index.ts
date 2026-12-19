@@ -1,11 +1,11 @@
 /**
  * [VI] API công khai của module tuition (ADR-0002, G2-07): tự tạo khoản thu khi HV vào lớp đang học hoặc lớp mở, công
  *      nợ, tiền mặt + biên nhận, gia hạn, giảm giá trong mức, đề xuất → Chủ TT duyệt (giảm vượt mức, hủy khoản thu). Phát
- *      `tuitionPayment.recorded` (ADR-0003). Cài đặt học phí: G2-12; nhắc học phí: G2-14; sổ số dư, hoàn phí: G2-21.
+ *      `tuitionPayment.recorded` (ADR-0003). Cài đặt học phí, tài khoản nhận tiền (G2-12); nhắc học phí: G2-14; sổ số dư, hoàn phí: G2-21.
  *      `tuitionRuntime()` nối sẵn DB cho app.
  * [EN] Public API of the tuition module (ADR-0002, G2-07): automatic charges when a student joins a running class or a
  *      class opens, debts, cash + receipts, extensions, discounts within the limit, propose → owner approves
- *      (over-limit discounts, voids). Emits `tuitionPayment.recorded` (ADR-0003). Settings: G2-12; reminders: G2-14;
+ *      (over-limit discounts, voids). Emits `tuitionPayment.recorded` (ADR-0003). Settings and the receiving account (G2-12); reminders: G2-14;
  *      balance ledger and refunds: G2-21. `tuitionRuntime()` wires the DB for apps.
  * @req I.1, I.2, I.3
  * @see ADR-0002, ADR-0003
@@ -82,6 +82,33 @@ export {
   type TuitionFailureReason,
   type VoidResult,
 } from "./service";
+export {
+  BANKS,
+  SETTINGS_NUMBER_FIELDS,
+  SETTINGS_RANGES,
+  accountTail,
+  bankByBin,
+  normalizeAccountName,
+  parseBankAccount,
+  parseSettings,
+  type BankAccountData,
+  type BankIssue,
+  type BankOption,
+  type SettingsInput,
+  type SettingsIssue,
+  type SettingsNumberField,
+} from "./settings-rules";
+export {
+  paymentOptions,
+  tuitionSettingsPage,
+  updateBankAccount,
+  updateTuitionSettings,
+  type BankAccountView,
+  type PaymentOptions,
+  type SaveBankResult,
+  type SaveSettingsResult,
+  type TuitionSettingsPage,
+} from "./settings-service";
 export { TUITION_CONSUMERS, billOpenedClassConsumer, createChargeConsumer } from "./consumers";
 
 /**

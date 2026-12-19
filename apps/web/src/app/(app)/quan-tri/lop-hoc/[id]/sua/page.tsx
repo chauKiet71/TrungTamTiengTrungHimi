@@ -60,7 +60,7 @@ async function EditScreen({ params }: PageProps<"/quan-tri/lop-hoc/[id]/sua">) {
   const current = detail.course;
   const courses =
     current && !options.courses.some((course) => course.id === current.id)
-      ? [...options.courses, { ...current, tuitionVnd: null }]
+      ? [...options.courses, { ...current, suggestedFeeVnd: null }]
       : options.courses;
 
   return (

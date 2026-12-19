@@ -8,27 +8,41 @@
  * @req I.1, I.2, I.3
  */
 
-/** [VI] Cài đặt học phí dùng ở G2-07. / [EN] Tuition settings used by G2-07. */
+/** [VI] Cài đặt học phí (G2-07, Chủ TT sửa ở G2-12). / [EN] Tuition settings (G2-07; the owner edits them in G2-12). */
 export interface TuitionSettingsData {
   installmentCount: number;
   firstDueDays: number;
   installmentGapDays: number;
   staffDiscountMaxPercent: number;
+  /** [VI] % gợi ý khi giảm giá đóng một lần / anh chị em / HV cũ; 0 = không gợi ý. / [EN] Suggested discount %. */
+  payOncePercent: number;
+  siblingPercent: number;
+  returningPercent: number;
+  /** [VI] Nhắc trước hạn bao nhiêu ngày, lúc mấy giờ (giờ VN, I.4). / [EN] Remind N days ahead, at this VN hour. */
+  reminderDaysBefore: number;
+  reminderHour: number;
   cashEnabled: boolean;
+  onlineEnabled: boolean;
 }
 
 /**
- * [VI] Mặc định khi Chủ TT chưa cài (G2-12 làm trang cài đặt): thu một đợt, hạn 7 ngày sau ngày bắt đầu tính phí,
- *      Giáo vụ tự giảm tối đa 10%, nhận tiền mặt.
- * [EN] Defaults until the owner sets them (G2-12 adds the page): one installment due 7 days after billing starts,
- *      staff may discount up to 10%, cash accepted.
+ * [VI] Mặc định khi Chủ TT chưa cài: thu một đợt, hạn 7 ngày sau ngày bắt đầu tính phí, Giáo vụ tự giảm tối đa 10%,
+ *      không gợi ý mức giảm, nhắc trước 3 ngày lúc 8:00, nhận tiền mặt, chưa bật chuyển khoản.
+ * [EN] Defaults until the owner sets them: one installment due 7 days after billing starts, staff may discount up to
+ *      10%, no suggested discounts, remind 3 days ahead at 8:00, cash accepted, transfers off.
  */
 export const TUITION_DEFAULTS: TuitionSettingsData = {
   installmentCount: 1,
   firstDueDays: 7,
   installmentGapDays: 30,
   staffDiscountMaxPercent: 10,
+  payOncePercent: 0,
+  siblingPercent: 0,
+  returningPercent: 0,
+  reminderDaysBefore: 3,
+  reminderHour: 8,
   cashEnabled: true,
+  onlineEnabled: false,
 };
 
 /** [VI] Giới hạn nhập liệu và trang. / [EN] Input and paging limits. */

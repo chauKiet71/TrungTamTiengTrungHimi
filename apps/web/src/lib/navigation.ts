@@ -27,6 +27,7 @@ import {
   Moon,
   Presentation,
   School,
+  Settings,
   ShieldCheck,
   Sun,
   UserPlus,
@@ -238,6 +239,19 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: ImageIcon,
             href: "/quan-tri/duyet-anh",
             keywords: "duyet anh dai dien avatar hinh tu choi",
+          },
+        ]
+      : []),
+    // [VI] G2-12: chỉ Chủ TT có trang cài đặt học phí. / [EN] G2-12: only owners have the tuition settings page.
+    ...(roles.includes("OWNER")
+      ? [
+          {
+            id: "action:tuition-settings",
+            label: "Cài đặt học phí",
+            group: "Thao tác",
+            icon: Settings,
+            href: "/quan-tri/hoc-phi/cai-dat",
+            keywords: "cai dat hoc phi bang gia tai khoan ngan hang nhac han chia dot giam gia",
           },
         ]
       : []),

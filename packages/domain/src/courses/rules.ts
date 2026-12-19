@@ -1,9 +1,11 @@
 /**
  * [VI] Luật thuần của khóa học (3D, G2-03): kiểm form khóa học. Mã khóa viết hoa không dấu (ví dụ "HSK3", "GT-CB"),
- *      số buổi 1–300, mỗi buổi 15–480 phút, học phí gợi ý tùy chọn. Không đọc DB, chạy được trên trình duyệt.
+ *      số buổi 1–300, mỗi buổi 15–480 phút, học phí gợi ý tùy chọn. G2-12: đơn vị giá (theo khóa/tháng/buổi), form sửa
+ *      giá của bảng giá, học phí gợi ý cho lớp mới. Không đọc DB, chạy được trên trình duyệt.
  * [EN] Pure course rules (3D, G2-03): validates the course form. The code is upper case without accents (e.g. "HSK3",
- *      "GT-CB"), 1–300 sessions of 15–480 minutes, an optional suggested fee. No DB access; runs in the browser too.
- * @req 3D
+ *      "GT-CB"), 1–300 sessions of 15–480 minutes, an optional suggested fee. G2-12: price units (per course/month/
+ *      session), the price-table edit form, the suggested fee for a new class. No DB access; runs in the browser too.
+ * @req 3D, I.1
  */
 import { stripAccents } from "@ttt/shared";
 import { parseVndAmount } from "../kernel/money";
@@ -19,6 +21,16 @@ export const COURSE_LEVELS = [
   "CONVERSATION",
 ] as const;
 export type CourseLevelId = (typeof COURSE_LEVELS)[number];
+
+/** [VI] Đơn vị tính học phí (I.1, G2-12). / [EN] Price units (I.1, G2-12). */
+export const PRICE_UNITS = ["COURSE", "MONTH", "SESSION"] as const;
+export type PriceUnitId = (typeof PRICE_UNITS)[number];
+
+/**
+ * [VI] Số buổi coi như một tháng khi khóa tính giá theo tháng (mặc định học 2 buổi/tuần).
+ * [EN] Sessions counted as one month for monthly pricing (assumes 2 sessions a week).
+ */
+export const SESSIONS_PER_MONTH = 8;
 
 /** [VI] Giới hạn từng ô. / [EN] Field limits. */
 export const COURSE_LIMITS = {
@@ -44,6 +56,8 @@ export interface CourseInput {
   sessionCount: string;
   sessionMinutes: string;
   tuition: string;
+  /** [VI] Bỏ trống = theo khóa. / [EN] Blank = per course. */
+  priceUnit?: string;
   description: string;
 }
 
@@ -55,6 +69,7 @@ export interface CourseData {
   sessionCount: number;
   sessionMinutes: number;
   tuitionVnd: number | null;
+  priceUnit: PriceUnitId;
   description: string | null;
 }
 
@@ -129,6 +144,10 @@ export function parseCourse(input: CourseInput): Parsed<CourseData> {
     errors.tuition = "invalid";
   }
 
+  const unitText = (input.priceUnit ?? "").trim();
+  const priceUnit: PriceUnitId = isPriceUnit(unitText) ? unitText : "COURSE";
+  if (unitText !== "" && !isPriceUnit(unitText)) errors.priceUnit = "invalid";
+
   const description = collapse(input.description) || null;
   if (description && description.length > COURSE_LIMITS.description)
     errors.description = "too_long";
@@ -136,6 +155,55 @@ export function parseCourse(input: CourseInput): Parsed<CourseData> {
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
-    value: { code, name, level, sessionCount, sessionMinutes, tuitionVnd, description },
+    value: { code, name, level, sessionCount, sessionMinutes, tuitionVnd, priceUnit, description },
   };
+}
+
+/**
+ * [VI] Chuỗi có phải đơn vị giá hợp lệ. / [EN] Whether a string is a valid price unit.
+ * @req I.1
+ */
+export function isPriceUnit(value: string): value is PriceUnitId {
+  return (PRICE_UNITS as readonly string[]).includes(value);
+}
+
+/**
+ * [VI] Kiểm form "Sửa giá" ở bảng giá: số tiền (bỏ trống = chưa đặt giá) và đơn vị.
+ * [EN] Validates the price-table "Edit price" form: the amount (blank = no price yet) and the unit.
+ * @req I.1
+ */
+export function parseCoursePrice(input: {
+  tuition: string;
+  priceUnit: string;
+}): Parsed<{ tuitionVnd: number | null; priceUnit: PriceUnitId }> {
+  const errors: Record<string, FieldIssue> = {};
+  const text = input.tuition.trim();
+  const tuitionVnd = text === "" ? null : parseVndAmount(text);
+  if (text !== "" && (tuitionVnd === null || tuitionVnd > COURSE_LIMITS.tuitionVnd.max)) {
+    errors.tuition = "invalid";
+  }
+  const unit = input.priceUnit.trim();
+  if (!isPriceUnit(unit)) errors.priceUnit = "invalid";
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { tuitionVnd, priceUnit: unit as PriceUnitId } };
+}
+
+/**
+ * [VI] Học phí gợi ý cho một lớp mới theo bảng giá: theo khóa = giá; theo buổi = giá × số buổi; theo tháng = giá × số
+ *      tháng (số buổi chia 8, làm tròn lên). Chưa có giá thì null. Lớp vẫn đặt giá riêng được.
+ * [EN] The suggested fee for a new class from the price table: per course = price; per session = price × sessions;
+ *      per month = price × months (sessions / 8, rounded up). Null without a price. A class may still set its own.
+ * @req I.1
+ */
+export function suggestedClassFee(course: {
+  tuitionVnd: number | null;
+  priceUnit: PriceUnitId;
+  sessionCount: number;
+}): number | null {
+  if (course.tuitionVnd === null) return null;
+  if (course.priceUnit === "SESSION") return course.tuitionVnd * course.sessionCount;
+  if (course.priceUnit === "MONTH") {
+    return course.tuitionVnd * Math.max(1, Math.ceil(course.sessionCount / SESSIONS_PER_MONTH));
+  }
+  return course.tuitionVnd;
 }

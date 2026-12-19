@@ -31,3 +31,13 @@ export const TuitionPaymentRecordedV1 = z.strictObject({
   method: z.enum(TUITION_PAYMENT_METHODS),
   installmentStatus: z.enum(INSTALLMENT_PAYMENT_STATUSES),
 });
+
+/**
+ * [VI] Chủ TT đổi tài khoản ngân hàng nhận học phí (I.1, G2-12). `notifications` báo mọi Chủ TT. Không mang số tài
+ *      khoản; nơi nhận đọc tài khoản hiện tại qua `paymentOptions`/`tuitionSettingsPage` nếu cần.
+ * [EN] An owner changed the bank account receiving tuition (I.1, G2-12). `notifications` alerts every owner. Carries no
+ *      account number; a consumer reads the current account through the tuition API if needed.
+ */
+export const BankAccountChangedV1 = z.strictObject({
+  changedById: Id,
+});

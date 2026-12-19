@@ -61,7 +61,8 @@ export interface FormCourse {
   name: string;
   sessionCount: number;
   sessionMinutes: number;
-  tuitionVnd: number | null;
+  /** [VI] Học phí gợi ý theo bảng giá (G2-12). / [EN] Suggested fee from the price table (G2-12). */
+  suggestedFeeVnd: number | null;
 }
 
 const VND = new Intl.NumberFormat("vi-VN");
@@ -149,8 +150,8 @@ export function ClassForm({
       ...current,
       courseId,
       tuition:
-        current.tuition.trim() === "" && picked?.tuitionVnd != null
-          ? VND.format(picked.tuitionVnd)
+        current.tuition.trim() === "" && picked?.suggestedFeeVnd != null
+          ? VND.format(picked.suggestedFeeVnd)
           : current.tuition,
       slots: current.slots.map((slot) =>
         slot.duration.trim() === "" && picked

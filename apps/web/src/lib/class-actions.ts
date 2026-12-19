@@ -331,6 +331,7 @@ function courseInput(form: FormData): CourseInput {
     sessionCount: field(form, "sessionCount"),
     sessionMinutes: field(form, "sessionMinutes"),
     tuition: field(form, "tuition"),
+    priceUnit: field(form, "priceUnit"),
     description: field(form, "description"),
   };
 }

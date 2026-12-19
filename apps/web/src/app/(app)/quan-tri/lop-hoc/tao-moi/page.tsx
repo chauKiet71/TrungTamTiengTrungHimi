@@ -85,8 +85,8 @@ async function CreateScreen({ searchParams }: PageProps<"/quan-tri/lop-hoc/tao-m
           minStudents: "5",
           maxStudents: "15",
           tuition:
-            preset?.tuitionVnd != null
-              ? new Intl.NumberFormat("vi-VN").format(preset.tuitionVnd)
+            preset?.suggestedFeeVnd != null
+              ? new Intl.NumberFormat("vi-VN").format(preset.suggestedFeeVnd)
               : "",
           note: "",
           teacherId: "",

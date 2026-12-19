@@ -9,7 +9,8 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
-import type { DiscountKindId, PlannedInstallment } from "./rules";
+import type { DiscountKindId, PlannedInstallment, TuitionSettingsData } from "./rules";
+import type { BankAccountData } from "./settings-rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
 export type TuitionDb = ModuleDb<"tuition">;
@@ -17,6 +18,40 @@ export type TuitionDb = ModuleDb<"tuition">;
 /** [VI] Đọc cài đặt (chưa có dòng thì null). / [EN] Reads the settings row (null when never saved). */
 export function findSettings(db: TuitionDb) {
   return db.tuitionSettings.findUnique({ where: { id: 1 } });
+}
+
+/**
+ * [VI] Lưu cài đặt (dòng duy nhất id = 1). / [EN] Saves the settings (the single row id = 1).
+ */
+export function saveSettings(db: TuitionDb, data: TuitionSettingsData, userId: string) {
+  return db.tuitionSettings.upsert({
+    where: { id: 1 },
+    create: { id: 1, ...data, updatedById: userId },
+    update: { ...data, updatedById: userId },
+  });
+}
+
+/** [VI] Tài khoản ngân hàng nhận tiền (chưa cài thì null). / [EN] The receiving bank account (null when unset). */
+export function findBankAccount(db: TuitionDb) {
+  return db.bankAccount.findUnique({
+    where: { id: 1 },
+    select: {
+      bankBin: true,
+      accountNumber: true,
+      accountName: true,
+      updatedById: true,
+      updatedAt: true,
+    },
+  });
+}
+
+/** [VI] Lưu tài khoản nhận tiền. / [EN] Saves the receiving account. */
+export function saveBankAccount(db: TuitionDb, data: BankAccountData, userId: string) {
+  return db.bankAccount.upsert({
+    where: { id: 1 },
+    create: { id: 1, ...data, updatedById: userId },
+    update: { ...data, updatedById: userId },
+  });
 }
 
 const INSTALLMENT_SELECT = {

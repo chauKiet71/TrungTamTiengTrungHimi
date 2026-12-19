@@ -95,6 +95,8 @@ describe("navigation", () => {
     expect(ids(["TEACHER"])).not.toContain("action:create-teacher");
     expect(ids(["STAFF"])).toContain("action:photo-review");
     expect(ids(["STUDENT"])).not.toContain("action:photo-review");
+    expect(ids(["OWNER"])).toContain("action:tuition-settings");
+    expect(ids(["STAFF"])).not.toContain("action:tuition-settings");
     expect(ids(["STUDENT"])).toContain("theme:dark");
     // [VI] G2-08: HV có lệnh "Tài liệu"; GV đã có trong menu nên không trùng. / [EN] G2-08: students get a
     //      "Materials" command; teachers already have it in the menu, so no duplicate.

@@ -1,12 +1,14 @@
 /**
  * [VI] Use case khóa học (3D, G2-03): Chủ TT và Giáo vụ tạo, sửa, ẩn khóa (quyền `class.manage`, cùng quyền tạo lớp).
+ *      Bảng giá (giá + đơn vị) chỉ Chủ TT sửa (I.1, G2-12): Giáo vụ tạo khóa chưa có giá, sửa khóa thì giá giữ nguyên.
  *      courses ở tầng 0 cùng accounts nên không gọi accounts: người thao tác truyền vào theo kiểu cấu trúc
  *      `CourseSession` (phiên đăng nhập của accounts khớp kiểu này). Module classes đọc khóa qua `courseBriefs`.
  * [EN] Course use cases (3D, G2-03): owners and staff create, edit and archive courses (permission `class.manage`, the
- *      same as creating classes). courses sits in tier 0 with accounts, so it never calls accounts: the acting user is
+ *      same as creating classes). Only owners edit the price table (price + unit, I.1, G2-12): staff create unpriced
+ *      courses and their edits keep the price. courses sits in tier 0 with accounts, so it never calls accounts: the acting user is
  *      passed as the structural `CourseSession` (the accounts session matches it). The classes module reads courses
  *      through `courseBriefs`.
- * @req 3D, 7
+ * @req 3D, I.1, 7
  * @see ADR-0002
  */
 import { recordAudit } from "@ttt/audit";
@@ -17,10 +19,13 @@ import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runti
 import * as repo from "./repo";
 import {
   parseCourse,
+  parseCoursePrice,
+  suggestedClassFee,
   type CourseData,
   type CourseInput,
   type CourseLevelId,
   type FieldIssue,
+  type PriceUnitId,
 } from "./rules";
 
 /** [VI] Phụ thuộc của module. / [EN] Module dependencies. */
@@ -47,6 +52,7 @@ export interface CourseView {
   sessionCount: number;
   sessionMinutes: number;
   tuitionVnd: number | null;
+  priceUnit: PriceUnitId;
   description: string | null;
   archived: boolean;
   updatedAt: Date;
@@ -58,6 +64,16 @@ const mayManage = (session: CourseSession) =>
   can(
     { userId: session.user.id, grants: session.user.grants, recentTwoFactor: false },
     "class.manage",
+  ).allowed;
+
+/**
+ * [VI] Bảng giá chỉ Chủ TT sửa (I.1, G2-12): cùng quyền với cài đặt học phí.
+ * [EN] Only owners edit the price table (I.1, G2-12): the same permission as tuition settings.
+ */
+const mayPrice = (session: CourseSession) =>
+  can(
+    { userId: session.user.id, grants: session.user.grants, recentTwoFactor: false },
+    "tuitionSettings.update",
   ).allowed;
 
 const auditActor = (session: CourseSession) => {
@@ -74,6 +90,7 @@ const toView = (row: NonNullable<Awaited<ReturnType<typeof repo.findCourse>>>): 
   sessionCount: row.sessionCount,
   sessionMinutes: row.sessionMinutes,
   tuitionVnd: row.tuitionVnd,
+  priceUnit: row.priceUnit,
   description: row.description,
   archived: row.archivedAt !== null,
   updatedAt: row.updatedAt,
@@ -112,9 +129,13 @@ export async function createCourse(
   if (!mayManage(session)) return { ok: false, reason: "forbidden" };
   const parsed = parseCourse(input);
   if (!parsed.ok) return { ok: false, reason: "invalid", errors: parsed.errors };
+  // [VI] Giáo vụ tạo khóa chưa có giá; Chủ TT đặt ở bảng giá. / [EN] Staff create unpriced courses; owners price them.
+  const data: CourseData = mayPrice(session)
+    ? parsed.value
+    : { ...parsed.value, tuitionVnd: null, priceUnit: "COURSE" };
   try {
     return await deps.transact(async (tx) => {
-      const { id } = await repo.insertCourse(tx, { ...parsed.value, createdById: session.user.id });
+      const { id } = await repo.insertCourse(tx, { ...data, createdById: session.user.id });
       await recordAudit(tx, {
         actor: auditActor(session),
         action: "course.created",
@@ -148,11 +169,15 @@ export async function updateCourse(
     return await deps.transact(async (tx) => {
       const before = await repo.findCourse(tx, courseId);
       if (!before) return { ok: false as const, reason: "not_found" as const };
-      const fields = (Object.keys(parsed.value) as (keyof CourseData)[]).filter(
-        (key) => before[key] !== parsed.value[key],
+      // [VI] Giáo vụ sửa khóa thì giá giữ nguyên. / [EN] Staff edits keep the price as it was.
+      const data: CourseData = mayPrice(session)
+        ? parsed.value
+        : { ...parsed.value, tuitionVnd: before.tuitionVnd, priceUnit: before.priceUnit };
+      const fields = (Object.keys(data) as (keyof CourseData)[]).filter(
+        (key) => before[key] !== data[key],
       );
       if (fields.length === 0) return { ok: true as const, courseId };
-      await repo.updateCourse(tx, courseId, parsed.value);
+      await repo.updateCourse(tx, courseId, data);
       await recordAudit(tx, {
         actor: auditActor(session),
         action: "course.updated",
@@ -165,6 +190,48 @@ export async function updateCourse(
     if (isUniqueViolation(error)) return { ok: false, reason: "code_taken" };
     throw error;
   }
+}
+
+/**
+ * [VI] Chủ TT đặt giá và đơn vị giá của một khóa ở bảng giá. Chỉ áp cho lớp và khoản thu tạo sau; audit
+ *      `course.priceUpdated` kèm giá cũ, giá mới.
+ * [EN] An owner sets a course price and unit in the price table. Only affects classes and charges created later;
+ *      audits `course.priceUpdated` with the old and new price.
+ * @req I.1
+ */
+export async function setCoursePrice(
+  deps: CoursesDeps,
+  session: CourseSession,
+  courseId: string,
+  input: { tuition: string; priceUnit: string },
+): Promise<SaveCourseResult> {
+  if (!mayPrice(session)) return { ok: false, reason: "forbidden" };
+  if (!CourseId.safeParse(courseId).success) return { ok: false, reason: "not_found" };
+  const parsed = parseCoursePrice(input);
+  if (!parsed.ok) return { ok: false, reason: "invalid", errors: parsed.errors };
+  return deps.transact(async (tx) => {
+    const before = await repo.findCourse(tx, courseId);
+    if (!before) return { ok: false as const, reason: "not_found" as const };
+    if (
+      before.tuitionVnd === parsed.value.tuitionVnd &&
+      before.priceUnit === parsed.value.priceUnit
+    ) {
+      return { ok: true as const, courseId };
+    }
+    await repo.setPrice(tx, courseId, parsed.value);
+    await recordAudit(tx, {
+      actor: auditActor(session),
+      action: "course.priceUpdated",
+      resource: { type: "Course", id: courseId },
+      metadata: {
+        priceVnd: parsed.value.tuitionVnd,
+        priceUnit: parsed.value.priceUnit,
+        previousPriceVnd: before.tuitionVnd,
+        previousPriceUnit: before.priceUnit,
+      },
+    });
+    return { ok: true as const, courseId };
+  });
 }
 
 /**
@@ -203,6 +270,9 @@ export interface CourseBrief {
   sessionCount: number;
   sessionMinutes: number;
   tuitionVnd: number | null;
+  priceUnit: PriceUnitId;
+  /** [VI] Học phí gợi ý cho một lớp theo bảng giá (G2-12). / [EN] Suggested class fee from the price table (G2-12). */
+  suggestedFeeVnd: number | null;
   archived: boolean;
 }
 
@@ -214,6 +284,8 @@ const toBrief = (row: CourseView): CourseBrief => ({
   sessionCount: row.sessionCount,
   sessionMinutes: row.sessionMinutes,
   tuitionVnd: row.tuitionVnd,
+  priceUnit: row.priceUnit,
+  suggestedFeeVnd: suggestedClassFee(row),
   archived: row.archived,
 });
 

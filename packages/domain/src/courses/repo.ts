@@ -18,6 +18,7 @@ const COURSE_SELECT = {
   sessionCount: true,
   sessionMinutes: true,
   tuitionVnd: true,
+  priceUnit: true,
   description: true,
   archivedAt: true,
   createdAt: true,
@@ -58,6 +59,15 @@ export function insertCourse(db: CoursesDb, data: CourseData & { createdById: st
 
 /** [VI] Sửa thông tin khóa học. / [EN] Updates a course. */
 export function updateCourse(db: CoursesDb, id: string, data: CourseData) {
+  return db.course.update({ where: { id }, data, select: { id: true } });
+}
+
+/** [VI] Đặt giá và đơn vị giá của khóa (bảng giá, G2-12). / [EN] Sets a course price and unit (price table, G2-12). */
+export function setPrice(
+  db: CoursesDb,
+  id: string,
+  data: Pick<CourseData, "tuitionVnd" | "priceUnit">,
+) {
   return db.course.update({ where: { id }, data, select: { id: true } });
 }
 

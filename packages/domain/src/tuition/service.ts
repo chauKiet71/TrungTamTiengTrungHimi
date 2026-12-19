@@ -92,7 +92,12 @@ const fail = (reason: TuitionFailureReason): TuitionFailure => ({ ok: false, rea
 
 // ───────────── Cài đặt / Settings ─────────────
 
-async function loadSettings(db: DbClient | TxClient): Promise<TuitionSettingsData> {
+/**
+ * [VI] Đọc cài đặt học phí; chưa lưu lần nào thì dùng mặc định.
+ * [EN] Reads the tuition settings; defaults when never saved.
+ * @req I.1
+ */
+export async function loadSettings(db: DbClient | TxClient): Promise<TuitionSettingsData> {
   const row = await repo.findSettings(db);
   if (!row) return TUITION_DEFAULTS;
   return {
@@ -100,7 +105,13 @@ async function loadSettings(db: DbClient | TxClient): Promise<TuitionSettingsDat
     firstDueDays: row.firstDueDays,
     installmentGapDays: row.installmentGapDays,
     staffDiscountMaxPercent: row.staffDiscountMaxPercent,
+    payOncePercent: row.payOncePercent,
+    siblingPercent: row.siblingPercent,
+    returningPercent: row.returningPercent,
+    reminderDaysBefore: row.reminderDaysBefore,
+    reminderHour: row.reminderHour,
     cashEnabled: row.cashEnabled,
+    onlineEnabled: row.onlineEnabled,
   };
 }
 
@@ -705,6 +716,8 @@ export interface ChargeDetailView {
   /** [VI] Giáo vụ còn tự giảm được bao nhiêu. / [EN] How much more staff may discount alone. */
   staffLimitLeftVnd: number;
   staffLimitPercent: number;
+  /** [VI] % giảm gợi ý theo loại (G2-12); 0 = không gợi ý. / [EN] Suggested % per discount kind (G2-12); 0 = none. */
+  discountPresets: Partial<Record<DiscountKindId, number>>;
   isOwner: boolean;
 }
 
@@ -781,6 +794,11 @@ export async function chargeDetail(
       },
       staffLimitLeftVnd: Math.max(0, limitTotal - row.discountVnd),
       staffLimitPercent: settings.staffDiscountMaxPercent,
+      discountPresets: {
+        PAY_ONCE: settings.payOncePercent,
+        SIBLING: settings.siblingPercent,
+        RETURNING: settings.returningPercent,
+      },
       isOwner: viewer.isOwner,
     },
   };

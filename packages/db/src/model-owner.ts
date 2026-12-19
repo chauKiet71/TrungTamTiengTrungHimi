@@ -79,6 +79,7 @@ export const modelOwner = {
   AttendanceSheet: "attendance",
   Material: "materials",
   TuitionSettings: "tuition",
+  BankAccount: "tuition",
   Charge: "tuition",
   Installment: "tuition",
   ChargeDiscount: "tuition",

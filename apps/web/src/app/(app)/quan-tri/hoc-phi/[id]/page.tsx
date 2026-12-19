@@ -203,6 +203,7 @@ async function ChargeScreen({ params, searchParams }: PageProps<"/quan-tri/hoc-p
               remainingVnd={charge.remainingVnd}
               staffLimitLeftVnd={view.staffLimitLeftVnd}
               staffLimitPercent={view.staffLimitPercent}
+              presets={view.discountPresets}
               isOwner={view.isOwner}
             />
           ) : null}

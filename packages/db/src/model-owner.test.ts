@@ -51,6 +51,7 @@ describe("ModuleDb", () => {
       | "approvalRequest"
       | "tuitionPayment"
       | "receipt"
+      | "bankAccount"
     >();
   });
 

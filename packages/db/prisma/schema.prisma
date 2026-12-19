@@ -493,6 +493,13 @@ model TeacherPayRate {
 ///      chỉ ẩn (archivedAt) để không tạo lớp mới theo khóa đó. tuitionVnd là học phí gợi ý khi tạo lớp.
 /// [EN] A course is a program template, e.g. HSK3 with 30 sessions (3D, G2-03). Classes run a course. A course with
 ///      classes is never deleted, only archived (archivedAt) so no new class uses it. tuitionVnd prefills new classes.
+/// [VI] Đơn vị tính học phí của khóa (I.1). / [EN] The course price unit (I.1).
+enum PriceUnit {
+  COURSE
+  MONTH
+  SESSION
+}
+
 model Course {
   id             String        @id @default(uuid(7)) @db.Uuid
   code           String        @unique @db.VarChar(20)
@@ -503,6 +510,8 @@ model Course {
   sessionCount   Int
   sessionMinutes Int
   tuitionVnd     Int?
+  /// [VI] Học phí tính theo khóa, theo tháng hay theo buổi (I.1, G2-12). / [EN] Price per course, month or session.
+  priceUnit      PriceUnit     @default(COURSE)
   description    String?       @db.VarChar(500)
   archivedAt     DateTime?     @db.Timestamptz(3)
   createdById    String?       @db.Uuid
@@ -816,9 +825,32 @@ model TuitionSettings {
   installmentGapDays      Int      @default(30)
   /// [VI] Giáo vụ tự áp giảm giá tối đa bao nhiêu % giá gốc. / [EN] Max discount (% of list price) staff may apply.
   staffDiscountMaxPercent Int      @default(10)
+  /// [VI] Mức gợi ý (% giá gốc) cho từng loại giảm giá; 0 = không gợi ý (G2-12).
+  /// [EN] Suggested percent of list price per discount kind; 0 = no suggestion (G2-12).
+  payOncePercent          Int      @default(0)
+  siblingPercent          Int      @default(0)
+  returningPercent        Int      @default(0)
+  /// [VI] Nhắc trước hạn bao nhiêu ngày, gửi lúc mấy giờ (giờ VN) (I.4). / [EN] Remind N days before, at this VN hour.
+  reminderDaysBefore      Int      @default(3)
+  reminderHour            Int      @default(8)
   cashEnabled             Boolean  @default(true)
+  /// [VI] Bật chuyển khoản VietQR (cần tài khoản ngân hàng; SePay ở G2-16). / [EN] VietQR transfers on (needs a bank account).
+  onlineEnabled           Boolean  @default(false)
   updatedById             String?  @db.Uuid
   updatedAt               DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Tài khoản ngân hàng nhận học phí, chỉ một dòng (I.1, G2-12). Chỉ Chủ TT sửa, phải xác nhận lại 2FA.
+/// [EN] The bank account receiving tuition, a single row (I.1, G2-12). Owner only, after re-confirming 2FA.
+model BankAccount {
+  id            Int      @id @default(1)
+  /// [VI] Mã BIN NAPAS của ngân hàng (dùng cho VietQR). / [EN] The bank's NAPAS BIN (used by VietQR).
+  bankBin       String   @db.VarChar(8)
+  accountNumber String   @db.VarChar(19)
+  /// [VI] Tên chủ tài khoản viết hoa không dấu. / [EN] Account holder name, upper case without accents.
+  accountName   String   @db.VarChar(60)
+  updatedById   String?  @db.Uuid
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
 }
 
 /// [VI] Trạng thái khoản thu: còn nợ, đã đóng đủ, đã hủy (Chủ TT duyệt). / [EN] Charge status: open, paid, voided.

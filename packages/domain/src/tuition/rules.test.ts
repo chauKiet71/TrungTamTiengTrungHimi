@@ -1,11 +1,19 @@
 /**
  * [VI] Test luật học phí với số cụ thể (G2-07): chia đợt, ngày bắt đầu tính phí, trạng thái đợt, mức giảm của Giáo vụ,
- *      trải giảm giá, tiền mặt, gia hạn, số biên nhận, đọc số tiền bằng chữ.
+ *      trải giảm giá, tiền mặt, gia hạn, số biên nhận, đọc số tiền bằng chữ. G2-12: form cài đặt, tài khoản ngân hàng.
  * [EN] Tuition rule tests with concrete numbers (G2-07): splitting, billing start, installment states, the staff
- *      discount limit, discount spreading, cash, extensions, receipt numbers and amounts in words.
+ *      discount limit, discount spreading, cash, extensions, receipt numbers and amounts in words. G2-12: the settings
+ *      form and the bank account.
  * @req I.1, I.2, I.3
  */
 import { describe, expect, it } from "vitest";
+import {
+  accountTail,
+  normalizeAccountName,
+  parseBankAccount,
+  parseSettings,
+  type SettingsInput,
+} from "./settings-rules";
 import {
   billingStart,
   chargeState,
@@ -140,5 +148,87 @@ describe("biên nhận / receipts", () => {
     expect(vndInWords(105)).toBe("Một trăm linh năm đồng");
     expect(vndInWords(1_000_000_000)).toBe("Một tỷ đồng");
     expect(vndInWords(0)).toBe("Không đồng");
+  });
+});
+
+describe("settings form (G2-12)", () => {
+  const good: SettingsInput = {
+    installmentCount: "2",
+    firstDueDays: "7",
+    installmentGapDays: "30",
+    staffDiscountMaxPercent: "10",
+    payOncePercent: "5",
+    siblingPercent: "0",
+    returningPercent: "0",
+    reminderDaysBefore: "3",
+    reminderHour: "8",
+    cashEnabled: true,
+    onlineEnabled: false,
+  };
+
+  it("accepts sane values and keeps the toggles", () => {
+    expect(parseSettings(good)).toEqual({
+      ok: true,
+      value: {
+        installmentCount: 2,
+        firstDueDays: 7,
+        installmentGapDays: 30,
+        staffDiscountMaxPercent: 10,
+        payOncePercent: 5,
+        siblingPercent: 0,
+        returningPercent: 0,
+        reminderDaysBefore: 3,
+        reminderHour: 8,
+        cashEnabled: true,
+        onlineEnabled: false,
+      },
+    });
+  });
+
+  it("reports blanks, non-numbers, out-of-range values and no payment method", () => {
+    expect(
+      parseSettings({
+        ...good,
+        installmentCount: "",
+        firstDueDays: "7.5",
+        installmentGapDays: "3",
+        reminderDaysBefore: "31",
+        cashEnabled: false,
+      }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        installmentCount: "required",
+        firstDueDays: "invalid",
+        installmentGapDays: "out_of_range",
+        reminderDaysBefore: "out_of_range",
+        methods: "no_method",
+      },
+    });
+  });
+});
+
+describe("bank account (G2-12)", () => {
+  it("normalises the holder name like banks print it", () => {
+    expect(normalizeAccountName("  Đặng   Thị Ngọc Hoa ")).toBe("DANG THI NGOC HOA");
+  });
+
+  it("strips spaces and dots from the number and checks the bank", () => {
+    expect(
+      parseBankAccount({ bankBin: "970436", accountNumber: "0123.456 789", accountName: "le an" }),
+    ).toEqual({
+      ok: true,
+      value: { bankBin: "970436", accountNumber: "0123456789", accountName: "LE AN" },
+    });
+    expect(
+      parseBankAccount({ bankBin: "123456", accountNumber: "12345", accountName: "An 2" }),
+    ).toEqual({
+      ok: false,
+      errors: { bankBin: "invalid", accountNumber: "invalid", accountName: "invalid" },
+    });
+  });
+
+  it("shows only the last 4 digits", () => {
+    expect(accountTail("0123456789")).toBe("6789");
   });
 });

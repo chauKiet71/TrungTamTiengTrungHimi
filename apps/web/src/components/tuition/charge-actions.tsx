@@ -313,6 +313,8 @@ export function DiscountButton(props: {
   remainingVnd: number;
   staffLimitLeftVnd: number;
   staffLimitPercent: number;
+  /** [VI] % giảm gợi ý theo loại (G2-12). / [EN] Suggested % per kind (G2-12). */
+  presets: Partial<Record<DiscountKindId, number>>;
   isOwner: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -340,6 +342,7 @@ function DiscountForm({
   remainingVnd,
   staffLimitLeftVnd,
   staffLimitPercent,
+  presets,
   isOwner,
   onCancel,
 }: {
@@ -349,6 +352,7 @@ function DiscountForm({
   remainingVnd: number;
   staffLimitLeftVnd: number;
   staffLimitPercent: number;
+  presets: Partial<Record<DiscountKindId, number>>;
   isOwner: boolean;
   onCancel: () => void;
 }) {
@@ -362,6 +366,13 @@ function DiscountForm({
   const id = useId();
   const typed = typedAmount(amount);
   const overLimit = !isOwner && typed > staffLimitLeftVnd;
+  // [VI] Mức gợi ý của loại đang chọn, tròn nghìn, không quá số còn phải đóng.
+  // [EN] The suggestion for the chosen kind, rounded to thousands, capped at what is owed.
+  const presetPercent = presets[kind] ?? 0;
+  const presetVnd =
+    presetPercent > 0
+      ? Math.min(remainingVnd, Math.round((listPriceVnd * presetPercent) / 100 / 1000) * 1000)
+      : 0;
   return (
     <form onSubmit={onSubmit} className="space-y-5" noValidate>
       <input type="hidden" name="chargeId" value={chargeId} />
@@ -381,6 +392,16 @@ function DiscountForm({
           ))}
         </select>
       </Field>
+      {presetVnd > 0 ? (
+        <button
+          type="button"
+          onClick={() => setAmount(grouped(presetVnd))}
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold transition-colors duration-150 hover:bg-surface-2"
+        >
+          <BadgePercent className="size-4 text-brand" aria-hidden />
+          {`Theo cài đặt: ${String(presetPercent)}% = ${formatVnd(presetVnd)}`}
+        </button>
+      ) : null}
       <Field
         id={`${id}-amount`}
         label="Số tiền giảm (đồng)"

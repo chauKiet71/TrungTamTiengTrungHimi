@@ -14,13 +14,14 @@ import {
   type ApprovalView,
   type DebtRow,
 } from "@ttt/domain/tuition";
-import { Avatar, Badge, cx, FIELD_CLASS, NoticeBox } from "@ttt/ui";
+import { Avatar, Badge, buttonClass, cx, FIELD_CLASS, NoticeBox } from "@ttt/ui";
 import {
   AlarmClock,
   ArrowLeft,
   ChevronRight,
   Hourglass,
   Search,
+  Settings,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import { FilterChips, PageLink } from "@/components/list-controls";
 import { DecideButtons } from "@/components/tuition/charge-actions";
 import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
+import { TUITION_SETTINGS_PAGE } from "@/lib/tuition-settings-messages";
 import {
   CHARGE_STATE,
   chargeHref,
@@ -108,7 +110,18 @@ async function TuitionScreen({ searchParams }: PageProps<"/quan-tri/hoc-phi">) {
         <ArrowLeft className="size-4" aria-hidden />
         Trang chủ
       </Link>
-      <h1 className="mt-2 font-heading text-3xl leading-tight">Học phí</h1>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-3xl leading-tight">Học phí</h1>
+        {isOwner ? (
+          <Link
+            href={TUITION_SETTINGS_PAGE}
+            className={buttonClass({ variant: "secondary", size: "sm" })}
+          >
+            <Settings className="size-4" aria-hidden />
+            Cài đặt học phí
+          </Link>
+        ) : null}
+      </div>
       <p className="mt-2 max-w-prose text-muted">
         Khoản thu tự tạo khi HV vào lớp đang học. Bấm một dòng để thu tiền mặt, gia hạn hoặc giảm
         giá. Giảm vượt mức và hủy khoản thu cần Chủ trung tâm duyệt.
