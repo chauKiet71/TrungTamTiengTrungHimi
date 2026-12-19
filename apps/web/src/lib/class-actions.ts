@@ -21,6 +21,7 @@ import {
   removeStudent,
   unassignTeacher,
   updateClass,
+  type ClashView,
   type ClassInput,
 } from "@ttt/domain/classes";
 import {
@@ -33,12 +34,16 @@ import {
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { CLASSES_PAGE, COURSES_PAGE, type ClassFailure } from "./class-messages";
+import { TIMETABLE_PAGE, toClashLines } from "./schedule-messages";
 import { requireSession } from "./session";
 
 const field = (form: FormData, name: string) => {
   const value = form.get(name);
   return typeof value === "string" ? value : "";
 };
+
+/** [VI] Nút "Vẫn lưu" gửi `acceptClashes=1`. / [EN] The "Save anyway" button sends `acceptClashes=1`. */
+const accepts = (form: FormData) => field(form, "acceptClashes") === "1";
 
 const fields = (form: FormData, name: string) =>
   form.getAll(name).map((value) => (typeof value === "string" ? value : ""));
@@ -57,12 +62,15 @@ type Outcome =
       reason: "blocked";
       blockers: ("not_recruiting" | "need_teacher" | "need_students")[];
     }
-  | { ok: false; reason: Exclude<ClassFailure["reason"], "invalid" | "blocked"> };
+  | { ok: false; reason: "clashes"; clashes: ClashView[] }
+  | { ok: false; reason: Exclude<ClassFailure["reason"], "invalid" | "blocked" | "clashes"> };
 
 /** [VI] Đổi kết quả lỗi của service thành lỗi cho giao diện. / [EN] Maps a service failure to a UI failure. */
 function toFailure(result: Exclude<Outcome, { ok: true }>): ClassFailure {
   if (result.reason === "invalid") return { reason: "invalid", errors: result.errors };
   if (result.reason === "blocked") return { reason: "blocked", blockers: result.blockers };
+  if (result.reason === "clashes")
+    return { reason: "clashes", clashes: toClashLines(result.clashes) };
   return { reason: result.reason };
 }
 
@@ -92,6 +100,7 @@ async function runClassAction<T extends Outcome>(
   if (!result.ok) return { attempt, failure: toFailure(result as Exclude<Outcome, { ok: true }>) };
   revalidatePath(CLASSES_PAGE);
   revalidatePath(COURSES_PAGE);
+  revalidatePath(TIMETABLE_PAGE, "layout");
   redirect(done(result as Extract<T, { ok: true }>));
 }
 
@@ -140,6 +149,7 @@ export async function createClassAction(
         ...classInput(form),
         ...(teacherId ? { teacherId } : {}),
         ...(branchId ? { branchId } : {}),
+        acceptClashes: accepts(form),
       }),
     (result) => classHref(result.classId, "tao-lop"),
   );
@@ -158,7 +168,10 @@ export async function updateClassAction(
   return runClassAction(
     previous,
     "update",
-    () => updateClass(classesRuntime(), session, classId, classInput(form)),
+    () =>
+      updateClass(classesRuntime(), session, classId, classInput(form), {
+        acceptClashes: accepts(form),
+      }),
     () => classHref(classId, "luu"),
   );
 }
@@ -199,7 +212,11 @@ export async function assignTeacherAction(
     previous,
     "assign teacher",
     () =>
-      assignTeacher(classesRuntime(), session, { classId, teacherId: field(form, "teacherId") }),
+      assignTeacher(classesRuntime(), session, {
+        classId,
+        teacherId: field(form, "teacherId"),
+        acceptClashes: accepts(form),
+      }),
     () => classHref(classId, "gan-gv"),
   );
 }

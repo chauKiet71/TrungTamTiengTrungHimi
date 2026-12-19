@@ -150,6 +150,9 @@ describe.skipIf(!hasInfra)("classes (integration)", () => {
     const created = await createClass(deps, staff, {
       ...classInput(overrides),
       ...(teacherId ? { teacherId } : {}),
+      // [VI] Các lớp thử dùng chung phòng/giờ; trùng lịch có test riêng ở schedule.
+      // [EN] Test classes share a room/time; clashes are covered by the schedule tests.
+      acceptClashes: true,
     });
     if (!created.ok) throw new Error(`class failed: ${JSON.stringify(created)}`);
     classes.push(created.classId);

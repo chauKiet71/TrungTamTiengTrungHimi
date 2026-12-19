@@ -1,11 +1,11 @@
 /**
  * [VI] API công khai của module classes (ADR-0002, G2-03): lớp học, GV phụ trách, HV trong lớp. Module duy nhất phát
  *      `class.*` và `enrollment.*` (ADR-0003). `classesRuntime()` nối sẵn DB cho app; `studentClassDirectory` và
- *      `teacherClassDirectory` là bản thật của hai cổng lớp cho students/teachers.
+ *      `teacherClassDirectory` là bản thật của hai cổng lớp cho students/teachers. G2-05: thời khóa biểu theo vai trò.
  * [EN] Public API of the classes module (ADR-0002, G2-03): classes, their teachers and students. The only emitter of
  *      `class.*` and `enrollment.*` (ADR-0003). `classesRuntime()` wires the DB for apps; `studentClassDirectory` and
- *      `teacherClassDirectory` implement the class ports of students/teachers.
- * @req 3D, Q
+ *      `teacherClassDirectory` implement the class ports of students/teachers. G2-05: role-scoped timetables.
+ * @req 3D, 3E, Q
  * @see ADR-0002, ADR-0003
  */
 import { getDb, transactionRunner } from "../kernel/runtime";
@@ -71,6 +71,22 @@ export {
   type TeacherHistoryEntry,
 } from "./service";
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
+export {
+  classScheduleSummary,
+  describeClashes,
+  sessionDetail,
+  timetable,
+  type ClashView,
+  type ClassScheduleSummary,
+  type SessionDetail,
+  type SessionDetailResult,
+  type TimetableDeps,
+  type TimetableEntry,
+  type TimetableFilters,
+  type TimetableOptions,
+  type TimetableResult,
+  type TimetableScope,
+} from "./schedule-service";
 
 /**
  * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.

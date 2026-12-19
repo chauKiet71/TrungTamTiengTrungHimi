@@ -42,6 +42,8 @@ import {
   type OpenBlockerKey,
 } from "@/lib/class-messages";
 import { STUDENT_STATUS } from "@/lib/student-messages";
+import { useKeptSubmit } from "@/components/kept-form";
+import { AcceptClashesButton, ClashList } from "@/components/schedule/clash-list";
 
 /** [VI] Lời báo lỗi trong hộp thoại. / [EN] Failure notice inside a dialog. */
 function FailureNotice({ failure }: { failure?: ClassFailure }) {
@@ -281,15 +283,19 @@ function TeacherForm({
   );
   const [chosen, setChosen] = useState(current?.id ?? "");
   const id = useId();
+  // [VI] Giữ lựa chọn sau khi bị báo trùng để bấm "Vẫn lưu". / [EN] Keep the choice after a clash for "Save anyway".
+  const onAssign = useKeptSubmit(formAction);
+  const clashes = state.failure?.reason === "clashes" ? state.failure.clashes : [];
   return (
     <div className="space-y-5">
       <FailureNotice failure={state.failure ?? unassignState.failure} />
+      <ClashList clashes={clashes} />
       {teachers.length === 0 ? (
         <p className="text-[15px] text-muted">
           Chưa có GV nào đang dạy. Thêm GV ở trang Giáo viên trước.
         </p>
       ) : (
-        <form id={`${id}-assign`} action={formAction} className="space-y-2">
+        <form id={`${id}-assign`} onSubmit={onAssign} className="space-y-2">
           <input type="hidden" name="classId" value={classId} />
           <fieldset>
             <legend className="sr-only">GV phụ trách</legend>
@@ -342,6 +348,9 @@ function TeacherForm({
           <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
             Quay lại
           </Button>
+          {clashes.length > 0 ? (
+            <AcceptClashesButton pending={pending} form={`${id}-assign`} />
+          ) : null}
           {teachers.length > 0 ? (
             <Button
               type="submit"

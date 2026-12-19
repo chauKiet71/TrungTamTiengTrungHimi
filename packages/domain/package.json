@@ -11,6 +11,8 @@
     "./students/client": "./src/students/client.ts",
     "./teachers": "./src/teachers/index.ts",
     "./teachers/client": "./src/teachers/client.ts",
+    "./schedule": "./src/schedule/index.ts",
+    "./schedule/client": "./src/schedule/client.ts",
     "./ops": "./src/ops/index.ts",
     "./events": "./src/events/index.ts",
     "./courses": "./src/courses/index.ts",

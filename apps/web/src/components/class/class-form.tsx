@@ -19,6 +19,7 @@ import { Building2, CalendarPlus, Lock, MonitorSmartphone, Plus, Save, Trash2 } 
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useKeptSubmit } from "@/components/kept-form";
+import { AcceptClashesButton, ClashList } from "@/components/schedule/clash-list";
 import { createClassAction, updateClassAction, type ClassFormState } from "@/lib/class-actions";
 import {
   CLASS_MODE,
@@ -126,6 +127,7 @@ export function ClassForm({
   const onSubmit = useKeptSubmit(formAction);
   const errors = state.failure?.reason === "invalid" ? state.failure.errors : {};
   const notice = state.failure ? noticeForClassFailure(state.failure) : undefined;
+  const clashes = state.failure?.reason === "clashes" ? state.failure.clashes : [];
   const errorOf = (key: string) => (errors[key] ? classFieldError(key, errors[key]) : undefined);
   const isLocked = (key: string) => locked.includes(key);
   const course = courses.find((item) => item.id === values.courseId);
@@ -225,6 +227,11 @@ export function ClassForm({
           <NoticeBox tone={notice.tone} title={notice.title} live>
             {notice.body}
           </NoticeBox>
+          {clashes.length > 0 ? (
+            <div className="mt-3">
+              <ClashList clashes={clashes} />
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -576,6 +583,7 @@ export function ClassForm({
           >
             Hủy
           </Link>
+          {clashes.length > 0 ? <AcceptClashesButton pending={pending} /> : null}
           <Button type="submit" icon={classId ? Save : CalendarPlus} loading={pending}>
             {classId ? "Lưu lớp" : "Tạo lớp"}
           </Button>

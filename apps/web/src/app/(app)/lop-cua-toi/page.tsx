@@ -17,6 +17,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClassStatusBadge, ScheduleLine } from "@/components/class/class-bits";
 import { CLASS_MODE, CLASSES_PAGE } from "@/lib/class-messages";
+import { TIMETABLE_PAGE } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Lớp của tôi" };
@@ -63,9 +64,11 @@ async function MyClassesScreen() {
       </Link>
       <h1 className="mt-2 font-heading text-3xl leading-tight">Lớp của tôi</h1>
       <p className="mt-2 text-muted">
-        {isTeacher
-          ? "Các lớp bạn đang phụ trách. Lịch từng buổi và điểm danh sẽ có ở phần Lịch."
-          : "Các lớp bạn đang học. Lịch từng buổi sẽ có ở phần Lịch."}
+        {isTeacher ? "Các lớp bạn đang phụ trách. " : "Các lớp bạn đang học. "}
+        <Link href={TIMETABLE_PAGE} className="font-semibold text-brand hover:underline">
+          {isTeacher ? "Xem từng buổi ở Lịch dạy" : "Xem từng buổi ở Lịch học"}
+        </Link>
+        .
       </p>
 
       {rows.length === 0 ? (

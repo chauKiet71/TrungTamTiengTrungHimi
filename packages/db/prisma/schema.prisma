@@ -358,6 +358,7 @@ model Teacher {
   contracts      TeacherContract[]
   payRates       TeacherPayRate[]
   classes        ClassTeacher[]
+  sessions       ClassSession[]
 
   @@index([branchId])
   @@index([searchName])
@@ -553,6 +554,7 @@ model Class {
   slots       ClassSlot[]
   teachers    ClassTeacher[]
   enrollments Enrollment[]
+  sessions    ClassSession[]
 
   @@index([status])
   @@index([courseId])
@@ -617,6 +619,62 @@ model Enrollment {
 
   @@index([classId, status])
   @@index([studentId, status])
+}
+
+// ───────────── schedule ─────────────
+
+/// [VI] Buổi học còn diễn ra hay đã báo nghỉ (3E). / [EN] Whether a session still happens or was cancelled (3E).
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+}
+
+/// [VI] Buổi thường (sinh từ lịch tuần của lớp) hay buổi dạy bù cho một buổi đã nghỉ (3E).
+/// [EN] A regular session (from the class's weekly slots) or a make-up for a cancelled one (3E).
+enum SessionKind {
+  REGULAR
+  MAKEUP
+}
+
+/// [VI] Một buổi học cụ thể của lớp (3E, G2-05). Buổi thường sinh từ ClassSlot của lớp, ghép theo bài số (lessonNo) nên
+///      sửa lịch lớp thì buổi giữ nguyên mã. GV và phòng chép vào từng buổi để kiểm trùng lịch nhanh; roomKey là tên
+///      phòng bỏ dấu, chữ thường (null khi học online). movedFrom có giá trị khi Giáo vụ đã dời buổi bằng tay, lúc đó
+///      sửa lịch lớp không đụng tới buổi này. Mỗi buổi nghỉ có tối đa một buổi dạy bù (makeupForId duy nhất).
+/// [EN] One concrete session of a class (3E, G2-05). Regular sessions come from the class's ClassSlot rows, matched by
+///      lesson number, so editing the class schedule keeps session ids. Teacher and room are copied onto each session
+///      for fast clash checks; roomKey is the accent-free lower-case room (null when online). movedFrom is set once
+///      staff moved the session by hand; class schedule edits then leave it alone. A cancelled session has at most one
+///      make-up (unique makeupForId).
+model ClassSession {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  classId       String        @db.Uuid
+  lessonNo      Int
+  kind          SessionKind   @default(REGULAR)
+  status        SessionStatus @default(SCHEDULED)
+  startsAt      DateTime      @db.Timestamptz(3)
+  endsAt        DateTime      @db.Timestamptz(3)
+  teacherId     String?       @db.Uuid
+  online        Boolean
+  room          String?       @db.VarChar(60)
+  roomKey       String?       @db.VarChar(60)
+  movedFrom     DateTime?     @db.Timestamptz(3)
+  makeupForId   String?       @unique @db.Uuid
+  cancelReason  String?       @db.VarChar(200)
+  cancelledAt   DateTime?     @db.Timestamptz(3)
+  cancelledById String?       @db.Uuid
+  createdById   String?       @db.Uuid
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  class     Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher   Teacher?      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  makeupFor ClassSession? @relation("SessionMakeup", fields: [makeupForId], references: [id], onDelete: SetNull)
+  makeup    ClassSession? @relation("SessionMakeup")
+
+  @@index([classId, startsAt])
+  @@index([teacherId, startsAt])
+  @@index([roomKey, startsAt])
+  @@index([startsAt])
 }
 
 // ───────────── audit ─────────────

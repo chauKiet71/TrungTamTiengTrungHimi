@@ -25,7 +25,7 @@ import {
   weekdayIndex,
 } from "./logic/calendar";
 import { StateView, type EmptyCopy, type ErrorCopy, type ViewState } from "./surface";
-import { cx, type Tone } from "./styles";
+import { cx, TONE_SOFT, type Tone } from "./styles";
 
 /** [VI] Một buổi/sự kiện trên lịch. / [EN] One session/event on the calendar. */
 export interface CalendarEvent {
@@ -37,6 +37,10 @@ export interface CalendarEvent {
   detail?: string;
   tone?: Tone;
   href?: string;
+  /** [VI] Nhãn nhỏ theo sắc thái, ví dụ "Trùng GV". / [EN] A small tone-coloured label, e.g. "Teacher clash". */
+  note?: string;
+  /** [VI] Gạch tên và làm mờ (buổi đã nghỉ). / [EN] Strikes the title and dims the card (cancelled session). */
+  struck?: boolean;
 }
 
 type LinkLike = ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -68,13 +72,26 @@ function EventCard({ event, linkComponent }: { event: CalendarEvent; linkCompone
         {event.start}
         {event.end ? `–${event.end}` : ""}
       </p>
-      <p className="mt-0.5 text-sm font-semibold text-ink">{event.title}</p>
+      <p className={cx("mt-0.5 text-sm font-semibold text-ink", event.struck && "line-through")}>
+        {event.title}
+      </p>
       {event.detail ? <p className="text-xs text-muted">{event.detail}</p> : null}
+      {event.note ? (
+        <p
+          className={cx(
+            "mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold",
+            TONE_SOFT[event.tone ?? "brand"],
+          )}
+        >
+          {event.note}
+        </p>
+      ) : null}
     </>
   );
   const className = cx(
     "block rounded-ctl border border-line border-l-4 bg-surface px-3 py-2",
     EVENT_TONE[event.tone ?? "brand"],
+    event.struck && "opacity-75",
     event.href && "transition-colors hover:bg-surface-2",
   );
   if (!event.href) return <div className={className}>{body}</div>;

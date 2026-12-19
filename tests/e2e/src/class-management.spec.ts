@@ -99,7 +99,8 @@ test.describe("lớp học / classes", () => {
     await expect(page.getByText("Lớp học tại trung tâm cần ghi phòng học.")).toBeVisible();
     await expect(page.getByLabel("Khóa học", { exact: true })).toHaveValue(/.+/);
     await expect(page.getByLabel("Tên lớp", { exact: true })).toHaveValue(className);
-    await page.getByLabel("Phòng học", { exact: true }).fill("P.201");
+    // [VI] Phòng riêng mỗi lượt chạy để không bị cảnh báo trùng phòng (G2-05). / [EN] A room per run, so no clash (G2-05).
+    await page.getByLabel("Phòng học", { exact: true }).fill(`P.201-${suffix}`);
     await page.getByRole("button", { name: "Tạo lớp" }).click();
     await expect(page.getByRole("heading", { level: 1, name: className })).toBeVisible();
     await expect(page.getByText("Đã tạo lớp.", { exact: false })).toBeVisible();

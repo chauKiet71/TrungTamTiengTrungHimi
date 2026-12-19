@@ -17,7 +17,13 @@ import {
   type TestAccount,
   type TwoFactorAccount,
 } from "./support/accounts";
-import { createMinorViaForm, signInFully, submitAndSettle, type CreatedMinor } from "./support/ui";
+import {
+  createMinorViaForm,
+  openFromMenu,
+  signInFully,
+  submitAndSettle,
+  type CreatedMinor,
+} from "./support/ui";
 
 /** [VI] Bỏ dấu tiếng Việt như người dùng gõ không dấu. / [EN] Drops Vietnamese accents, as a user typing without them. */
 const stripAccents = (text: string) =>
@@ -45,7 +51,8 @@ test.describe("hồ sơ học viên / student profiles", () => {
     const minor: CreatedMinor = await createMinorViaForm(page, test.info().project.name, "hoso");
 
     await page.goto("/");
-    await page.getByRole("link", { name: "Học viên", exact: true }).first().click();
+    // [VI] G2-05: trên điện thoại "Học viên" nằm trong nút "Thêm". / [EN] G2-05: on phones "Students" sits under "More".
+    await openFromMenu(page, "Học viên");
     await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
 
     // [VI] Gõ không dấu, chữ hoa lẫn thường vẫn ra. / [EN] Accent-free, mixed-case search still matches.

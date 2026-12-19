@@ -14,11 +14,17 @@ describe("navigation", () => {
     // [VI] Chỉ Chủ TT có mục "Hệ thống" (G1-15). / [EN] Only owners get "System" (G1-15).
     expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/he-thong");
     expect(navFor(["STAFF"]).map((i) => i.href)).not.toContain("/quan-tri/he-thong");
-    expect(navFor(["TEACHER"]).map((i) => i.label)).toEqual(["Hôm nay", "Lớp của tôi", "Tôi"]);
+    expect(navFor(["TEACHER"]).map((i) => i.label)).toEqual([
+      "Hôm nay",
+      "Lịch dạy",
+      "Lớp của tôi",
+      "Tôi",
+    ]);
     // [VI] G2-01: admin có "Học viên"; GV, HV thì không. / [EN] G2-01: admins get "Students"; teachers, students do not.
     expect(navFor(["STAFF"]).map((i) => i.label)).toEqual([
       "Trang chủ",
       "Lớp học",
+      "Lịch học",
       "Học viên",
       "Giáo viên",
       "Tài khoản",
@@ -26,7 +32,16 @@ describe("navigation", () => {
     ]);
     expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/hoc-vien");
     expect(navFor(["TEACHER"]).map((i) => i.href)).not.toContain("/quan-tri/hoc-vien");
-    expect(navFor(["STUDENT"]).map((i) => i.href)).toEqual(["/", "/lop-cua-toi", "/tai-khoan"]);
+    expect(navFor(["STUDENT"]).map((i) => i.href)).toEqual([
+      "/",
+      "/lich-hoc",
+      "/lop-cua-toi",
+      "/tai-khoan",
+    ]);
+    // [VI] G2-05: cả 4 vai trò có thời khóa biểu. / [EN] G2-05: all 4 roles get the timetable.
+    for (const role of ["OWNER", "STAFF", "TEACHER", "STUDENT"] as const) {
+      expect(navFor([role]).map((i) => i.href)).toContain("/lich-hoc");
+    }
     // [VI] G2-03: admin có "Lớp học"; GV, HV có "Lớp của tôi". / [EN] G2-03: admins get "Classes"; others "My classes".
     expect(navFor(["OWNER"]).map((i) => i.href)).toContain("/quan-tri/lop-hoc");
     expect(navFor(["TEACHER"]).map((i) => i.href)).not.toContain("/quan-tri/lop-hoc");

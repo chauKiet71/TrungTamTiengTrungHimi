@@ -101,6 +101,7 @@ Ghi chú:
 - Một màn hình cần dữ liệu từ nhiều module thì ghép ở apps (server component hoặc server action). Ví dụ: hồ sơ HV + lịch sử lớp, lịch của HV có cả buổi bù, trang tin bị gắn cờ. Không cho module tầng dưới gọi lên để ghép.
 - Bản ghi tạo từ file nhập đều có `importBatchId`. Module nào nhận dữ liệu nhập thì có `revertImportBatch(ctx, batchId)`, hàm này từ chối nếu đã có dữ liệu phát sinh (T).
 - Module nào có dữ liệu thuộc bảng 8.1 thì có `purgeExpired(ctx, now)`. Worker gọi lần lượt từng module.
+- Cập nhật G2-05 (19/12/2026): `schedule` giữ `ClassSession` (buổi học cụ thể). Thứ và giờ học của lớp nằm ở `ClassSlot` của `classes` (làm từ G2-03), nên không có bảng `SessionSeries`; `classes` gọi `schedule.syncClassSessions` trong transaction của mình mỗi khi tạo/sửa/mở lớp, đổi GV, kết thúc hoặc hủy lớp. Chưa có bảng `Room`: phòng vẫn là chữ, so trùng bằng `roomKey` (bỏ dấu, chữ thường); bảng phòng làm sau khi cần quản lý phòng. Thời khóa biểu theo vai trò cần tên lớp, GV, ghi danh nên được ghép ở `classes/schedule-service.ts` (tầng trên `schedule`), không ở `schedule`.
 
 ### 4. Hợp đồng file của module
 Đường dẫn: `packages/domain/src/<module>/`.

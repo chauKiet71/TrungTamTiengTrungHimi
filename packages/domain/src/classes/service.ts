@@ -22,6 +22,14 @@ import { activeCourseBriefs, courseBriefs, type CourseBrief } from "../courses";
 import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import { vnToday } from "../kernel/vn";
 import {
+  dropClassSessions,
+  previewClassClashes,
+  previewTeacherClashes,
+  setClassTeacher,
+  syncClassSessions,
+  type ClassPlan,
+} from "../schedule";
+import {
   searchStudentBriefs,
   studentBriefs,
   studentIdOfUser,
@@ -35,6 +43,7 @@ import {
 } from "../teachers";
 import { emitClassEvent, isoDay } from "./events";
 import * as repo from "./repo";
+import { describeClashes, type ClashView } from "./schedule-service";
 import {
   CLASS_STATUSES,
   CLASSES_PAGE_SIZE,
@@ -89,6 +98,35 @@ const Uuid = z.uuid();
 /** [VI] Tên ô trên form khác tên trường dữ liệu. / [EN] Form field names that differ from data keys. */
 const INPUT_KEY: Partial<Record<keyof ClassData, string>> = { tuitionVnd: "tuition" };
 const OPEN_STATUSES: readonly ClassStatusId[] = ["RECRUITING", "ACTIVE"];
+
+// [VI] G2-05: đổi một trong các ô này thì phải sinh lại buổi học. / [EN] G2-05: changing these re-plans sessions.
+const SCHEDULE_FIELDS: readonly (keyof ClassData)[] = [
+  "courseId",
+  "mode",
+  "room",
+  "startsOn",
+  "endsOn",
+  "slots",
+];
+
+/** [VI] Lịch lớp đưa cho schedule (G2-05). / [EN] The class schedule handed to schedule (G2-05). */
+function planOf<Id extends string | null>(
+  classId: Id,
+  data: Pick<ClassData, "slots" | "startsOn" | "endsOn" | "mode" | "room">,
+  sessionCount: number,
+  teacherId: string | null,
+): ClassPlan & { classId: Id } {
+  return {
+    classId,
+    slots: data.slots,
+    startsOn: data.startsOn,
+    endsOn: data.endsOn,
+    sessionCount,
+    teacherId,
+    online: data.mode === "ONLINE",
+    room: data.room,
+  };
+}
 
 function primaryRole(session: SessionView): Role {
   const role = session.user.roles[0];
@@ -378,6 +416,7 @@ export async function classDetail(
 export type SaveClassResult =
   | { ok: true; classId: string }
   | { ok: false; reason: "forbidden" | "not_found" | "conflict" }
+  | { ok: false; reason: "clashes"; clashes: ClashView[] }
   | { ok: false; reason: "invalid"; errors: Record<string, FieldIssue> };
 
 /** [VI] Chọn cơ sở cho lớp. / [EN] Picks the branch of a class. */
@@ -403,7 +442,7 @@ async function pickBranch(
 export async function createClass(
   deps: ClassesDeps,
   session: SessionView,
-  input: ClassInput & { teacherId?: string; branchId?: string },
+  input: ClassInput & { teacherId?: string; branchId?: string; acceptClashes?: boolean },
 ): Promise<SaveClassResult> {
   if (!mayManage(deps, session)) return { ok: false, reason: "forbidden" };
   const now = deps.now();
@@ -412,10 +451,9 @@ export async function createClass(
 
   const branchId = await pickBranch(deps, session, input.branchId?.trim() || undefined);
   if (!branchId) errors.branchId = "required";
+  let course: CourseBrief | undefined;
   if (parsed.ok) {
-    const course = (await courseBriefs(deps.db, [parsed.value.courseId])).get(
-      parsed.value.courseId,
-    );
+    course = (await courseBriefs(deps.db, [parsed.value.courseId])).get(parsed.value.courseId);
     if (!course || course.archived) errors.courseId = "unavailable";
   }
   const teacherId = input.teacherId?.trim() || undefined;
@@ -426,11 +464,20 @@ export async function createClass(
       : undefined;
     if (teacher?.status !== "ACTIVE") errors.teacherId = "unavailable";
   }
-  if (!parsed.ok || !branchId || Object.keys(errors).length > 0) {
+  if (!parsed.ok || !branchId || !course || Object.keys(errors).length > 0) {
     return { ok: false, reason: "invalid", errors };
   }
 
   const data = parsed.value;
+  // [VI] G2-05: trùng GV/phòng với lớp khác thì cảnh báo trước, người dùng bấm "Vẫn lưu" mới lưu.
+  // [EN] G2-05: warn about teacher/room clashes with other classes first; saving needs "Save anyway".
+  const plan = planOf(null, data, course.sessionCount, teacher?.id ?? null);
+  if (!input.acceptClashes) {
+    const clashes = await previewClassClashes(deps.db, plan, now);
+    if (clashes.length > 0) {
+      return { ok: false, reason: "clashes", clashes: await describeClashes(deps.db, clashes) };
+    }
+  }
   return deps.transact(async (tx) => {
     const { id } = await repo.insertClass(tx, { ...data, branchId, createdById: session.user.id });
     await recordAudit(tx, {
@@ -462,6 +509,11 @@ export async function createClass(
         at: now,
       });
     }
+    await syncClassSessions(
+      tx,
+      { ...plan, classId: id },
+      { now, actorUserId: session.user.id, fresh: true },
+    );
     return { ok: true as const, classId: id };
   });
 }
@@ -508,6 +560,7 @@ export async function updateClass(
   session: SessionView,
   classId: string,
   input: ClassInput,
+  options: { acceptClashes?: boolean } = {},
 ): Promise<SaveClassResult> {
   if (!mayManage(deps, session)) return { ok: false, reason: "forbidden" };
   if (!Uuid.safeParse(classId).success) return { ok: false, reason: "not_found" };
@@ -538,6 +591,22 @@ export async function updateClass(
   if (Object.keys(errors).length > 0) return { ok: false, reason: "invalid", errors };
   if (changed.length === 0) return { ok: true, classId };
 
+  // [VI] G2-05: đổi lịch, ngày, phòng, hình thức hay khóa thì sinh lại các buổi từ lúc này (buổi đã qua giữ nguyên).
+  // [EN] G2-05: schedule, date, room, mode or course changes re-plan sessions from now on (past ones stay).
+  let plan: (ClassPlan & { classId: string }) | null = null;
+  if (changed.some((key) => SCHEDULE_FIELDS.includes(key))) {
+    const course = (await courseBriefs(deps.db, [data.courseId])).get(data.courseId);
+    if (course) {
+      plan = planOf(classId, data, course.sessionCount, before.teachers[0]?.teacherId ?? null);
+      if (!options.acceptClashes) {
+        const clashes = await previewClassClashes(deps.db, plan, now);
+        if (clashes.length > 0) {
+          return { ok: false, reason: "clashes", clashes: await describeClashes(deps.db, clashes) };
+        }
+      }
+    }
+  }
+
   const { slots, ...fields } = data;
   const patch: Partial<Omit<ClassData, "slots">> = Object.fromEntries(
     changed.filter((key) => key !== "slots").map((key) => [key, fields[key]]),
@@ -551,6 +620,7 @@ export async function updateClass(
       changed.includes("slots") ? slots : undefined,
     );
     if (!saved) return { ok: false as const, reason: "conflict" as const };
+    if (plan) await syncClassSessions(tx, plan, { now, actorUserId: session.user.id });
     await recordAudit(tx, {
       actor: auditActor(session),
       action: "class.updated",
@@ -597,12 +667,22 @@ export async function openClass(
     minStudents: row.minStudents,
   });
   if (blockers.length > 0) return { ok: false, reason: "blocked", blockers };
+  const course = (await courseBriefs(deps.db, [row.courseId])).get(row.courseId);
   return deps.transact(async (tx) => {
     const moved = await repo.changeStatus(tx, classId, "RECRUITING", "ACTIVE", {
       openedOn: today,
       minEnrolled: row.minStudents,
     });
     if (!moved) return { ok: false as const, reason: "conflict" as const };
+    // [VI] G2-05: bảo đảm lớp mở có đủ buổi sắp tới (lớp tạo trước G2-05 chưa có buổi nào).
+    // [EN] G2-05: make sure an opened class has its upcoming sessions (classes created before G2-05 have none).
+    if (course) {
+      await syncClassSessions(
+        tx,
+        planOf(classId, row, course.sessionCount, current?.teacherId ?? null),
+        { now, actorUserId: session.user.id },
+      );
+    }
     await recordAudit(tx, {
       actor: auditActor(session),
       action: "class.opened",
@@ -641,6 +721,8 @@ export async function endClass(
   return deps.transact(async (tx) => {
     const moved = await repo.changeStatus(tx, classId, "ACTIVE", "ENDED", { endedOn: today });
     if (!moved) return { ok: false as const, reason: "conflict" as const };
+    // [VI] G2-05: lớp kết thúc thì bỏ các buổi chưa học. / [EN] G2-05: an ended class drops its unheld sessions.
+    await dropClassSessions(tx, { classId, from: now });
     await recordAudit(tx, {
       actor: auditActor(session),
       action: "class.ended",
@@ -686,6 +768,8 @@ export async function cancelClass(
       cancelledAt: now,
     });
     if (!moved) return { ok: false as const, reason: "conflict" as const };
+    // [VI] G2-05: lớp hủy (chưa từng mở) thì bỏ mọi buổi. / [EN] G2-05: a cancelled class drops all sessions.
+    await dropClassSessions(tx, { classId });
     if (current && teacher) {
       await repo.closeClassTeacher(tx, current.id, now);
       await emitClassEvent(tx, {
@@ -725,7 +809,8 @@ export type AssignTeacherResult =
         | "teacher_unavailable"
         | "teacher_required"
         | "conflict";
-    };
+    }
+  | { ok: false; reason: "clashes"; clashes: ClashView[] };
 
 /**
  * [VI] Gán hoặc đổi GV cho lớp đang tuyển/đang học. Đổi GV thì đóng phân công cũ (phát `class.teacherUnassigned`) rồi
@@ -738,7 +823,7 @@ export type AssignTeacherResult =
 export async function assignTeacher(
   deps: ClassesDeps,
   session: SessionView,
-  input: { classId: string; teacherId: string },
+  input: { classId: string; teacherId: string; acceptClashes?: boolean },
 ): Promise<AssignTeacherResult> {
   if (!mayManage(deps, session)) return { ok: false, reason: "forbidden" };
   if (!Uuid.safeParse(input.classId).success) return { ok: false, reason: "not_found" };
@@ -758,6 +843,17 @@ export async function assignTeacher(
   const next = teachers.get(input.teacherId);
   if (next?.status !== "ACTIVE") return { ok: false, reason: "teacher_unavailable" };
   const previous = current ? teachers.get(current.teacherId) : undefined;
+  // [VI] G2-05: GV mới đã có buổi khác trùng giờ thì cảnh báo trước. / [EN] G2-05: warn if the new teacher is busy.
+  if (!input.acceptClashes) {
+    const clashes = await previewTeacherClashes(deps.db, {
+      classId: input.classId,
+      teacherId: next.id,
+      now,
+    });
+    if (clashes.length > 0) {
+      return { ok: false, reason: "clashes", clashes: await describeClashes(deps.db, clashes) };
+    }
+  }
   try {
     return await deps.transact(async (tx) => {
       if (current) {
@@ -779,6 +875,7 @@ export async function assignTeacher(
         assignedAt: now,
         assignedById: session.user.id,
       });
+      await setClassTeacher(tx, { classId: input.classId, teacherId: next.id, from: now });
       await emitClassEvent(tx, {
         type: "class.teacherAssigned",
         aggregateId: input.classId,
@@ -826,6 +923,7 @@ export async function unassignTeacher(
   return deps.transact(async (tx) => {
     const { count } = await repo.closeClassTeacher(tx, current.id, now);
     if (count === 0) return { ok: false as const, reason: "conflict" as const };
+    await setClassTeacher(tx, { classId, teacherId: null, from: now });
     if (teacher) {
       await emitClassEvent(tx, {
         type: "class.teacherUnassigned",

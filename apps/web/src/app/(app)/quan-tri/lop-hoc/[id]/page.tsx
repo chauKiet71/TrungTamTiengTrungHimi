@@ -13,12 +13,15 @@ import {
   classDetail,
   classesRuntime,
   classFormOptions,
+  classScheduleSummary,
   type ClassDetailView,
+  type ClassScheduleSummary,
 } from "@ttt/domain/classes";
 import { formatCalendarDate } from "@ttt/shared";
 import { Avatar, Badge, cx, NoticeBox } from "@ttt/ui";
 import {
   ArrowLeft,
+  CalendarDays,
   CircleCheck,
   CircleDashed,
   ClipboardList,
@@ -48,6 +51,14 @@ import {
   formatSlot,
   LEAVE_REASON,
 } from "@/lib/class-messages";
+import {
+  entryLook,
+  sessionHref,
+  shortWhen,
+  timeRange,
+  timetableHref,
+  vnDay,
+} from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 import { STUDENT_STATUS } from "@/lib/student-messages";
 import { formatVnd, TEACHERS_PAGE } from "@/lib/teacher-messages";
@@ -84,6 +95,9 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
   const options = open ? await classFormOptions(deps, session) : null;
   const teachers = options?.ok ? options.teachers : [];
   const done = CLASS_DONE[first(query.xong) ?? ""];
+  const schedule = detail.course
+    ? await classScheduleSummary(deps, session, { classId: detail.id, courseId: detail.course.id })
+    : null;
 
   return (
     <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
@@ -158,11 +172,94 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
           {detail.formerStudents.length > 0 ? <FormerCard detail={detail} /> : null}
         </div>
         <div className="space-y-5">
+          {schedule ? <ScheduleCard detail={detail} schedule={schedule} /> : null}
           <TeacherCard detail={detail} open={open} teachers={teachers} />
           <InfoCard detail={detail} />
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * [VI] Thẻ "Lịch học" (G2-05): bao nhiêu bài đã có buổi, đã học, buổi nghỉ chờ dạy bù, 5 buổi sắp tới và link sang thời
+ *      khóa biểu lọc theo lớp. Thiếu buổi (ngày kết thúc quá sớm) thì nhắc sửa lớp.
+ * [EN] The "Schedule" card (G2-05): lessons with a session, sessions done, cancellations awaiting a make-up, the next 5
+ *      sessions and a link to the timetable filtered by class. Missing sessions (end date too early) prompt an edit.
+ * @req 3E
+ */
+function ScheduleCard({
+  detail,
+  schedule,
+}: {
+  detail: ClassDetailView;
+  schedule: ClassScheduleSummary;
+}) {
+  const missing = schedule.sessionCount - schedule.planned;
+  const next = schedule.upcoming[0];
+  const open = detail.status === "RECRUITING" || detail.status === "ACTIVE";
+  return (
+    <Card
+      id="lich-hoc"
+      title="Lịch học"
+      icon={<CalendarDays className="size-5 text-muted" aria-hidden />}
+      action={
+        <Link
+          href={timetableHref({
+            view: "week",
+            classId: detail.id,
+            ...(next ? { day: vnDay(next.startsAt) } : {}),
+          })}
+          className="inline-flex min-h-11 items-center rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          Xem thời khóa biểu
+        </Link>
+      }
+    >
+      <dl className="grid grid-cols-3 gap-2 text-center">
+        {[
+          ["Có lịch", `${String(schedule.planned)}/${String(schedule.sessionCount)}`],
+          ["Đã học", String(schedule.done)],
+          ["Chờ dạy bù", String(schedule.awaitingMakeup)],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-ctl bg-surface-2 px-2 py-2.5">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="font-heading text-xl tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {missing > 0 && open ? (
+        <p className="mt-3 text-sm text-warning">
+          Còn {missing} bài chưa có buổi vì ngày kết thúc quá sớm hoặc chưa có lịch hằng tuần. Sửa
+          lớp để thêm.
+        </p>
+      ) : null}
+      {schedule.upcoming.length > 0 ? (
+        <ul className="mt-4 divide-y divide-line">
+          {schedule.upcoming.map((entry) => {
+            const look = entryLook(entry);
+            return (
+              <li key={entry.id}>
+                <Link
+                  href={sessionHref(entry.id)}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2 text-[15px] hover:text-brand"
+                >
+                  <span className="tabular-nums">
+                    {shortWhen(entry.startsAt)} · {timeRange(entry.startsAt, entry.endsAt)}
+                  </span>
+                  <span className="text-sm text-muted">
+                    Bài {entry.lessonNo}
+                    {look.note ? ` · ${look.note}` : ""}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-muted">Không còn buổi nào sắp tới.</p>
+      )}
+    </Card>
   );
 }
 

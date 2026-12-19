@@ -8,6 +8,7 @@
  * @req 3D, Q, 10
  */
 import type { Notice } from "./auth-messages";
+import { clashSummary, type ClashLine } from "./schedule-messages";
 
 /** [VI] Trang danh sách lớp. / [EN] The class list page. */
 export const CLASSES_PAGE = "/quan-tri/lop-hoc";
@@ -214,6 +215,7 @@ export function classFieldError(key: string, issue: string): string {
 export type ClassFailure =
   | { reason: "invalid"; errors: Record<string, string> }
   | { reason: "blocked"; blockers: OpenBlockerKey[] }
+  | { reason: "clashes"; clashes: ClashLine[] }
   | {
       reason:
         | "forbidden"
@@ -251,6 +253,12 @@ export function noticeForClassFailure(failure: ClassFailure): Notice {
         tone: "warning",
         title: "Chưa mở lớp được.",
         body: failure.blockers.map((blocker) => OPEN_BLOCKER[blocker]).join(" "),
+      };
+    case "clashes":
+      return {
+        tone: "warning",
+        title: "Lịch này trùng với lớp khác.",
+        body: `${clashSummary(failure.clashes)} Sửa giờ, phòng hoặc GV; hoặc bấm “Vẫn lưu” nếu chấp nhận trùng.`,
       };
     case "code_taken":
       return { tone: "warning", title: "Mã khóa này đã có.", body: "Chọn mã khác." };

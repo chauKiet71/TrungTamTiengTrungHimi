@@ -1,11 +1,11 @@
 /**
  * [VI] Menu điều hướng theo vai trò, một chỗ duy nhất: thanh bên (máy tính) và thanh dưới đáy (điện thoại) cùng đọc từ
  *      đây, ô tìm kiếm `Ctrl+K` cũng lấy danh sách "Đi tới" từ đây. Chỉ ghi trang đã có thật; task sau thêm trang nào
- *      thì thêm một dòng vào đây (ví dụ G2-05 thêm "Lớp & lịch"). Thanh dưới đáy hiện tối đa 5 nút; thừa thì gom vào
+ *      thì thêm một dòng vào đây (G2-05 thêm "Lịch học"/"Lịch dạy"). Thanh dưới đáy hiện tối đa 5 nút; thừa thì gom vào
  *      "Thêm", nhưng "Tôi" (mục cuối) luôn hiện (G2-02).
  * [EN] Role-based navigation in one place: the sidebar (desktop) and bottom bar (phones) both read from here, and the
  *      `Ctrl+K` search takes its "Go to" list from here too. Only pages that exist are listed; a later task adds one
- *      line here for each new page (e.g. G2-05 adds "Classes & schedule"). The bottom bar shows at most 5 buttons; extra
+ *      line here for each new page (G2-05 added "Timetable"). The bottom bar shows at most 5 buttons; extra
  *      items go under "More", but "Me" (the last item) always stays visible (G2-02).
  * @req 10, 7
  * @see implementation-plan 2A.1, 2A.2
@@ -15,6 +15,7 @@ import type { CommandItem } from "@ttt/ui";
 import {
   Activity,
   BookMarked,
+  CalendarDays,
   CalendarPlus,
   FileSignature,
   GraduationCap,
@@ -56,6 +57,7 @@ const ME: NavItem = { href: "/tai-khoan", label: "Tôi", icon: UserRound };
 const ADMIN_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
   { href: "/quan-tri/lop-hoc", label: "Lớp học", icon: School },
+  { href: "/lich-hoc", label: "Lịch học", icon: CalendarDays },
   { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
   { href: "/quan-tri/giao-vien", label: "Giáo viên", icon: Presentation },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
@@ -76,11 +78,13 @@ const OWNER_NAV: readonly NavItem[] = [
 const MY_CLASSES: NavItem = { href: "/lop-cua-toi", label: "Lớp của tôi", icon: School };
 const TEACHER_NAV: readonly NavItem[] = [
   { href: "/", label: "Hôm nay", icon: Home },
+  { href: "/lich-hoc", label: "Lịch dạy", icon: CalendarDays },
   MY_CLASSES,
   ME,
 ];
 const STUDENT_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
+  { href: "/lich-hoc", label: "Lịch học", icon: CalendarDays },
   MY_CLASSES,
   ME,
 ];

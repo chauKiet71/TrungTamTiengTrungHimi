@@ -326,5 +326,20 @@ export function activeClassIdsOfStudent(db: ClassesDb, studentId: string) {
   });
 }
 
+/** [VI] Tên của nhiều lớp (G2-05: ghép tên vào thời khóa biểu). / [EN] Names of several classes (G2-05 timetable). */
+export function classNames(db: ClassesDb, ids: readonly string[]) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return db.class.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } });
+}
+
+/** [VI] Lớp đang tuyển/đang học để làm bộ lọc lịch (G2-05). / [EN] Open classes for timetable filters (G2-05). */
+export function openClassOptions(db: ClassesDb) {
+  return db.class.findMany({
+    where: { status: { in: ["RECRUITING", "ACTIVE"] } },
+    select: { id: true, name: true, room: true },
+    orderBy: { name: "asc" },
+  });
+}
+
 /** [VI] Kiểu lớp đọc từ DB. / [EN] The class row type. */
 export type ClassRow = NonNullable<Awaited<ReturnType<typeof findClass>>>;
