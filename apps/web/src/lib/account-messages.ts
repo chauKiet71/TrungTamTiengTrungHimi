@@ -249,6 +249,7 @@ export type CreateAccountFailure =
         | "invalid_guardian"
         | "invalid_guardian_phone"
         | "student_needs_profile"
+        | "teacher_needs_profile"
         | "unavailable";
     }
   | { reason: "username_taken"; suggestion: string };
@@ -265,6 +266,7 @@ export function fieldForCreateFailure(failure: CreateAccountFailure): CreateFiel
   switch (failure.reason) {
     case "invalid_role":
     case "student_needs_profile":
+    case "teacher_needs_profile":
       return "role";
     case "invalid_name":
       return "displayName";
@@ -299,6 +301,7 @@ export function noticeForCreateFailure(failure: CreateAccountFailure): Notice {
       };
     case "invalid_role":
     case "student_needs_profile":
+    case "teacher_needs_profile":
       return { tone: "warning", title: "Chọn vai trò cho tài khoản." };
     case "invalid_name":
       return { tone: "warning", title: "Nhập họ tên từ 2 đến 80 ký tự." };

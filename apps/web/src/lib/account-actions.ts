@@ -23,6 +23,7 @@ import {
   unlockAccount,
 } from "@ttt/domain/accounts";
 import { createStudentAccount, studentsRuntime } from "@ttt/domain/students";
+import { createTeacherAccount, teachersRuntime } from "@ttt/domain/teachers";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import {
@@ -54,6 +55,8 @@ export interface CreatedAccount {
   role: RoleKey;
   temporaryPassword: string;
   studentCode?: string;
+  /** [VI] Hồ sơ GV vừa tạo kèm (G2-02). / [EN] The teacher profile created alongside (G2-02). */
+  teacherId?: string;
   pendingConsent: boolean;
 }
 
@@ -65,9 +68,11 @@ export interface CreateAccountState {
 }
 
 /**
- * [VI] Tạo tài khoản. HV cần ngày sinh (và phụ huynh nếu dưới 18 tuổi) nên gọi module students.
- * [EN] Creates an account. Students need a birth date (and a guardian under 18), so they go through the students module.
- * @req 3A, 3B, 7
+ * [VI] Tạo tài khoản. HV cần ngày sinh (và phụ huynh nếu dưới 18 tuổi) nên gọi module students; GV gọi module teachers
+ *      để có hồ sơ GV kèm theo (G2-02).
+ * [EN] Creates an account. Students need a birth date (and a guardian under 18), so they go through the students module;
+ *      teachers go through the teachers module so a teacher profile comes with them (G2-02).
+ * @req 3A, 3B, 3C, 7
  */
 export async function createAccountAction(
   previous: CreateAccountState,
@@ -107,6 +112,29 @@ export async function createAccountAction(
           temporaryPassword: result.temporaryPassword,
           studentCode: result.studentCode,
           pendingConsent: result.pendingConsent,
+        },
+      };
+    }
+    if (role === "TEACHER") {
+      // [VI] G2-02: tài khoản GV luôn tạo kèm hồ sơ GV. / [EN] G2-02: teacher accounts always come with a profile.
+      const result = await createTeacherAccount(teachersRuntime(), session, {
+        fullName: displayName,
+        username,
+        branchId,
+        ipAddress,
+      });
+      if (!result.ok) return { attempt, failure: result };
+      revalidatePath(LIST_PAGE);
+      revalidatePath("/quan-tri/giao-vien");
+      return {
+        attempt,
+        created: {
+          username: result.username,
+          displayName: displayName.trim().replace(/\s+/g, " "),
+          role,
+          temporaryPassword: result.temporaryPassword,
+          teacherId: result.teacherId,
+          pendingConsent: false,
         },
       };
     }

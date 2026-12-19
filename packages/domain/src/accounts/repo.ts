@@ -459,6 +459,30 @@ export function findAccountStatuses(db: AccountsDb, userIds: readonly string[]) 
   });
 }
 
+/**
+ * [VI] Tài khoản chưa vô hiệu có một vai trò, trừ các id cho trước (G2-02). / [EN] Non-deactivated accounts holding a
+ *      role, except the given ids (G2-02).
+ * @req 3C
+ */
+export function findAccountsWithRole(db: AccountsDb, role: Role, exceptIds: readonly string[]) {
+  return db.user.findMany({
+    where: {
+      status: { not: "DEACTIVATED" },
+      roleGrants: { some: { role } },
+      id: { notIn: [...exceptIds] },
+    },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      status: true,
+      roleGrants: { where: { role }, select: { branchId: true }, take: 1 },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 100,
+  });
+}
+
 // ───────────── G1-11: quản lý tài khoản / account administration ─────────────
 
 const ADMIN_ACCOUNT_SELECT = {

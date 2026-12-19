@@ -167,9 +167,9 @@ describe.skipIf(!hasInfra)("account administration (integration)", () => {
 
   it("creates an account with a one-time temporary password the user must change", async () => {
     const owner = await sessionFor(["OWNER"]);
-    const username = `n${run}.gv`;
+    const username = `n${run}.gvu`;
     const result = await createAccount(deps, owner, {
-      role: "TEACHER",
+      role: "STAFF",
       displayName: "  Cô   Mai  ",
       username: username.toUpperCase(),
       branchId,
@@ -186,18 +186,22 @@ describe.skipIf(!hasInfra)("account administration (integration)", () => {
 
     expect(
       await createAccount(deps, owner, {
-        role: "TEACHER",
+        role: "STAFF",
         displayName: "Cô Mai",
         username,
         branchId,
       }),
     ).toEqual({ ok: false, reason: "username_taken", suggestion: `${username}2` });
     expect(
-      await createAccount(deps, owner, { role: "TEACHER", displayName: "Cô Mai", username: "a b" }),
+      await createAccount(deps, owner, { role: "STAFF", displayName: "Cô Mai", username: "a b" }),
     ).toEqual({ ok: false, reason: "invalid_username" });
     expect(
       await createAccount(deps, owner, { role: "STUDENT", displayName: "Em Na", username: "x1" }),
     ).toEqual({ ok: false, reason: "student_needs_profile" });
+    // [VI] G2-02: tài khoản GV đi qua module teachers. / [EN] G2-02: teacher accounts go through the teachers module.
+    expect(
+      await createAccount(deps, owner, { role: "TEACHER", displayName: "Cô Mai", username: "x2" }),
+    ).toEqual({ ok: false, reason: "teacher_needs_profile" });
   });
 
   it("locks out at once and unlocks back to the previous status", async () => {

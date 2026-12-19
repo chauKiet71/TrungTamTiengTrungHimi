@@ -1,10 +1,12 @@
 /**
  * [VI] Menu điều hướng theo vai trò, một chỗ duy nhất: thanh bên (máy tính) và thanh dưới đáy (điện thoại) cùng đọc từ
  *      đây, ô tìm kiếm `Ctrl+K` cũng lấy danh sách "Đi tới" từ đây. Chỉ ghi trang đã có thật; task sau thêm trang nào
- *      thì thêm một dòng vào đây (ví dụ G2-05 thêm "Lớp & lịch"). Mỗi vai trò tối đa 5 mục để vừa thanh dưới đáy.
+ *      thì thêm một dòng vào đây (ví dụ G2-05 thêm "Lớp & lịch"). Thanh dưới đáy hiện tối đa 5 nút; thừa thì gom vào
+ *      "Thêm", nhưng "Tôi" (mục cuối) luôn hiện (G2-02).
  * [EN] Role-based navigation in one place: the sidebar (desktop) and bottom bar (phones) both read from here, and the
  *      `Ctrl+K` search takes its "Go to" list from here too. Only pages that exist are listed; a later task adds one
- *      line here for each new page (e.g. G2-05 adds "Classes & schedule"). At most 5 items per role to fit the bottom bar.
+ *      line here for each new page (e.g. G2-05 adds "Classes & schedule"). The bottom bar shows at most 5 buttons; extra
+ *      items go under "More", but "Me" (the last item) always stays visible (G2-02).
  * @req 10, 7
  * @see implementation-plan 2A.1, 2A.2
  */
@@ -17,6 +19,7 @@ import {
   Home,
   Monitor,
   Moon,
+  Presentation,
   ShieldCheck,
   Sun,
   UserPlus,
@@ -43,15 +46,17 @@ const ME: NavItem = { href: "/tai-khoan", label: "Tôi", icon: UserRound };
 // [EN] Admin menu; each page still checks permissions (section 7 matrix). G2-01 adds "Students"; the parental consent
 //      page becomes a shortcut (home task card, a button on the Students page, a `Ctrl+K` command) so the owner menu
 //      still fits 5 items.
+// [VI] G2-02 thêm "Giáo viên". / [EN] G2-02 adds "Teachers".
 const ADMIN_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
   { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
+  { href: "/quan-tri/giao-vien", label: "Giáo viên", icon: Presentation },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
   ME,
 ];
 
-// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). Vẫn đủ 5 mục cho thanh dưới đáy.
-// [EN] Owners also get "System" (G1-15, owner only). Still 5 items for the bottom bar.
+// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). 6 mục: trên điện thoại "Tài khoản" và "Hệ thống" vào "Thêm".
+// [EN] Owners also get "System" (G1-15, owner only). 6 items: on phones "Accounts" and "System" go under "More".
 const OWNER_NAV: readonly NavItem[] = [
   ...ADMIN_NAV.slice(0, -1),
   { href: "/quan-tri/he-thong", label: "Hệ thống", icon: Activity },
@@ -86,17 +91,25 @@ export function isActive(pathname: string, href: string): boolean {
 }
 
 /**
- * [VI] Chia menu cho thanh dưới đáy: vừa thì hiện hết; quá 5 mục thì hiện 4 mục đầu và gom phần còn lại vào "Thêm".
- * [EN] Splits the menu for the bottom bar: show all when it fits; over 5 items show the first 4 and put the rest under
- *      "More".
+ * [VI] Chia menu cho thanh dưới đáy: vừa thì hiện hết. Quá 5 mục thì hiện 3 mục đầu, nút "Thêm" chứa các mục giữa, và
+ *      mục cuối ("Tôi") vẫn ở cuối thanh để luôn tìm thấy đăng xuất, bảo mật (G2-02).
+ * [EN] Splits the menu for the bottom bar: show all when it fits. Over 5 items show the first 3, a "More" button with
+ *      the middle items, and the last item ("Me") stays at the end so sign-out and security are always one tap away
+ *      (G2-02).
  * @req 10
  */
 export function splitForBottomNav(items: readonly NavItem[]): {
   shown: NavItem[];
   more: NavItem[];
+  last: NavItem | null;
 } {
-  if (items.length <= BOTTOM_NAV_MAX) return { shown: [...items], more: [] };
-  return { shown: items.slice(0, BOTTOM_NAV_MAX - 1), more: items.slice(BOTTOM_NAV_MAX - 1) };
+  if (items.length <= BOTTOM_NAV_MAX) return { shown: [...items], more: [], last: null };
+  const lastItem = items.at(-1) ?? null;
+  return {
+    shown: items.slice(0, BOTTOM_NAV_MAX - 2),
+    more: items.slice(BOTTOM_NAV_MAX - 2, -1),
+    last: lastItem,
+  };
 }
 
 /** [VI] Mã lệnh đổi giao diện trong ô tìm kiếm. / [EN] Theme command ids in the search box. */
@@ -130,6 +143,14 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: UserPlus,
             href: "/quan-tri/tai-khoan/tao-moi",
             keywords: "them nguoi dung hoc vien giao vien moi",
+          },
+          {
+            id: "action:create-teacher",
+            label: "Thêm giáo viên",
+            group: "Thao tác",
+            icon: Presentation,
+            href: "/quan-tri/tai-khoan/tao-moi?vai-tro=giao-vien",
+            keywords: "tao tai khoan giao vien gv moi ho so",
           },
           {
             id: "action:parental-consent",

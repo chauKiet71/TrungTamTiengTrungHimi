@@ -24,8 +24,8 @@ import { toSearchText, type Role } from "@ttt/shared";
 import { z } from "zod";
 import {
   accountSummaries,
-  deactivateStudentAccount,
-  reactivateStudentAccount,
+  deactivateMemberAccount,
+  reactivateMemberAccount,
   renameAccount,
   toActor,
   type SessionView,
@@ -547,10 +547,10 @@ export async function changeStudentStatus(
     if (!moved) return { ok: false, reason: "conflict" } as const;
     let accountChange: "deactivated" | "reactivated" | "none" = "none";
     if (current.userId && isEndedStatus(to)) {
-      if (await deactivateStudentAccount(tx, current.userId, now)) accountChange = "deactivated";
+      if (await deactivateMemberAccount(tx, current.userId, now)) accountChange = "deactivated";
     } else if (current.userId && isEndedStatus(from)) {
       const awaitingConsent = minor && current._count.consents === 0;
-      if (await reactivateStudentAccount(tx, current.userId, awaitingConsent)) {
+      if (await reactivateMemberAccount(tx, current.userId, awaitingConsent)) {
         accountChange = "reactivated";
       }
     }

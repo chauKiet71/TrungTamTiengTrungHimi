@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tổng hợp yêu cầu – Hệ thống quản lý trung tâm tiếng Trung</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1f2933; margin: 0; }
+  .cover { border-bottom: 3px solid #b91c1c; padding-bottom: 10px; margin-bottom: 14px; }
+  .cover h1 { font-size: 20pt; margin: 0 0 4px; color: #7f1d1d; }
+  .cover .sub { font-size: 11pt; color: #52606d; }
+  .meta { display: flex; gap: 18px; margin-top: 8px; font-size: 9.5pt; color: #52606d; }
+  h2 { font-size: 13.5pt; color: #7f1d1d; border-left: 4px solid #b91c1c; padding-left: 8px; margin: 18px 0 8px; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12px 0 5px; color: #323f4b; break-after: avoid; }
+  p { margin: 4px 0 6px; }
+  ul { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; break-inside: avoid; }
+  h3 + table, h2 + table, p + table { break-before: avoid; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #cbd2d9; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #fdecec; color: #7f1d1d; }
+  code { font-family: Consolas, monospace; background: #f5f7fa; padding: 0 3px; border-radius: 3px; }
+  .box { border: 1px solid #f0b4b4; background: #fff7f7; padding: 8px 10px; border-radius: 6px; margin: 8px 0; break-inside: avoid; }
+  .ok { border-color: #a7d7b8; background: #f3fbf6; }
+  .warn { border-color: #f5d08a; background: #fffaf0; }
+  .tag { display: inline-block; font-size: 8.5pt; padding: 1px 6px; border-radius: 10px; background: #fdecec; color: #7f1d1d; margin-left: 4px; }
+  ol { margin: 4px 0 8px; padding-left: 22px; }
+  .small { font-size: 9pt; color: #52606d; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Tổng hợp yêu cầu</h1>
+  <div class="sub">Hệ thống quản lý nội bộ trung tâm tiếng Trung</div>
+  <div class="meta">
+    <span>Căn cứ: <code>docs/requirements.md</code> bản 1.6</span>
+    <span>Ngày xuất: 19/12/2026</span>
+    <span>Trạng thái: đã chốt phạm vi</span>
+  </div>
+</div>
+
+<h2>1. Mục tiêu</h2>
+<p>Website <b>nội bộ</b>, chạy trên VPS, cho trung tâm tiếng Trung <b>dưới 200 học viên, 1 cơ sở, có học online</b>. Hệ thống phục vụ trọn vòng: tuyển sinh → học vụ → học phí và hóa đơn → chat và học online.</p>
+<ul>
+  <li>Không có trang công khai, không ai tự đăng ký được. Admin tạo mọi tài khoản.</li>
+  <li>Mỗi người chỉ thấy phần dữ liệu cần cho vai trò của mình.</li>
+  <li>Hạn chế tối đa việc giáo viên và học viên trao đổi số điện thoại hoặc kênh liên lạc riêng.</li>
+</ul>
+
+<h2>2. Bốn vai trò</h2>
+<p class="small">Không có tài khoản phụ huynh (đã chốt).</p>
+<table>
+  <tr><th style="width:18%">Vai trò</th><th>Phạm vi</th></tr>
+  <tr><td><b>Chủ trung tâm</b></td><td>Toàn quyền: cài đặt học phí, quy định, hóa đơn; đọc tin nhắn; xem lương, doanh thu, audit log, tình trạng hệ thống.</td></tr>
+  <tr><td><b>Giáo vụ</b></td><td>Tuyển sinh, tài khoản, lớp, lịch, học phí, học bù, nhập dữ liệu, phát hành hóa đơn (khi được cho phép). <b>Không</b> đọc tin nhắn, <b>không</b> xem lương.</td></tr>
+  <tr><td><b>Giáo viên</b></td><td>Các lớp được phân công. Thấy tên, trình độ, chuyên cần, điểm của học viên; <b>không</b> thấy số điện thoại, email, thông tin phụ huynh.</td></tr>
+  <tr><td><b>Học viên</b></td><td>Dữ liệu của chính mình, và tên, ảnh của người học chung lớp.</td></tr>
+</table>
+
+<h2>3. Tuyển sinh và học vụ</h2>
+<h3>Tuyển sinh</h3>
+<ul>
+  <li>Quản lý học viên tiềm năng (lead): nguồn, nhu cầu, trạng thái, người phụ trách, lịch hẹn và nhắc việc.</li>
+  <li>Test xếp lớp có gợi ý lớp phù hợp còn chỗ. Học thử gắn vào một buổi có sẵn; giáo viên không thấy số điện thoại của lead.</li>
+  <li>Danh sách chờ, sĩ số tối thiểu để mở lớp. Chuyển lead thành học viên bằng <b>một thao tác</b> (hồ sơ, tài khoản, xếp lớp, học phí).</li>
+  <li>Báo cáo tỷ lệ chuyển đổi theo nguồn và người phụ trách.</li>
+</ul>
+<h3>Tài khoản</h3>
+<ul>
+  <li>Lần đăng nhập đầu: bắt buộc đổi mật khẩu và đồng ý điều khoản.</li>
+  <li>Học viên dưới 18 tuổi: phụ huynh phải đồng ý (phiếu giấy scan hoặc OTP) trước khi kích hoạt.</li>
+  <li>Sai mật khẩu 5 lần khóa 15 phút; hết phiên sau 30 phút (admin 15 phút). Chủ trung tâm và Giáo vụ bắt buộc 2FA.</li>
+</ul>
+<h3>Lớp, lịch, điểm danh</h3>
+<ul>
+  <li><b>Chỉ admin tạo lớp</b>, gán giáo viên, thêm học viên, xếp lịch. Hệ thống tự tạo nhóm chat lớp và khoản học phí. Cảnh báo trùng lịch giáo viên hoặc phòng.</li>
+  <li><b>Lịch nghỉ lễ:</b> có sẵn ngày lễ, tự tính Tết và Giỗ Tổ theo âm lịch. Buổi học trùng ngày nghỉ được đề xuất dời; hạn học phí trùng ngày nghỉ được lùi.</li>
+  <li>Giáo viên điểm danh, Giáo vụ xác nhận buổi dạy. Lương tính theo số buổi đã xác nhận.</li>
+</ul>
+<h3>Học bù, chuyển lớp, bảo lưu, hoàn phí</h3>
+<ul>
+  <li>Mọi thay đổi đi qua <b>sổ số dư học phí</b> của học viên.</li>
+  <li>Chuyển lớp giữa khóa: quy số buổi còn lại ra tiền, sinh khoản bổ sung hoặc số dư.</li>
+  <li>Bảo lưu: tạm dừng nhắc học phí, nhắc Giáo vụ 14 ngày trước khi hết hạn.</li>
+  <li>Hoàn phí theo công thức, cần Chủ trung tâm duyệt.</li>
+  <li><b>Quy định mặc định</b> (Chủ trung tâm đổi được): tối đa 2 buổi bù mỗi khóa, bảo lưu tối đa 6 tháng, phí hủy 0%, hết hạn bảo lưu thì giữ số dư.</li>
+</ul>
+<h3>Các phần khác</h3>
+<ul>
+  <li>Điểm số và nhận xét, tài liệu học tập, thông báo, báo cáo, audit log (chỉ ghi thêm, không ai sửa hoặc xóa được).</li>
+  <li><b>Nhập dữ liệu từ Excel</b> theo file mẫu: kiểm tra lỗi từng dòng trước khi ghi, không tạo người trùng, hủy được cả lô trong 7 ngày.</li>
+</ul>
+
+<h2>4. Học phí và hóa đơn</h2>
+<table>
+  <tr><th style="width:22%">Ai</th><th>Làm gì</th></tr>
+  <tr><td><b>Chủ trung tâm</b></td><td>Cài bảng giá (theo khóa, tháng hoặc buổi), quy tắc và mức giảm tối đa, chia đợt, số ngày nhắc trước hạn và giờ gửi, phương thức thanh toán. Sửa <b>tài khoản ngân hàng riêng</b> nhận học phí phải xác nhận 2FA. Duyệt giảm giá vượt mức, hoàn tiền, xóa khoản thu.</td></tr>
+  <tr><td><b>Giáo vụ</b></td><td>Tạo khoản thu, ghi nhận tiền mặt, gia hạn, giảm giá trong mức cho phép, xử lý giao dịch chưa khớp và tiền thừa.</td></tr>
+  <tr><td><b>Học viên</b></td><td>Xem khoản phải đóng, đóng online, xem lịch sử, tải biên nhận và hóa đơn.</td></tr>
+</table>
+<h3>Nhắc học phí tự động</h3>
+<ul>
+  <li>Gửi vào <b>tài khoản học viên</b> (chuông thông báo, dòng nhắc trên trang chủ đến khi đóng đủ, và thông báo đẩy nếu đã bật). Không gửi email hay SMS.</li>
+  <li>Ví dụ: hạn <b>20/12/2026</b>, cài nhắc trước <b>3 ngày</b> → học viên nhận đúng <b>1 thông báo lúc 8:00 ngày 17/12/2026</b>.</li>
+  <li>Mỗi đợt nhắc đúng 1 lần. Không nhắc người đã đóng đủ, đang bảo lưu hoặc đã bị khóa. Đóng một phần thì nhắc số còn thiếu. Quá hạn thì chỉ đánh dấu "Quá hạn".</li>
+</ul>
+<h3>Thanh toán online: VietQR + SePay</h3>
+<ol>
+  <li>Học viên bấm "Đóng học phí", hệ thống hiện mã VietQR có số tiền và mã nội dung riêng cho đợt đó (ví dụ <code>HP7K3Q9X</code>, không chứa tên học viên).</li>
+  <li>Học viên chuyển khoản. SePay báo về hệ thống, trạng thái tự chuyển "Đã thanh toán", học viên nhận biên nhận, nhắc học phí của đợt tự hủy.</li>
+</ol>
+<ul>
+  <li>Xử lý chuyển thiếu, chuyển thừa, sai mã, báo trùng. Cứ 15 phút đối soát lại với SePay để bù giao dịch bị lỡ.</li>
+  <li>Học viên <b>không</b> tự đánh dấu "đã chuyển" được. Đường nhận webhook SePay là chỗ duy nhất không cần đăng nhập, và có kiểm API key.</li>
+</ul>
+<h3>Hóa đơn điện tử <span class="tag">bắt buộc</span></h3>
+<ul>
+  <li>Kết nối nhà cung cấp hóa đơn điện tử qua adapter. Tạo hóa đơn nháp khi có khoản đóng; phát hành tự động hoặc Giáo vụ bấm.</li>
+  <li>Phát hành lỗi thì phát hành lại, không tạo hóa đơn trùng. Hoàn phí thì lập hóa đơn điều chỉnh hoặc thay thế. Học viên tải được hóa đơn của mình.</li>
+</ul>
+
+<h2>5. Giao tiếp</h2>
+<h3>Kết bạn</h3>
+<ul>
+  <li>Chỉ với người <b>đang học chung lớp</b>, luôn phải gửi lời mời và được chấp nhận. Hết lớp vẫn giữ bạn bè.</li>
+  <li>Giáo viên không kết bạn với giáo viên. Giáo viên <b>không kết bạn và không chat riêng với học viên dưới 16 tuổi</b>, chỉ liên lạc qua nhóm lớp.</li>
+</ul>
+<h3>Chat (giống Zalo)</h3>
+<ul>
+  <li>Chat 1-1, nhóm lớp, hộp thư "Trung tâm" để nhắn cho admin.</li>
+  <li>Có đã xem, đang gõ, thu hồi. Tin đã thu hồi vẫn lưu bản gốc cho Chủ trung tâm.</li>
+  <li>Chủ trung tâm đọc được mọi tin, mỗi lần đọc đều ghi audit log. Thông báo đẩy không kèm nội dung tin.</li>
+  <li><b>Không có tin nhắn thoại.</b> Ảnh và file: lúc đầu chỉ giáo viên gửi được trong nhóm lớp, mở cho mọi người khi có bộ quét ảnh và file.</li>
+</ul>
+<h3>Gọi video (giống Google Meet)</h3>
+<ul>
+  <li>Gọi cả lớp (10–30 người), chia sẻ màn hình, giáo viên tắt được mic học viên.</li>
+  <li>Chỉ mở trong giờ buổi học có trong lịch (±15 phút). Ghi log ai vào, ai ra. Không ghi hình, chưa có gọi 1-1.</li>
+</ul>
+<h3>Che thông tin liên lạc</h3>
+<table>
+  <tr><th style="width:35%">Loại</th><th>Dạng sau khi che</th></tr>
+  <tr><td>Số điện thoại</td><td><code>065********05</code> (3 số đầu, 8 sao cố định, 2 số cuối)</td></tr>
+  <tr><td>Email</td><td><code>ng********@gmail.com</code></td></tr>
+  <tr><td>ID Zalo, WeChat, Telegram, <code>@username</code></td><td><code>@la********</code></td></tr>
+  <tr><td>Link mạng xã hội, nhắn tin</td><td><code>[liên kết liên lạc đã bị ẩn]</code></td></tr>
+</table>
+<ul>
+  <li>Xử lý <b>22 cách lách</b>: chèn dấu, đầu +84, viết số bằng chữ tiếng Việt, tiếng Trung (kể cả <code>幺</code>), pinyin, tiếng Anh, ký tự Unicode, ký tự vô hình, tách số ra nhiều tin, viết ngược, link, Base64, đặt số trong hồ sơ…</li>
+  <li>Không che nhầm ngày, giờ, tiền, điểm, nội dung bài học. Tỷ lệ che nhầm phải ≤ 1%.</li>
+  <li>Đố mẹo và tên Facebook thật chỉ được gắn cờ cho Chủ trung tâm. Vi phạm 3 lần trong 7 ngày thì báo Chủ trung tâm.</li>
+</ul>
+<div class="box warn"><b>Rủi ro chấp nhận:</b> đọc số qua mic hoặc giơ giấy trước camera trong cuộc gọi video thì hệ thống không chặn được. Xử lý bằng điều khoản không lôi kéo học viên trong hợp đồng giáo viên.</div>
+
+<h2>6. Dữ liệu, bảo mật, vận hành</h2>
+<h3>Thời hạn lưu <span class="tag">đã chốt: 12 tháng</span></h3>
+<table>
+  <tr><th style="width:45%">Dữ liệu</th><th>Thời hạn và xử lý</th></tr>
+  <tr><td>Tin nhắn, ảnh, file trong chat</td><td>12 tháng kể từ khi gửi, rồi xóa. Lịch sử chat cũ hơn 12 tháng sẽ mất.</td></tr>
+  <tr><td>Audit log, lead không đăng ký</td><td>12 tháng, rồi xóa.</td></tr>
+  <tr><td>Hồ sơ học viên, giáo viên đã nghỉ</td><td>12 tháng sau khi nghỉ, rồi ẩn danh.</td></tr>
+  <tr><td>Học phí, hóa đơn, lương</td><td><b>10 năm</b> theo luật kế toán (ngoại lệ của quy tắc 12 tháng).</td></tr>
+  <tr><td>Nhật ký ứng dụng, file Excel đã nhập, bản sao lưu</td><td>30 ngày.</td></tr>
+</table>
+<h3>Bảo mật</h3>
+<ul>
+  <li>Phân quyền kiểm tra ở server cho mọi request. Mọi trang phải đăng nhập, có <code>noindex</code>, trừ đường webhook SePay.</li>
+  <li>HTTPS, mật khẩu băm argon2, 2FA cho admin. File chỉ tải qua link tạm 5 phút. Bản gốc tin nhắn mã hóa AES-256-GCM.</li>
+  <li>Video tự host (LiveKit), không qua bên thứ ba.</li>
+  <li>Sao lưu hằng ngày, mã hóa, đặt ngoài VPS. Mất tối đa 24 giờ dữ liệu, khôi phục trong 4 giờ, thử khôi phục mỗi quý.</li>
+  <li>Người dùng được xem, sửa, xóa dữ liệu của mình. Khi lộ dữ liệu, báo cơ quan chức năng trong 72 giờ.</li>
+</ul>
+<h3>Giám sát</h3>
+<ul>
+  <li>Không gửi cảnh báo ra ngoài (đã chốt). Chủ trung tâm xem ô <b>"Tình trạng hệ thống"</b> xanh, vàng, đỏ trên trang chủ: ổ đĩa, RAM, CPU, sao lưu, SePay, nhắc học phí, hóa đơn lỗi, HTTPS.</li>
+  <li>Ghi lỗi tập trung đã lọc dữ liệu cá nhân. LiveKit bị giới hạn 2 vCPU để không làm nghẽn web và thanh toán.</li>
+</ul>
+<div class="box warn"><b>Hạn chế đã chấp nhận:</b> nếu web sập hẳn thì không ai được báo cho đến khi có người mở web.</div>
+
+<h2>7. Công nghệ và hạ tầng</h2>
+<table>
+  <tr><th style="width:28%">Thành phần</th><th>Lựa chọn</th></tr>
+  <tr><td>Web</td><td>Next.js (TypeScript), Tailwind, shadcn/ui, PWA, giao diện tiếng Việt, màn hình từ 360px</td></tr>
+  <tr><td>Dữ liệu</td><td>PostgreSQL + Prisma, Redis, MinIO (lưu file)</td></tr>
+  <tr><td>Realtime, video</td><td>Socket.IO; LiveKit tự host có TURN, simulcast, tối đa 9 ô video, tối đa 2 lớp gọi cùng lúc</td></tr>
+  <tr><td>Thanh toán, hóa đơn</td><td>VietQR + SePay; adapter nhà cung cấp hóa đơn điện tử</td></tr>
+  <tr><td>Triển khai</td><td>Docker Compose + Caddy (HTTPS) trên VPS 4 vCPU, 8GB RAM, băng thông từ 300 Mbps</td></tr>
+</table>
+
+<h2>8. Lộ trình</h2>
+<ol>
+  <li><b>Nền tảng:</b> đăng nhập, phân quyền, 2FA, audit log, đưa lên VPS thử nghiệm, giám sát.</li>
+  <li><b>Quản lý lõi:</b> lớp, lịch, nghỉ lễ, điểm danh, học phí + SePay + nhắc tự động, học bù, chuyển lớp, bảo lưu, tài liệu, nhập dữ liệu. <b>Xong bước này trung tâm chạy thật được.</b></li>
+  <li><b>2B:</b> tuyển sinh và hóa đơn điện tử.</li>
+  <li>Kết bạn, chat văn bản, bộ che thông tin liên lạc.</li>
+  <li>Gọi video, thông báo đẩy, PWA.</li>
+  <li>Quét ảnh và file (OCR, QR).</li>
+  <li>Điểm số, lương, báo cáo, xuất Excel, dọn dữ liệu theo hạn 12 tháng.</li>
+</ol>
+<p class="small">Để sau, chưa cam kết: học viên đánh giá giáo viên, chứng nhận hoàn thành khóa, lương có thưởng/khấu trừ/thuế TNCN. Không làm: tài khoản phụ huynh.</p>
+
+<h2>9. Quyết định đã chốt và việc còn mở</h2>
+<div class="box ok">
+<b>Đã chốt:</b> không có tài khoản phụ huynh · thanh toán VietQR + SePay · đã có tài khoản ngân hàng riêng · chạy trên VPS · lưu dữ liệu 12 tháng (trừ chứng từ tài chính) · cần hóa đơn điện tử · dùng quy định học vụ mặc định · không gửi cảnh báo kỹ thuật ra ngoài · chỉ admin tạo lớp · không có tin nhắn thoại.
+</div>
+<table>
+  <tr><th style="width:55%">Còn mở</th><th>Cần trước khi</th></tr>
+  <tr><td>Nhà cung cấp VPS, tên miền, nơi lưu bản sao lưu ngoài VPS</td><td>Đưa bản thử nghiệm lên mạng</td></tr>
+  <tr><td>Gói SePay</td><td>Bật thanh toán thật (trước đó dùng webhook giả lập)</td></tr>
+  <tr><td>Nhà cung cấp, mẫu, ký hiệu, thuế suất hóa đơn điện tử (kế toán chốt)</td><td>Giai đoạn 2B</td></tr>
+  <tr><td>Rà pháp lý việc lưu 12 tháng và căn cứ pháp lý</td><td>Đưa vào dùng chính thức</td></tr>
+</table>
+<p class="small"><b>Chưa kiểm chứng:</b> Luật Bảo vệ dữ liệu cá nhân 2025 (hiệu lực 1/1/2026) và yêu cầu hóa đơn điện tử theo Nghị định 123/2020 được nêu theo hiểu biết hiện có, cần người có chuyên môn pháp lý và kế toán xác nhận. Chi tiết kỹ thuật của SePay cần đối chiếu tài liệu chính thức khi triển khai.</p>
+
+</body>
+</html>

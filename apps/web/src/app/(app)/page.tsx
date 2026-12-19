@@ -20,6 +20,7 @@ import {
   GraduationCap,
   ChevronRight,
   MessagesSquare,
+  Presentation,
   ShieldCheck,
   UserRoundCheck,
   Users,
@@ -111,12 +112,18 @@ async function Home() {
       {health !== null ? <SystemHealthTile report={health} /> : null}
 
       {consentWaiting !== null ? (
-        <div className="mt-8 grid gap-4 md:grid-cols-3">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
           <AdminTile
             href="/quan-tri/hoc-vien"
             icon={<GraduationCap className="size-5" aria-hidden />}
             title="Học viên"
             body="Hồ sơ, trạng thái học, liên lạc."
+          />
+          <AdminTile
+            href="/quan-tri/giao-vien"
+            icon={<Presentation className="size-5" aria-hidden />}
+            title="Giáo viên"
+            body="Hồ sơ, bằng cấp, hợp đồng."
           />
           <AdminTile
             href="/quan-tri/tai-khoan"

@@ -3,8 +3,8 @@
  *      khoản HV kèm hồ sơ tối thiểu: ngày sinh, phụ huynh (bắt buộc nếu dưới 18 tuổi). Người khác vào thì 404.
  * [EN] The "Create account" page (3A, G1-11). Owners create any role; staff create teachers and students only (decided
  *      17/12/2026). Student accounts come with a minimal profile: birth date and a guardian (required under 18). Anyone
- *      else gets a 404.
- * @req 3A, 3B, 7, 10
+ *      else gets a 404. G2-02: tài khoản GV tạo kèm hồ sơ GV; `?vai-tro=giao-vien` chọn sẵn vai trò.
+ * @req 3A, 3B, 3C, 7, 10
  */
 import { accountFormOptions, accountsRuntime } from "@ttt/domain/accounts";
 import { ArrowLeft } from "lucide-react";
@@ -23,20 +23,33 @@ const VN_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" 
  * [VI] Trang tạo tài khoản. / [EN] The create-account page.
  * @req 3A, 10
  */
-export default function CreateAccountPage() {
+export default function CreateAccountPage({
+  searchParams,
+}: PageProps<"/quan-tri/tai-khoan/tao-moi">) {
   return (
     <Suspense fallback={<CreateSkeleton />}>
-      <CreateScreen />
+      <CreateScreen searchParams={searchParams} />
     </Suspense>
   );
 }
+
+// [VI] Tham số `vai-tro` chọn sẵn vai trò (G2-02: nút "Thêm giáo viên"). / [EN] The `vai-tro` parameter preselects a
+//      role (G2-02: the "Add teacher" button).
+const ROLE_PARAM = { "giao-vien": "TEACHER", "hoc-vien": "STUDENT", "giao-vu": "STAFF" } as const;
 
 /**
  * [VI] Đọc phiên và lựa chọn của form. / [EN] Reads the session and the form choices.
  * @req 3A, 7
  */
-async function CreateScreen() {
+async function CreateScreen({
+  searchParams,
+}: Pick<PageProps<"/quan-tri/tai-khoan/tao-moi">, "searchParams">) {
   const session = await requireSession();
+  const roleParam = (await searchParams)["vai-tro"];
+  const initialRole =
+    typeof roleParam === "string" && roleParam in ROLE_PARAM
+      ? ROLE_PARAM[roleParam as keyof typeof ROLE_PARAM]
+      : undefined;
   const options = await accountFormOptions(await accountsRuntime(), session);
   if (!options.ok) notFound();
   // [VI] Ngày hôm nay theo giờ VN, để tính tuổi trên form. / [EN] Today in VN time, for the age shown on the form.
@@ -57,7 +70,12 @@ async function CreateScreen() {
         đầu.
       </p>
 
-      <CreateAccountForm roles={options.roles} branches={options.branches} today={today} />
+      <CreateAccountForm
+        roles={options.roles}
+        branches={options.branches}
+        today={today}
+        initialRole={initialRole}
+      />
     </div>
   );
 }

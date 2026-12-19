@@ -67,6 +67,23 @@ export const RULES = {
     // [VI] Giáo vụ xem hồ sơ GV nhưng không xem lương (payroll.view). / [EN] Staff see profiles but not pay (payroll.view).
     roles: { OWNER: ALWAYS, STAFF: ALWAYS, TEACHER: OWN },
   },
+  // [VI] G2-02: sửa hồ sơ GV, bằng cấp, đổi trạng thái (nghỉ việc / quay lại). / [EN] G2-02: edit teacher profiles,
+  //      qualifications, change status (left / back).
+  "teacher.manage": { enforcedBy: "G2-02", roles: ADMINS },
+  // [VI] Chốt (tạm) 19/12/2026: file hợp đồng thường ghi mức lương, nên chỉ Chủ TT tải lên và mở; GV mở hợp đồng của
+  //      mình. Giáo vụ chỉ thấy tình trạng hợp đồng (loại, ngày, có cam kết), không thấy file. Mỗi lần mở ghi audit.
+  // [EN] Decided (provisional) 19/12/2026: contract files usually state pay, so only owners upload and open them;
+  //      teachers open their own. Staff only see the contract status (kind, dates, clause), never the file. Every
+  //      opening is audited.
+  "teacher.viewContract": {
+    enforcedBy: "G2-02",
+    roles: { OWNER: { audit: true }, TEACHER: { when: own, audit: true } },
+  },
+  "teacher.manageContract": { enforcedBy: "G2-02", roles: { OWNER: { audit: true } } },
+  // [VI] Mức lương theo giờ/buổi (3C): Chủ TT xem và đặt, GV xem của mình, Giáo vụ không (ma trận mục 7).
+  // [EN] Pay rate per hour/session (3C): owners see and set it, teachers see their own, staff never (section 7).
+  "teacher.viewPayRate": { enforcedBy: "G2-02", roles: { OWNER: ALWAYS, TEACHER: OWN } },
+  "teacher.setPayRate": { enforcedBy: "G2-02", roles: { OWNER: { audit: true } } },
   "teacher.viewPublicProfile": {
     enforcedBy: "G2-02",
     roles: {

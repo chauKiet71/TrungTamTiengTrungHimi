@@ -7,11 +7,13 @@
  */
 import { stripAccents } from "@ttt/shared";
 
+// [VI] G2-02 chuyển luật file giấy tờ và ngày/SĐT VN vào kernel để module GV dùng chung; giữ export cũ ở đây.
+// [EN] G2-02 moved the document-file and VN date/phone rules into the kernel for the teachers module; old exports stay.
+export { MAX_SCAN_BYTES, SCAN_EXTENSION, sniffScanType, type ScanType } from "../kernel/documents";
+export { normalizeVnPhone, parseIsoDate, vnToday } from "../kernel/vn";
+
 /** [VI] Dưới tuổi này cần phụ huynh đồng ý. / [EN] Below this age, parental consent is required. */
 export const ADULT_AGE = 18;
-
-/** [VI] Dung lượng tối đa của file scan. / [EN] Maximum scan file size. */
-export const MAX_SCAN_BYTES = 10 * 1024 * 1024;
 
 /** [VI] Phiếu ký quá chừng này ngày thì không nhận. / [EN] Forms signed longer ago than this are refused. */
 export const MAX_FORM_AGE_DAYS = 365;
@@ -29,17 +31,6 @@ export const CONSENT_CODES_PER_DAY = 5;
 export const CONSENT_CODE_ATTEMPTS = 5;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-/**
- * [VI] Ngày hôm nay ở Việt Nam (UTC+7, không đổi giờ), dạng nửa đêm UTC như cột `@db.Date`.
- * [EN] Today's date in Vietnam (UTC+7, no DST), as UTC midnight like a `@db.Date` column.
- * @req 3A
- */
-export function vnToday(now: Date): Date {
-  const local = new Date(now.getTime() + VN_OFFSET_MS);
-  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
-}
 
 /**
  * [VI] Số tuổi tròn vào một ngày (cả hai là nửa đêm UTC). Sinh 29/2 thì năm không nhuận tròn tuổi vào 1/3.
@@ -67,57 +58,12 @@ export function adultCutoff(today: Date): Date {
 }
 
 /**
- * [VI] Đọc chuỗi `YYYY-MM-DD` thành ngày (nửa đêm UTC); sai dạng hoặc ngày không có thật thì null.
- * [EN] Parses `YYYY-MM-DD` into a date (UTC midnight); malformed or impossible dates give null.
- * @req 3A
- */
-export function parseIsoDate(text: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!match) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
-}
-
-/**
  * [VI] Ngày ký phiếu hợp lệ: không ở tương lai, không quá 1 năm. / [EN] Valid signing date: not future, ≤ 1 year old.
  * @req 3A
  */
 export function isAcceptableSigningDate(signedOn: Date, today: Date): boolean {
   const days = (today.getTime() - signedOn.getTime()) / DAY_MS;
   return days >= 0 && days <= MAX_FORM_AGE_DAYS;
-}
-
-/** [VI] Loại file scan nhận được. / [EN] Accepted scan file types. */
-export type ScanType = "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
-
-/** [VI] Đuôi file theo loại. / [EN] File extension per type. */
-export const SCAN_EXTENSION: Record<ScanType, string> = {
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
-
-const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0) =>
-  signature.every((byte, index) => bytes[offset + index] === byte);
-
-/**
- * [VI] Nhận loại file theo các byte đầu (PDF, JPEG, PNG, WebP). Đuôi file hay loại trình duyệt gửi đều có thể giả.
- * [EN] Detects the file type from its first bytes (PDF, JPEG, PNG, WebP). Extensions and browser-sent types can lie.
- * @req 3A, 9
- */
-export function sniffScanType(bytes: Uint8Array): ScanType | null {
-  if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) return "application/pdf";
-  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
-  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
-  if (
-    startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
-    startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)
-  ) {
-    return "image/webp";
-  }
-  return null;
 }
 
 /**
@@ -144,20 +90,6 @@ export const MAX_STUDENT_AGE = 99;
 export function isPlausibleBirthDate(dateOfBirth: Date, today: Date): boolean {
   const age = ageOn(dateOfBirth, today);
   return dateOfBirth <= today && age >= MIN_STUDENT_AGE && age <= MAX_STUDENT_AGE;
-}
-
-/**
- * [VI] Chuẩn hóa số di động Việt Nam về dạng 10 số bắt đầu bằng 0: bỏ khoảng trắng, chấm, gạch; +84/84 thành 0.
- *      Không hợp lệ thì trả null. "+84 90 123 4567" → "0901234567".
- * [EN] Normalises a Vietnamese mobile number to 10 digits starting with 0: drops spaces, dots, dashes; +84/84 becomes 0.
- *      Returns null when invalid. "+84 90 123 4567" → "0901234567".
- * @req 3A, 3B
- */
-export function normalizeVnPhone(raw: string): string | null {
-  let digits = raw.replace(/[\s.()-]/g, "");
-  if (digits.startsWith("+84")) digits = `0${digits.slice(3)}`;
-  else if (/^84\d{9}$/.test(digits)) digits = `0${digits.slice(2)}`;
-  return /^0[35789]\d{8}$/.test(digits) ? digits : null;
 }
 
 /** [VI] Quan hệ gợi ý trong form. / [EN] Relationships suggested in the form. */

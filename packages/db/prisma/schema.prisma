@@ -3,12 +3,14 @@
 //      Thời điểm lưu UTC (timestamptz). Ngày sinh lưu kiểu date. Khóa chính UUIDv7 để sắp theo thời gian.
 //      G1-15 thêm phần giám sát (chủ `ops`): nhịp chạy tác vụ và sổ lỗi.
 //      G2-01 thêm cột tìm không dấu `searchName` (trigger trong DB điền) cho HV và tài khoản, lý do đổi trạng thái HV.
+//      G2-02 thêm bằng cấp, hợp đồng (file S3) và mức lương của GV, cột tìm không dấu cho GV.
 // [EN] Core schema (G1-04): accounts, roles, branches, students, guardians, parental consent,
 //      teachers, audit log, event outbox. Every model has exactly one owning module, see src/model-owner.ts (ADR-0002).
 //      Instants are stored as UTC timestamptz. Birth dates use date. UUIDv7 primary keys sort by time.
 //      G1-15 adds monitoring (owner `ops`): job heartbeats and the error log.
 //      G2-01 adds the accent-free `searchName` column (filled by a DB trigger) on students and accounts, and the
 //      student status change reason.
+//      G2-02 adds teacher qualifications, contracts (S3 files) and pay rates, plus the accent-free teacher search column.
 // @req 2, 3A, 3B, 3C, 3M, 8.1, 9.1 — ADR-0002, ADR-0003
 
 generator client {
@@ -324,26 +326,121 @@ model ParentalConsent {
 
 // ───────────── teachers ─────────────
 
-/// [VI] Hồ sơ GV (3C). Bằng cấp, hợp đồng, mức lương thêm ở G2. leftAt là mốc 12 tháng ẩn danh hóa (8.1).
-/// [EN] Teacher profile (3C). Qualifications, contracts and pay rates arrive in G2. leftAt starts the 12-month clock (8.1).
+/// [VI] Hồ sơ GV (3C, G2-02). leftAt là mốc 12 tháng ẩn danh hóa (8.1). Giáo vụ xem hồ sơ nhưng không xem lương
+///      (TeacherPayRate) và không mở file hợp đồng (TeacherContract), vì hợp đồng thường ghi mức lương.
+/// [EN] Teacher profile (3C, G2-02). leftAt starts the 12-month anonymisation clock (8.1). Staff see the profile but
+///      never pay (TeacherPayRate) and never open contract files (TeacherContract), since contracts usually state pay.
 model Teacher {
   id             String        @id @default(uuid(7)) @db.Uuid
   userId         String        @unique @db.Uuid
   branchId       String        @db.Uuid
   fullName       String
+  /// [VI] Họ tên bỏ dấu, chữ thường (G2-02). Trigger trong DB tự điền. / [EN] Accent-free lower-case name (G2-02). Filled by a DB trigger.
+  searchName     String        @default("")
   phone          String?
   email          String?
-  specialization String?
+  specialization String?       @db.VarChar(200)
+  /// [VI] Ngày bắt đầu làm ở trung tâm. / [EN] First working day at the centre.
+  startedOn      DateTime?     @db.Date
   status         TeacherStatus @default(ACTIVE)
   leftAt         DateTime?     @db.Timestamptz(3)
   anonymizedAt   DateTime?     @db.Timestamptz(3)
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch         Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  qualifications TeacherQualification[]
+  contracts      TeacherContract[]
+  payRates       TeacherPayRate[]
 
   @@index([branchId])
+  @@index([searchName])
+  @@index([status])
+}
+
+/// [VI] Loại bằng cấp, chứng chỉ (3C). / [EN] Qualification kind (3C).
+enum QualificationKind {
+  HSK
+  HSKK
+  DEGREE
+  TEACHING
+  OTHER
+}
+
+/// [VI] Bằng cấp, chứng chỉ của GV (3C, G2-02). File scan không bắt buộc, nằm trong kho S3 riêng tư.
+/// [EN] A teacher qualification or certificate (3C, G2-02). The scan is optional and lives in the private S3 store.
+model TeacherQualification {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  teacherId   String            @db.Uuid
+  kind        QualificationKind
+  title       String            @db.VarChar(120)
+  /// [VI] Cấp độ hoặc điểm, ví dụ "HSK 6", "Cao cấp", "268/300". / [EN] Level or score, e.g. "HSK 6", "Advanced", "268/300".
+  level       String?           @db.VarChar(60)
+  issuer      String?           @db.VarChar(120)
+  issuedOn    DateTime?         @db.Date
+  expiresOn   DateTime?         @db.Date
+  fileKey     String?
+  createdById String?           @db.Uuid
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId])
+}
+
+/// [VI] Loại hợp đồng GV. / [EN] Teacher contract kind.
+enum ContractKind {
+  FULL_TIME
+  PART_TIME
+  COLLABORATOR
+}
+
+/// [VI] Bản hợp đồng GV (3C, G2-02). Chỉ lưu khi Chủ TT xác nhận hợp đồng có điều khoản không lôi kéo HV và không trao
+///      đổi liên lạc riêng (mục 1). Chỉ thêm, không sửa: hợp đồng mới thay hợp đồng cũ, lịch sử còn nguyên.
+/// [EN] A teacher contract copy (3C, G2-02). Saved only once the owner confirms it has the no-poaching and no
+///      private-contact clause (section 1). Append-only: a new contract supersedes the old one, history stays.
+model TeacherContract {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  teacherId       String       @db.Uuid
+  kind            ContractKind
+  startsOn        DateTime     @db.Date
+  endsOn          DateTime?    @db.Date
+  nonSolicitation Boolean
+  fileKey         String
+  note            String?      @db.VarChar(300)
+  createdById     String?      @db.Uuid
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, startsOn])
+}
+
+/// [VI] Tính lương theo giờ hay theo buổi (3C). / [EN] Pay per hour or per session (3C).
+enum PayUnit {
+  HOUR
+  SESSION
+}
+
+/// [VI] Mức lương GV (3C, 3J, G2-02). Chỉ Chủ TT xem và đặt; GV xem của mình. Mỗi mức có ngày áp dụng; mức đang dùng là
+///      mức có ngày áp dụng gần nhất không sau hôm nay. Bảng lương (G6-02) đọc theo ngày dạy.
+/// [EN] Teacher pay rate (3C, 3J, G2-02). Only the owner sees and sets it; teachers see their own. Each rate has an
+///      effective date; the current rate is the latest one not after today. Payroll (G6-02) looks it up by lesson date.
+model TeacherPayRate {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  teacherId     String   @db.Uuid
+  unit          PayUnit
+  amountVnd     Int
+  effectiveFrom DateTime @db.Date
+  note          String?  @db.VarChar(200)
+  createdById   String?  @db.Uuid
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, effectiveFrom])
 }
 
 // ───────────── audit ─────────────

@@ -618,14 +618,15 @@ export function activateAfterParentalConsent(db: AccountsDb, userId: string): Pr
 }
 
 /**
- * [VI] Gọi từ module students khi HV nghỉ học hoặc hoàn thành (G2-01), trong cùng transaction: vô hiệu tài khoản và
- *      thu hồi mọi phiên, nên HV bị đăng xuất ngay (bảng vòng đời mục 5). Trả true nếu có đổi.
- * [EN] Called by the students module when a student drops out or completes (G2-01), inside the same transaction:
- *      deactivates the account and revokes every session, so the student is signed out at once (lifecycle table,
- *      section 5). Returns true if it changed.
- * @req 3B, 5
+ * [VI] Gọi từ module students khi HV nghỉ học hoặc hoàn thành (G2-01), và từ module teachers khi GV nghỉ việc (G2-02),
+ *      trong cùng transaction: vô hiệu tài khoản và thu hồi mọi phiên, nên người đó bị đăng xuất ngay (bảng vòng đời
+ *      mục 5). Trả true nếu có đổi.
+ * [EN] Called by the students module when a student drops out or completes (G2-01), and by the teachers module when a
+ *      teacher leaves (G2-02), inside the same transaction: deactivates the account and revokes every session, so the
+ *      person is signed out at once (lifecycle table, section 5). Returns true if it changed.
+ * @req 3B, 3C, 5
  */
-export async function deactivateStudentAccount(
+export async function deactivateMemberAccount(
   db: AccountsDb,
   userId: string,
   now: Date,
@@ -636,13 +637,13 @@ export async function deactivateStudentAccount(
 }
 
 /**
- * [VI] Gọi từ module students khi HV đã nghỉ/hoàn thành quay lại học (G2-01): mở lại tài khoản. HV dưới 18 chưa có
- *      đồng ý của phụ huynh thì về "chờ đồng ý", không thành "hoạt động". Trả true nếu có đổi.
- * [EN] Called by the students module when a dropped/completed student comes back (G2-01): reopens the account. A minor
- *      without parental consent returns to "awaiting consent", never "active". Returns true if it changed.
- * @req 3A, 3B, 5
+ * [VI] Gọi khi HV đã nghỉ/hoàn thành quay lại học (G2-01) hoặc GV quay lại làm (G2-02): mở lại tài khoản. HV dưới 18
+ *      chưa có đồng ý của phụ huynh thì về "chờ đồng ý", không thành "hoạt động". Trả true nếu có đổi.
+ * [EN] Called when a dropped/completed student comes back (G2-01) or a teacher returns (G2-02): reopens the account. A
+ *      minor without parental consent returns to "awaiting consent", never "active". Returns true if it changed.
+ * @req 3A, 3B, 3C, 5
  */
-export function reactivateStudentAccount(
+export function reactivateMemberAccount(
   db: AccountsDb,
   userId: string,
   awaitingConsent: boolean,
@@ -651,9 +652,9 @@ export function reactivateStudentAccount(
 }
 
 /**
- * [VI] Đổi tên hiển thị của tài khoản theo họ tên mới trên hồ sơ HV (G2-01). / [EN] Renames the account to match the
- *      student's edited full name (G2-01).
- * @req 3B
+ * [VI] Đổi tên hiển thị của tài khoản theo họ tên mới trên hồ sơ HV (G2-01) hoặc GV (G2-02). / [EN] Renames the
+ *      account to match the edited student (G2-01) or teacher (G2-02) full name.
+ * @req 3B, 3C
  */
 export function renameAccount(db: AccountsDb, userId: string, displayName: string): Promise<void> {
   return repo.updateDisplayName(db, userId, displayName);
@@ -679,4 +680,28 @@ export async function accountSummaries(
   if (userIds.length === 0) return new Map();
   const rows = await repo.findAccountStatuses(db, userIds);
   return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** [VI] Tài khoản theo vai trò, kèm cơ sở của vai trò đó. / [EN] An account by role, with that role's branch. */
+export interface RoleAccountSummary extends AccountSummary {
+  branchId: string | null;
+}
+
+/**
+ * [VI] Các tài khoản còn dùng được (chưa vô hiệu) có một vai trò, trừ các id cho trước. Module teachers dùng để tìm tài
+ *      khoản GV chưa có hồ sơ (tạo trước G2-02 hoặc bằng lệnh) (G2-02).
+ * [EN] Usable (not deactivated) accounts holding a role, except the given ids. The teachers module uses it to find
+ *      teacher accounts with no profile (made before G2-02 or by a script) (G2-02).
+ * @req 3C
+ */
+export async function accountsWithRole(
+  db: AccountsDb,
+  role: Role,
+  exceptIds: readonly string[],
+): Promise<RoleAccountSummary[]> {
+  const rows = await repo.findAccountsWithRole(db, role, exceptIds);
+  return rows.map(({ roleGrants, ...row }) => ({
+    ...row,
+    branchId: roleGrants[0]?.branchId ?? null,
+  }));
 }

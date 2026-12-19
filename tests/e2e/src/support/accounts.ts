@@ -209,9 +209,9 @@ async function deleteScans(keys: string[]): Promise<void> {
 }
 
 /**
- * [VI] Xóa mọi dữ liệu thử: tài khoản "e2e-", hồ sơ HV của họ, đồng ý phụ huynh và file scan. Audit log giữ nguyên
+ * [VI] Xóa mọi dữ liệu thử: tài khoản "e2e-", hồ sơ HV/GV của họ, đồng ý phụ huynh và mọi file đã tải lên. Audit log giữ nguyên
  *      (chỉ ghi thêm, mục 9). Trả số tài khoản đã xóa.
- * [EN] Deletes all test data: "e2e-" accounts, their student records, parental consents and scan files. The audit log
+ * [EN] Deletes all test data: "e2e-" accounts, their student/teacher records, parental consents and uploaded files. The audit log
  *      stays (append-only, section 9). Returns how many accounts were deleted.
  * @req 13
  */
@@ -237,6 +237,24 @@ export async function deleteTestData(): Promise<number> {
   );
   await db.parentalConsent.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.student.deleteMany({ where: { id: { in: studentIds } } });
+  // [VI] G2-02: hồ sơ GV chặn xóa tài khoản (Restrict); xóa file bằng cấp/hợp đồng rồi xóa hồ sơ (bảng con xóa theo).
+  // [EN] G2-02: teacher profiles block account deletion (Restrict); delete qualification/contract files, then the
+  //      profile (child tables cascade).
+  const teachers = await db.teacher.findMany({
+    where: { userId: { in: userIds } },
+    select: {
+      id: true,
+      qualifications: { select: { fileKey: true } },
+      contracts: { select: { fileKey: true } },
+    },
+  });
+  await deleteScans(
+    teachers.flatMap((teacher) => [
+      ...teacher.qualifications.flatMap((item) => (item.fileKey ? [item.fileKey] : [])),
+      ...teacher.contracts.map((item) => item.fileKey),
+    ]),
+  );
+  await db.teacher.deleteMany({ where: { id: { in: teachers.map((teacher) => teacher.id) } } });
   const deleted = await db.user.deleteMany({ where: { id: { in: userIds } } });
   return deleted.count;
 }

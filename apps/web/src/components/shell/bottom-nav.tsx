@@ -1,6 +1,7 @@
 /**
  * [VI] Thanh dưới đáy trên điện thoại và máy tính bảng (dưới 1024px), nơi GV và HV dùng nhiều nhất: tối đa 5 nút to
- *      (cao 64px, dễ bấm bằng ngón cái), có chữ dưới biểu tượng. Quá 5 mục thì nút cuối là "Thêm" mở danh sách còn lại.
+ *      (cao 64px, dễ bấm bằng ngón cái), có chữ dưới biểu tượng. Quá 5 mục thì nút "Thêm" mở các mục giữa, còn "Tôi"
+ *      vẫn ở cuối thanh (G2-02).
  *      Chừa chỗ cho thanh điều hướng của iPhone (safe area).
  * [EN] Bottom bar on phones and tablets (under 1024px), where teachers and students spend most time: up to 5 large
  *      buttons (64px tall, thumb friendly) with a label under each icon. Over 5 items, the last button is "More" and
@@ -15,7 +16,7 @@ import { Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { isActive, navFor, splitForBottomNav } from "@/lib/navigation";
+import { isActive, navFor, splitForBottomNav, type NavItem } from "@/lib/navigation";
 
 const ITEM =
   "flex min-h-16 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium transition-colors duration-150";
@@ -27,7 +28,7 @@ const ITEM =
 export function BottomNav({ roles }: { roles: readonly Role[] }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
-  const { shown, more } = splitForBottomNav(navFor(roles));
+  const { shown, more, last } = splitForBottomNav(navFor(roles));
   const moreActive = more.some((item) => isActive(pathname, item.href));
 
   return (
@@ -36,28 +37,9 @@ export function BottomNav({ roles }: { roles: readonly Role[] }) {
       className="fixed inset-x-0 bottom-0 z-(--z-nav) border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       <ul className="mx-auto flex max-w-xl">
-        {shown.map(({ href, label, icon: Icon }) => {
-          const active = isActive(pathname, href);
-          return (
-            <li key={href} className="flex flex-1">
-              <Link
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={cx(ITEM, active ? "text-brand" : "text-muted hover:text-ink")}
-              >
-                <span
-                  className={cx(
-                    "grid h-7 w-12 place-items-center rounded-full transition-colors duration-150",
-                    active && "bg-brand-soft",
-                  )}
-                >
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                {label}
-              </Link>
-            </li>
-          );
-        })}
+        {shown.map((item) => (
+          <NavButton key={item.href} item={item} pathname={pathname} />
+        ))}
         {more.length > 0 ? (
           <li className="flex flex-1">
             <button
@@ -78,6 +60,7 @@ export function BottomNav({ roles }: { roles: readonly Role[] }) {
             </button>
           </li>
         ) : null}
+        {last ? <NavButton item={last} pathname={pathname} /> : null}
       </ul>
       <Dialog
         open={moreOpen}
@@ -105,5 +88,32 @@ export function BottomNav({ roles }: { roles: readonly Role[] }) {
         </ul>
       </Dialog>
     </nav>
+  );
+}
+
+/**
+ * [VI] Một nút trên thanh dưới đáy. / [EN] One bottom bar button.
+ */
+function NavButton({ item, pathname }: { item: NavItem; pathname: string }) {
+  const { href, label, icon: Icon } = item;
+  const active = isActive(pathname, href);
+  return (
+    <li className="flex flex-1">
+      <Link
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={cx(ITEM, active ? "text-brand" : "text-muted hover:text-ink")}
+      >
+        <span
+          className={cx(
+            "grid h-7 w-12 place-items-center rounded-full transition-colors duration-150",
+            active && "bg-brand-soft",
+          )}
+        >
+          <Icon className="size-5" aria-hidden />
+        </span>
+        {label}
+      </Link>
+    </li>
   );
 }

@@ -83,6 +83,7 @@ export function CreateAccountForm(props: {
   roles: RoleKey[];
   branches: BranchOption[];
   today: string;
+  initialRole?: RoleKey;
 }) {
   const [round, setRound] = useState(0);
   return (
@@ -103,19 +104,27 @@ function CreateRound({
   roles,
   branches,
   today,
+  initialRole,
   onAnother,
 }: {
   roles: RoleKey[];
   branches: BranchOption[];
   today: string;
+  initialRole?: RoleKey;
   onAnother: () => void;
 }) {
   const [state, formAction, pending] = useActionState<CreateAccountState, FormData>(
     createAccountAction,
     { attempt: 0 },
   );
+  // [VI] G2-02: trang GV mở form với `?vai-tro=giao-vien` để chọn sẵn GV. / [EN] G2-02: the teacher page opens the
+  //      form with `?vai-tro=giao-vien` to preselect the teacher role.
   const [role, setRole] = useState<RoleKey>(
-    roles.includes("STUDENT") ? "STUDENT" : (roles[0] ?? "TEACHER"),
+    initialRole && roles.includes(initialRole)
+      ? initialRole
+      : roles.includes("STUDENT")
+        ? "STUDENT"
+        : (roles[0] ?? "TEACHER"),
   );
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
@@ -587,6 +596,15 @@ function CreatedPanel({ created, onAnother }: { created: CreatedAccount; onAnoth
       ) : null}
 
       <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:flex-wrap">
+        {created.teacherId ? (
+          <Link
+            href={`/quan-tri/giao-vien/${created.teacherId}`}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-ctl bg-primary px-4 text-[15px] font-semibold text-primary-fg transition-opacity duration-150 hover:opacity-90"
+          >
+            <Presentation className="size-5" aria-hidden />
+            Hoàn thiện hồ sơ GV
+          </Link>
+        ) : null}
         {created.pendingConsent ? (
           <Link
             href="/quan-tri/dong-y-phu-huynh"
@@ -598,7 +616,7 @@ function CreatedPanel({ created, onAnother }: { created: CreatedAccount; onAnoth
         ) : null}
         <Button
           type="button"
-          variant={created.pendingConsent ? "secondary" : "primary"}
+          variant={created.pendingConsent || created.teacherId ? "secondary" : "primary"}
           onClick={onAnother}
         >
           <UserPlus className="size-5" aria-hidden />

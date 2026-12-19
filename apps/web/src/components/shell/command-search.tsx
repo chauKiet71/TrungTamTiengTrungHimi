@@ -11,7 +11,7 @@
 "use client";
 import type { Role } from "@ttt/shared";
 import { CommandPalette, type CommandItem } from "@ttt/ui";
-import { GraduationCap, Search, UserRound } from "lucide-react";
+import { GraduationCap, Presentation, Search, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { commandsFor, THEME_COMMANDS } from "@/lib/navigation";
@@ -30,10 +30,12 @@ function isOpenShortcut(event: KeyboardEvent): boolean {
   return !(target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
+const ICONS = { student: GraduationCap, teacher: Presentation, account: UserRound } as const;
+
 /** [VI] Tìm trên máy chủ, gắn biểu tượng ở trình duyệt. / [EN] Server search, icons attached in the browser. */
 async function remoteSearch(query: string): Promise<CommandItem[]> {
   const rows = await quickSearchAction(query);
-  return rows.map((row) => ({ ...row, icon: row.kind === "student" ? GraduationCap : UserRound }));
+  return rows.map((row) => ({ ...row, icon: ICONS[row.kind] }));
 }
 
 /**

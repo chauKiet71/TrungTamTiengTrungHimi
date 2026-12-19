@@ -292,13 +292,15 @@ export async function insertPreparedAccount(
 export type CreateAccountResult =
   | { ok: true; userId: string; username: string; temporaryPassword: string }
   | PrepareAccountFailure
-  | { ok: false; reason: "student_needs_profile" };
+  | { ok: false; reason: "student_needs_profile" | "teacher_needs_profile" };
 
 /**
- * [VI] Tạo tài khoản Chủ TT, Giáo vụ hoặc GV. Tài khoản HV cần ngày sinh và phụ huynh nên đi qua module students.
- * [EN] Creates an owner, staff or teacher account. Student accounts need a birth date and guardians, so they go through
- *      the students module.
- * @req 3A, 7
+ * [VI] Tạo tài khoản Chủ TT hoặc Giáo vụ. Tài khoản HV cần ngày sinh và phụ huynh nên đi qua module students; tài khoản
+ *      GV đi qua module teachers để luôn có hồ sơ GV đi kèm (G2-02).
+ * [EN] Creates an owner or staff account. Student accounts need a birth date and guardians, so they go through the
+ *      students module; teacher accounts go through the teachers module so a teacher profile always comes with them
+ *      (G2-02).
+ * @req 3A, 3C, 7
  */
 export async function createAccount(
   deps: AccountsDeps,
@@ -312,6 +314,7 @@ export async function createAccount(
   },
 ): Promise<CreateAccountResult> {
   if (input.role === "STUDENT") return { ok: false, reason: "student_needs_profile" };
+  if (input.role === "TEACHER") return { ok: false, reason: "teacher_needs_profile" };
   const prepared = await prepareAccount(deps, session, input);
   if (!prepared.ok) return prepared;
   const { draft } = prepared;

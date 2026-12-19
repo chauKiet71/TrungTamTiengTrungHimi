@@ -19,6 +19,7 @@ describe("navigation", () => {
     expect(navFor(["STAFF"]).map((i) => i.label)).toEqual([
       "Trang chủ",
       "Học viên",
+      "Giáo viên",
       "Tài khoản",
       "Tôi",
     ]);
@@ -27,9 +28,12 @@ describe("navigation", () => {
     expect(navFor(["STUDENT"]).map((i) => i.href)).toEqual(["/", "/tai-khoan"]);
   });
 
-  it("không vai trò nào vượt quá 5 mục / no role exceeds 5 items", () => {
+  it("thanh dưới đáy tối đa 5 nút và luôn có Tôi / bottom bar has at most 5 buttons and always Me", () => {
     for (const roles of [["OWNER"], ["STAFF"], ["TEACHER"], ["STUDENT"]] as const) {
-      expect(navFor(roles).length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
+      const { shown, more, last } = splitForBottomNav(navFor(roles));
+      const buttons = shown.length + (more.length > 0 ? 1 : 0) + (last ? 1 : 0);
+      expect(buttons).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
+      expect([...shown, ...(last ? [last] : [])].map((i) => i.href)).toContain("/tai-khoan");
     }
   });
 
@@ -45,9 +49,10 @@ describe("navigation", () => {
   it("quá 5 mục thì gom vào Thêm / over 5 items go under More", () => {
     const item = (n: number) => ({ href: `/${String(n)}`, label: String(n), icon: Home });
     const seven = Array.from({ length: 7 }, (_, i) => item(i));
-    expect(splitForBottomNav(seven).shown).toHaveLength(4);
-    expect(splitForBottomNav(seven).more).toHaveLength(3);
-    expect(splitForBottomNav(seven.slice(0, 5)).more).toHaveLength(0);
+    expect(splitForBottomNav(seven).shown).toHaveLength(3);
+    expect(splitForBottomNav(seven).more.map((i) => i.label)).toEqual(["3", "4", "5"]);
+    expect(splitForBottomNav(seven).last?.label).toBe("6");
+    expect(splitForBottomNav(seven.slice(0, 5))).toMatchObject({ more: [], last: null });
   });
 
   it("lệnh tạo tài khoản chỉ có cho admin / create-account command is admin only", () => {
@@ -56,6 +61,8 @@ describe("navigation", () => {
     expect(ids(["STUDENT"])).not.toContain("action:create-account");
     expect(ids(["OWNER"])).toContain("action:parental-consent");
     expect(ids(["TEACHER"])).not.toContain("action:parental-consent");
+    expect(ids(["STAFF"])).toContain("action:create-teacher");
+    expect(ids(["TEACHER"])).not.toContain("action:create-teacher");
     expect(ids(["STUDENT"])).toContain("theme:dark");
     expect(
       commandsFor(["TEACHER"]).every((c) => c.href !== undefined || c.id.startsWith("theme:")),
