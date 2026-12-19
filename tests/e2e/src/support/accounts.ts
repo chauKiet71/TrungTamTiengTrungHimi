@@ -310,9 +310,14 @@ export async function deleteTestData(): Promise<number> {
   // [EN] G2-09: avatar rows cascade with the account, but the stored files must be deleted separately.
   const photos = await db.profilePhoto.findMany({
     where: { userId: { in: userIds } },
-    select: { fileKey: true },
+    select: { id: true, fileKey: true },
   });
   await deleteScans(photos.map((item) => item.fileKey));
+  // [VI] G2-13: sự kiện duyệt ảnh và đổi tài khoản ngân hàng của người thử; thông báo xóa theo tài khoản (Cascade).
+  // [EN] G2-13: avatar review and bank change events of test users; notifications cascade with the account.
+  await db.outbox.deleteMany({
+    where: { aggregateId: { in: [...photos.map((item) => item.id), ...userIds] } },
+  });
   const deleted = await db.user.deleteMany({ where: { id: { in: userIds } } });
   return deleted.count;
 }

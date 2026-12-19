@@ -25,6 +25,7 @@ import { recordAudit } from "@ttt/audit";
 import { can } from "@ttt/policy";
 import type { Role } from "@ttt/shared";
 import { z } from "zod";
+import { emitEvent } from "../kernel/events";
 import { sniffScanType, SCAN_EXTENSION, type ScanType } from "../kernel/documents";
 import type { FileStore } from "../kernel/file-store";
 import type { DbClient, Transact } from "../kernel/runtime";
@@ -374,6 +375,19 @@ export async function reviewPhoto(
       resource: { type: "ProfilePhoto", id: photo.id },
       ip: input.ipAddress,
       metadata: { userId: photo.userId },
+    });
+    // [VI] G2-13: báo người gửi ảnh qua notifications (lý do từ chối không đi theo sự kiện).
+    // [EN] G2-13: tells the submitter via notifications (the reject reason stays out of the event).
+    await emitEvent(tx, {
+      type: "profilePhoto.reviewed",
+      aggregateId: photo.id,
+      payload: {
+        photoId: photo.id,
+        userId: photo.userId,
+        decision: input.decision === "approve" ? "approved" : "rejected",
+      },
+      actor: { kind: "user", id: session.user.id },
+      occurredAt: now,
     });
     return true;
   });

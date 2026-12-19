@@ -12,6 +12,7 @@
  * @req 3A, 10
  * @see implementation-plan 2A.1
  */
+import { notificationsRuntime, unreadNotificationCount } from "@ttt/domain/notifications";
 import { Suspense, type ReactNode } from "react";
 import { AppShell, ShellSkeleton } from "@/components/shell/app-shell";
 import { requireSession } from "@/lib/session";
@@ -33,12 +34,16 @@ export default function SignedInLayout({ children }: Readonly<{ children: ReactN
  */
 async function Shell({ children }: { children: ReactNode }) {
   const session = await requireSession();
+  // [VI] G2-13: số trên chuông; lỗi DB thì chỉ ẩn số, không làm hỏng khung. / [EN] G2-13: the bell count; a DB error
+  //      only hides the number, never the shell.
+  const unread = await unreadNotificationCount(notificationsRuntime(), session).catch(() => 0);
   return (
     <AppShell
       user={{
         displayName: session.user.displayName,
         roles: session.user.roles,
         photoId: session.user.photoId ?? null,
+        unreadNotifications: unread,
       }}
       idleTimeoutSeconds={session.idleTimeoutSeconds}
     >

@@ -145,6 +145,7 @@ model User {
   totpSecret       TotpSecret?
   recoveryCodes    TotpRecoveryCode[]
   profilePhotos    ProfilePhoto[]
+  notifications    Notification[]
   student          Student?
   teacher          Teacher?
 }
@@ -809,6 +810,41 @@ model Material {
   class Class @relation(fields: [classId], references: [id], onDelete: Restrict)
 
   @@index([classId, createdAt])
+}
+
+// ───────────── notifications ─────────────
+
+/// [VI] Loại thông báo trong tài khoản (I.4, 3K, G2-13). Thêm loại mới thì thêm vào đây và vào nhãn ở web.
+/// [EN] In-app notification kinds (I.4, 3K, G2-13). A new kind goes here and into the web labels.
+enum NotificationKind {
+  TUITION_REMINDER
+  TUITION_OVERDUE
+  BANK_ACCOUNT_CHANGED
+  AVATAR_APPROVED
+  AVATAR_REJECTED
+  GENERAL
+}
+
+/// [VI] Thông báo trong tài khoản (G2-13): mỗi dòng thuộc đúng một người nhận. `dedupeKey` chống gửi trùng (ví dụ nhắc
+///      học phí theo đợt + hạn, G2-14). Nội dung không chứa số tài khoản, mật khẩu, mã OTP.
+/// [EN] In-app notifications (G2-13): every row belongs to exactly one recipient. `dedupeKey` stops duplicates (e.g. a
+///      tuition reminder per installment + due date, G2-14). Bodies never hold account numbers, passwords or OTPs.
+model Notification {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @db.Uuid
+  kind      NotificationKind
+  title     String           @db.VarChar(120)
+  body      String           @db.VarChar(500)
+  /// [VI] Đường dẫn trong app khi bấm vào (bắt đầu bằng "/"). / [EN] In-app path opened on click (starts with "/").
+  href      String?          @db.VarChar(200)
+  dedupeKey String?          @db.VarChar(120)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  readAt    DateTime?        @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
 }
 
 // ───────────── tuition ─────────────

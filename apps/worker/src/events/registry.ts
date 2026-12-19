@@ -11,10 +11,16 @@
  * @see ADR-0003
  */
 import type { EventConsumer } from "@ttt/domain/events";
+import { NOTIFICATIONS_CONSUMERS } from "@ttt/domain/notifications";
 import { TUITION_CONSUMERS } from "@ttt/domain/tuition";
 
 /**
- * [VI] Mọi consumer đang chạy. `tuition.createCharge`, `tuition.billOpenedClass` có từ G2-07.
- * [EN] Every live consumer. `tuition.createCharge` and `tuition.billOpenedClass` arrived with G2-07.
+ * [VI] Mọi consumer đang chạy. `tuition.createCharge`, `tuition.billOpenedClass` có từ G2-07;
+ *      `notifications.notifyOwners`, `notifications.photoReviewed` từ G2-13.
+ * [EN] Every live consumer. `tuition.createCharge` and `tuition.billOpenedClass` arrived with G2-07;
+ *      `notifications.notifyOwners` and `notifications.photoReviewed` with G2-13.
  */
-export const CONSUMERS: readonly EventConsumer[] = [...TUITION_CONSUMERS];
+export const CONSUMERS: readonly EventConsumer[] = [
+  ...TUITION_CONSUMERS,
+  ...NOTIFICATIONS_CONSUMERS,
+];

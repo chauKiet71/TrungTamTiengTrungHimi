@@ -13,7 +13,9 @@
  *      đợt gần hạn nhất.
  * [EN] G2-07: owners and staff get a "Tuition" tile (owed, overdue, pending requests); students get a "To pay" card
  *      with the nearest installment.
- * @req 3A, 10, 9.1, I.2, I.3
+ * [VI] G2-13: mọi vai trò thấy dòng nhắc thông báo chưa đọc (tối đa 3 tin mới nhất) ngay dưới lời chào.
+ * [EN] G2-13: every role sees an unread-notifications reminder (up to the 3 newest) right under the greeting.
+ * @req 3A, 10, 9.1, I.2, I.3, I.4, 3K
  */
 import { ROLE_LABEL_VI } from "@ttt/shared";
 import {
@@ -28,10 +30,16 @@ import {
   pendingPhotoCount,
   photoRuntime,
 } from "@ttt/domain/accounts";
+import {
+  homeNotices,
+  notificationsRuntime,
+  type NotificationView,
+} from "@ttt/domain/notifications";
 import { opsRuntime, systemHealth } from "@ttt/domain/ops";
 import { consentQueue } from "@ttt/domain/students";
 import { myTuition, tuitionCounts, tuitionRuntime, type MyTuitionView } from "@ttt/domain/tuition";
 import {
+  Bell,
   CalendarDays,
   ClipboardCheck,
   GraduationCap,
@@ -50,6 +58,7 @@ import { Badge, buttonClass } from "@ttt/ui";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
 import { SystemHealthTile } from "@/components/system-health";
 import { attendanceHref, CONFIRM_PAGE } from "@/lib/attendance-messages";
+import { NOTIFICATIONS_PAGE, timeAgo } from "@/lib/notification-messages";
 import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
 import { sessionHref, timeRange, vnDay } from "@/lib/schedule-messages";
 import {
@@ -124,12 +133,14 @@ async function Home() {
   // [VI] G2-07: admin thấy số liệu học phí, HV thấy khoản cần đóng của mình. / [EN] G2-07: admins get tuition
   //      figures, students their own amount to pay.
   // [VI] G2-09: admin thấy số ảnh đại diện chờ duyệt. / [EN] G2-09: admins see avatars awaiting review.
-  const [confirmCounts, today, tuition, mine, photos] = await Promise.all([
+  // [VI] G2-13: dòng nhắc thông báo chưa đọc. / [EN] G2-13: the unread notifications line.
+  const [confirmCounts, today, tuition, mine, photos, notices] = await Promise.all([
     confirmationCounts(attendanceRuntime(), session),
     teachingToday(attendanceRuntime(), session),
     tuitionCounts(tuitionRuntime(), session),
     user.roles.includes("STUDENT") ? myTuition(tuitionRuntime(), session) : null,
     pendingPhotoCount(photoRuntime(), session),
+    homeNotices(notificationsRuntime(), session).catch(() => null),
   ]);
   const upcoming = [
     { icon: CalendarDays, title: "Chuyển khoản QR", body: "Đóng học phí bằng mã VietQR." },
@@ -147,6 +158,10 @@ async function Home() {
       <p className="mt-2 max-w-prose text-muted">
         Bảng điều khiển của bạn đang được hoàn thiện. Các mục dưới đây sẽ lần lượt có mặt.
       </p>
+
+      {notices && notices.unread > 0 ? (
+        <UnreadNotices unread={notices.unread} latest={notices.latest} />
+      ) : null}
 
       {lockedAdmins.length > 0 ? <LockedAdminsBanner admins={lockedAdmins} showLink /> : null}
 
@@ -253,6 +268,54 @@ async function Home() {
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * [VI] Dòng nhắc thông báo chưa đọc trên trang chủ (I.4, G2-13): số chưa đọc, tối đa 3 tin mới nhất, nút "Xem tất cả".
+ *      HV thấy nhắc học phí ở đây ngay khi đăng nhập.
+ * [EN] The home-page unread notifications line (I.4, G2-13): unread count, up to the 3 newest, and "See all". Students
+ *      see tuition reminders here as soon as they sign in.
+ * @req I.4, 3K
+ */
+function UnreadNotices({
+  unread,
+  latest,
+}: {
+  unread: number;
+  latest: readonly NotificationView[];
+}) {
+  const now = new Date();
+  return (
+    <section
+      aria-labelledby="thong-bao-moi"
+      data-testid="home-notices"
+      className="mt-6 rounded-card border border-brand/25 bg-brand-soft p-4 sm:p-5"
+    >
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-white">
+          <Bell className="size-5" aria-hidden />
+        </span>
+        <h2 id="thong-bao-moi" className="min-w-0 flex-1 font-semibold">
+          Bạn có {unread} thông báo chưa đọc
+        </h2>
+        <Link
+          href={NOTIFICATIONS_PAGE}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          Xem tất cả
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      </div>
+      <ul className="mt-3 space-y-1.5 sm:pl-[3.25rem]">
+        {latest.map((item) => (
+          <li key={item.id} className="text-sm">
+            <span className="font-semibold">{item.title}</span>
+            <span className="text-muted"> · {timeAgo(item.createdAt, now)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

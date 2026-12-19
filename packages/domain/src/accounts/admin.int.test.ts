@@ -379,7 +379,6 @@ describe.skipIf(!hasInfra)("account administration (integration)", () => {
 
   it("lệnh tạo Chủ TT đầu tiên từ chối khi đã có Chủ TT / first-owner CLI refuses once an owner exists", async () => {
     await makeUser(["OWNER"]);
-    const before = await db.user.count();
     expect(
       await bootstrapOwnerFromServer(deps, { username: `chu${run}`, displayName: "Chủ Mới" }),
     ).toEqual({ ok: false, reason: "owner_exists" });
@@ -389,6 +388,8 @@ describe.skipIf(!hasInfra)("account administration (integration)", () => {
     expect(
       await bootstrapOwnerFromServer(deps, { username: `chu${run}`, displayName: " " }),
     ).toEqual({ ok: false, reason: "invalid_name" });
-    expect(await db.user.count()).toBe(before);
+    // [VI] Không tạo tài khoản nào; đếm theo tên thay vì cả bảng vì file test khác chạy song song.
+    // [EN] No account was created; count by name, not the whole table, because other test files run in parallel.
+    expect(await db.user.count({ where: { username: { in: [`chu${run}`, "x"] } } })).toBe(0);
   });
 });

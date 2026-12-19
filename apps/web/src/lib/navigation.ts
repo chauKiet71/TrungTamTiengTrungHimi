@@ -14,6 +14,7 @@ import { isAdminRole, type Role } from "@ttt/shared";
 import type { CommandItem } from "@ttt/ui";
 import {
   Activity,
+  Bell,
   BookMarked,
   CalendarDays,
   CalendarPlus,
@@ -265,6 +266,19 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: MATERIALS.icon,
             href: MATERIALS.href,
             keywords: "tai lieu bai giang bai tap file nghe tai ve",
+          },
+        ]
+      : []),
+    // [VI] G2-13: mọi vai trò mở danh sách thông báo (chuông ở thanh trên). / [EN] G2-13: every role opens notifications.
+    ...(roles.length > 0
+      ? [
+          {
+            id: "action:notifications",
+            label: "Thông báo",
+            group: "Đi tới",
+            icon: Bell,
+            href: "/thong-bao",
+            keywords: "thong bao chuong nhac hoc phi tin moi da doc",
           },
         ]
       : []),

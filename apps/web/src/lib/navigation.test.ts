@@ -97,6 +97,10 @@ describe("navigation", () => {
     expect(ids(["STUDENT"])).not.toContain("action:photo-review");
     expect(ids(["OWNER"])).toContain("action:tuition-settings");
     expect(ids(["STAFF"])).not.toContain("action:tuition-settings");
+    // [VI] G2-13: mọi vai trò có lệnh "Thông báo". / [EN] G2-13: every role gets "Notifications".
+    for (const role of ["OWNER", "STAFF", "TEACHER", "STUDENT"] as const) {
+      expect(ids([role])).toContain("action:notifications");
+    }
     expect(ids(["STUDENT"])).toContain("theme:dark");
     // [VI] G2-08: HV có lệnh "Tài liệu"; GV đã có trong menu nên không trùng. / [EN] G2-08: students get a
     //      "Materials" command; teachers already have it in the menu, so no duplicate.

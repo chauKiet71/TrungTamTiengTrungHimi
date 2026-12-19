@@ -3,10 +3,11 @@
  *      `version`. Thêm sự kiện thì thêm vào đây và vào bảng danh mục của ADR-0003 trong cùng thay đổi.
  * [EN] The event contract catalog (ADR-0003). Consumers import from here, never from the emitting module. Keyed by
  *      `type`, then `version`. A new event goes here and into the ADR-0003 catalog table in the same change.
- * @req 3D, 3E, I.1, I.2, 11
+ * @req 3D, 3E, I.1, I.2, 6.1, 11
  * @see ADR-0003
  */
 import type { z } from "zod";
+import { ProfilePhotoReviewedV1 } from "./accounts";
 import {
   ClassCancelledV1,
   ClassCreatedV1,
@@ -20,6 +21,7 @@ import {
 import { SessionCancelledV1, SessionRescheduledV1 } from "./schedule";
 import { BankAccountChangedV1, TuitionPaymentRecordedV1 } from "./tuition";
 
+export { PHOTO_DECISIONS } from "./accounts";
 export { ENROLLMENT_BILLINGS, ENROLLMENT_ORIGINS, ENROLLMENT_REMOVAL_REASONS } from "./classes";
 export { SESSION_CHANGE_CAUSES } from "./schedule";
 export { INSTALLMENT_PAYMENT_STATUSES, TUITION_PAYMENT_METHODS } from "./tuition";
@@ -41,6 +43,7 @@ export const EVENT_CONTRACTS = {
   "session.rescheduled": { 1: SessionRescheduledV1 },
   "tuitionPayment.recorded": { 1: TuitionPaymentRecordedV1 },
   "bankAccount.changed": { 1: BankAccountChangedV1 },
+  "profilePhoto.reviewed": { 1: ProfilePhotoReviewedV1 },
 } as const;
 
 /** [VI] Tên một sự kiện. / [EN] An event name. */
@@ -60,6 +63,7 @@ export const CURRENT_VERSION = {
   "session.rescheduled": 1,
   "tuitionPayment.recorded": 1,
   "bankAccount.changed": 1,
+  "profilePhoto.reviewed": 1,
 } as const satisfies { [T in EventType]: keyof (typeof EVENT_CONTRACTS)[T] };
 
 /** [VI] Payload của version đang phát. / [EN] The payload of the emitted version. */

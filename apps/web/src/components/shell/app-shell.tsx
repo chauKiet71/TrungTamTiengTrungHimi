@@ -5,6 +5,7 @@
  * [EN] Shared frame for every signed-in page (G1-12): sidebar on desktop, bottom bar on phones, a top bar with `Ctrl+K`
  *      quick search and the light/dark button, a "Skip to main content" link for keyboard users, the toast region and
  *      the idle sign-out guard. Child pages render only their content.
+ * [VI] G2-13: chuông thông báo cạnh nút sáng/tối. / [EN] G2-13: the notification bell next to the theme button.
  * @req 10, 3A
  * @see implementation-plan 2A.1
  */
@@ -15,6 +16,7 @@ import type { ReactNode } from "react";
 import { IdleGuard } from "@/components/idle-guard";
 import { BottomNav } from "./bottom-nav";
 import { CommandSearch } from "./command-search";
+import { NotificationBell } from "./notification-bell";
 import { avatarSrc } from "@/lib/photo-messages";
 import { SideNav } from "./side-nav";
 import { ThemeToggle } from "./theme-toggle";
@@ -25,6 +27,8 @@ export interface ShellUser {
   roles: readonly Role[];
   /** [VI] Ảnh đại diện đã duyệt (G2-09). / [EN] Approved avatar (G2-09). */
   photoId?: string | null;
+  /** [VI] Số thông báo chưa đọc (G2-13). / [EN] Unread notification count (G2-13). */
+  unreadNotifications?: number;
 }
 
 /**
@@ -68,6 +72,7 @@ export function AppShell({
               <div className="flex flex-1 justify-end sm:justify-start lg:justify-start">
                 <CommandSearch roles={user.roles} canSearchServer={user.roles.some(isAdminRole)} />
               </div>
+              <NotificationBell unread={user.unreadNotifications ?? 0} />
               <ThemeToggle />
             </div>
           </header>
