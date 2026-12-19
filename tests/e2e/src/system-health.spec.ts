@@ -50,8 +50,11 @@ test.describe("tình trạng hệ thống / system health", () => {
       page.getByRole("region", { name: "Khi nào chuyển vàng, chuyển đỏ" }).getByRole("row"),
     ).toHaveCount(10);
 
-    // [VI] Menu của Chủ TT có "Hệ thống". / [EN] The owner's menu has "System".
-    await expect(page.getByRole("link", { name: "Hệ thống" }).first()).toBeAttached();
+    // [VI] Menu của Chủ TT có "Hệ thống". Trên điện thoại Chủ TT có 6 mục nên mục này nằm trong nút "Thêm" (G2-02).
+    // [EN] The owner's menu has "System". On phones the owner has 6 items, so it sits behind "More" (G2-02).
+    const more = page.getByRole("button", { name: "Thêm", exact: true });
+    if (await more.isVisible()) await more.click();
+    await expect(page.getByRole("link", { name: "Hệ thống" }).first()).toBeVisible();
   });
 
   test("Giáo vụ không thấy ô và không mở được trang", async ({ page }) => {

@@ -27,13 +27,21 @@ test.describe("hồ sơ giáo viên / teacher profiles", () => {
   let owner: TwoFactorAccount;
   let staff: TwoFactorAccount;
   let teacher: TestAccount;
+  // [VI] Mã hồ sơ GV cũ, để bấm đúng dòng (tên hiển thị trùng giữa lượt máy tính và điện thoại).
+  // [EN] The legacy teacher's profile id, to click the right row (display names repeat across desktop and phone runs).
+  let teacherId = "";
 
   test.beforeAll(async () => {
     const project = test.info().project.name;
     owner = await createAdminAccount(project, "gv-owner", "OWNER");
     staff = await createAdminAccount(project, "gv-staff");
     // [VI] Tài khoản GV tạo kiểu cũ (chưa có hồ sơ). / [EN] A legacy teacher account (no profile yet).
-    teacher = await createTestAccount({ project, name: "gv-teacher", role: "TEACHER", onboarded: true });
+    teacher = await createTestAccount({
+      project,
+      name: "gv-teacher",
+      role: "TEACHER",
+      onboarded: true,
+    });
   });
 
   test("Chủ TT thêm GV, tạo hồ sơ cho tài khoản cũ và đặt lương", async ({ page }) => {
@@ -72,7 +80,7 @@ test.describe("hồ sơ giáo viên / teacher profiles", () => {
     await expect(dialog.getByText("= 180.000 đ/buổi")).toBeVisible();
     await dialog.getByRole("button", { name: "Lưu mức lương" }).click();
     await expect(pay).toContainText("180.000 đ");
-    const teacherId = new URL(page.url()).pathname.split("/").pop() ?? "";
+    teacherId = new URL(page.url()).pathname.split("/").pop() ?? "";
     const audit = await testDb().auditLog.findMany({
       where: { action: "teacher.payRateSet", resourceId: teacherId, actorId: owner.userId },
     });
@@ -89,7 +97,7 @@ test.describe("hồ sơ giáo viên / teacher profiles", () => {
     const search = page.getByRole("searchbox");
     await search.fill(teacher.displayName);
     await search.press("Enter");
-    await page.getByRole("link", { name: teacher.displayName }).click();
+    await page.locator(`a[href="/quan-tri/giao-vien/${teacherId}"]`).click();
     await expect(page.getByRole("heading", { level: 1, name: teacher.displayName })).toBeVisible();
     await expect(page.getByRole("region", { name: "Thông tin" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Mức lương" })).toHaveCount(0);
