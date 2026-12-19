@@ -11,7 +11,11 @@
     "./students/client": "./src/students/client.ts",
     "./teachers": "./src/teachers/index.ts",
     "./teachers/client": "./src/teachers/client.ts",
-    "./ops": "./src/ops/index.ts"
+    "./ops": "./src/ops/index.ts",
+    "./courses": "./src/courses/index.ts",
+    "./courses/client": "./src/courses/client.ts",
+    "./classes": "./src/classes/index.ts",
+    "./classes/client": "./src/classes/client.ts"
   },
   "scripts": {
     "lint": "eslint .",

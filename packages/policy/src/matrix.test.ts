@@ -51,6 +51,7 @@ const MATRIX: Row[] = [
   { label: "Mức lương GV (đặt)", action: "teacher.setPayRate", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },
   { label: "Xem hồ sơ GV (công khai)", action: "teacher.viewPublicProfile", OWNER: "Y", STAFF: "Y", TEACHER: { need: { sharesClass: true } }, STUDENT: { need: { sharesClass: true } } },
   { label: "Tạo lớp, gán GV, thêm HV", action: "class.manage", OWNER: "Y", STAFF: "Y", TEACHER: "N", STUDENT: "N" },
+  { label: "Xem lớp (mục 2, G2-03)", action: "class.view", OWNER: "Y", STAFF: "Y", TEACHER: TEACHES, STUDENT: { need: { enrolledInClass: true } } },
   { label: "Xếp lịch, dạy bù", action: "schedule.manage", OWNER: "Y", STAFF: "Y", TEACHER: "N", STUDENT: "N" },
   { label: "Điểm danh (ghi)", action: "attendance.record", OWNER: "Y", STAFF: "N", TEACHER: TEACHES, STUDENT: "N" },
   { label: "Điểm danh (xác nhận)", action: "attendance.confirm", OWNER: "Y", STAFF: "Y", TEACHER: "N", STUDENT: "N" },

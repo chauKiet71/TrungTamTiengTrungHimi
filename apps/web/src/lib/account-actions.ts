@@ -22,8 +22,8 @@ import {
   suggestUsername,
   unlockAccount,
 } from "@ttt/domain/accounts";
-import { createStudentAccount, studentsRuntime } from "@ttt/domain/students";
-import { createTeacherAccount, teachersRuntime } from "@ttt/domain/teachers";
+import { createStudentAccount } from "@ttt/domain/students";
+import { createTeacherAccount } from "@ttt/domain/teachers";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import {
@@ -38,6 +38,7 @@ import {
 import { clientIp } from "./request-info";
 import { requireSession } from "./session";
 import { SESSION_COOKIE } from "./session-cookie";
+import { studentsDeps, teachersDeps } from "./runtime";
 
 const LIST_PAGE = "/quan-tri/tai-khoan";
 const SECURITY_PAGE = "/tai-khoan/bao-mat";
@@ -89,7 +90,7 @@ export async function createAccountAction(
 
   try {
     if (role === "STUDENT") {
-      const result = await createStudentAccount(await studentsRuntime(), session, {
+      const result = await createStudentAccount(await studentsDeps(), session, {
         fullName: displayName,
         username,
         dateOfBirth: field(form, "dateOfBirth"),
@@ -117,7 +118,7 @@ export async function createAccountAction(
     }
     if (role === "TEACHER") {
       // [VI] G2-02: tài khoản GV luôn tạo kèm hồ sơ GV. / [EN] G2-02: teacher accounts always come with a profile.
-      const result = await createTeacherAccount(teachersRuntime(), session, {
+      const result = await createTeacherAccount(teachersDeps(), session, {
         fullName: displayName,
         username,
         branchId,

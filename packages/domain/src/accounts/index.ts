@@ -85,6 +85,8 @@ export {
   activateAfterParentalConsent,
   confirmTwoFactorSetup,
   accountsWithRole,
+  branchOptions,
+  type BranchOption,
   deactivateMemberAccount,
   reactivateMemberAccount,
   renameAccount,

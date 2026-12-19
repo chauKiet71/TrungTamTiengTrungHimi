@@ -5,7 +5,7 @@
  *      and their own pay. Read-only: changes go through staff. Anyone who is not a teacher with a profile gets a 404.
  * @req 3C, 7
  */
-import { myTeacherProfile, teachersRuntime } from "@ttt/domain/teachers";
+import { myTeacherProfile } from "@ttt/domain/teachers";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { TeacherCards } from "@/components/teacher/teacher-cards";
 import { requireSession } from "@/lib/session";
+import { teachersDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Hồ sơ giáo viên" };
 
@@ -44,7 +45,7 @@ export default function MyTeacherProfilePage() {
  */
 async function MyTeacherScreen() {
   const session = await requireSession();
-  const profile = await myTeacherProfile(teachersRuntime(), session);
+  const profile = await myTeacherProfile(teachersDeps(), session);
   if (!profile) notFound();
   return (
     <div className="rise mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">

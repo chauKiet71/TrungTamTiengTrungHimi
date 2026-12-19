@@ -228,6 +228,24 @@ export async function deleteTestData(): Promise<number> {
     select: { id: true },
   });
   const studentIds = students.map((student) => student.id);
+  // [VI] G2-03: ghi danh và lớp chặn xóa HV/GV (Restrict). Xóa sự kiện outbox, ghi danh, lớp (lịch học và lịch sử GV
+  //      xóa theo) và khóa học do tài khoản e2e tạo, trước khi xóa hồ sơ.
+  // [EN] G2-03: enrollments and classes block student/teacher deletion (Restrict). Delete outbox events, enrollments,
+  //      classes (slots and teacher history cascade) and courses created by e2e accounts before the profiles.
+  const classes = await db.class.findMany({
+    where: { createdById: { in: userIds } },
+    select: { id: true },
+  });
+  const classIds = classes.map((item) => item.id);
+  const enrollments = await db.enrollment.findMany({
+    where: { OR: [{ classId: { in: classIds } }, { studentId: { in: studentIds } }] },
+    select: { id: true },
+  });
+  const enrollmentIds = enrollments.map((item) => item.id);
+  await db.outbox.deleteMany({ where: { aggregateId: { in: [...classIds, ...enrollmentIds] } } });
+  await db.enrollment.deleteMany({ where: { id: { in: enrollmentIds } } });
+  await db.class.deleteMany({ where: { id: { in: classIds } } });
+  await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({
     where: { studentId: { in: studentIds } },
     select: { scanFileKey: true },

@@ -5,7 +5,7 @@
  *      audited (`student.contactViewed`, purpose "edit"). Anyone else, or an unknown student, gets a 404.
  * @req 3B, 3M
  */
-import { studentForEdit, studentsRuntime } from "@ttt/domain/students";
+import { studentForEdit } from "@ttt/domain/students";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -16,6 +16,7 @@ import { clientIp } from "@/lib/request-info";
 import { requireSession } from "@/lib/session";
 import { STUDENTS_PAGE } from "@/lib/student-messages";
 import { EditStudentForm } from "./edit-form";
+import { studentsDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Sửa hồ sơ học viên" };
 
@@ -46,12 +47,7 @@ export default function EditStudentPage(props: PageProps<"/quan-tri/hoc-vien/[id
 async function EditScreen({ params }: PageProps<"/quan-tri/hoc-vien/[id]/sua">) {
   const session = await requireSession();
   const { id } = await params;
-  const result = await studentForEdit(
-    await studentsRuntime(),
-    session,
-    id,
-    clientIp(await headers()),
-  );
+  const result = await studentForEdit(await studentsDeps(), session, id, clientIp(await headers()));
   if (!result.ok) notFound();
   const { profile, contact } = result.data;
   const dob = profile.dateOfBirth.toISOString().slice(0, 10);

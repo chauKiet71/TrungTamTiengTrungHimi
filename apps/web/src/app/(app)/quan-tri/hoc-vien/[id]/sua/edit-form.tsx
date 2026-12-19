@@ -22,6 +22,7 @@ import { Button, cx, describedBy, Field, FIELD_CLASS, NoticeBox } from "@ttt/ui"
 import { Plus, Save, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useKeptSubmit } from "@/components/kept-form";
 import { updateStudentAction, type UpdateState } from "@/lib/student-actions";
 import {
   fieldErrorText,
@@ -77,6 +78,8 @@ export function EditStudentForm({
   const nextKey = useRef(0);
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  // [VI] Gửi không để React tự xóa form (ô chọn giữ giá trị khi lưu lỗi). / [EN] Submit without React resetting the form.
+  const onSubmit = useKeptSubmit(formAction);
 
   const errors = state.failure?.reason === "invalid" ? state.failure.errors : {};
   const notice = state.failure ? noticeForUpdateFailure(state.failure) : undefined;
@@ -118,7 +121,7 @@ export function EditStudentForm({
   );
 
   return (
-    <form ref={formRef} action={formAction} className="mt-8 space-y-6" noValidate>
+    <form ref={formRef} onSubmit={onSubmit} className="mt-8 space-y-6" noValidate>
       <input type="hidden" name="studentId" value={studentId} />
       {notice ? (
         <div id={`${id}-notice`} tabIndex={-1} className="outline-none">

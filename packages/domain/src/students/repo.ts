@@ -434,3 +434,44 @@ export async function changeStudentStatus(
   });
   return true;
 }
+
+const BRIEF_SELECT = {
+  id: true,
+  code: true,
+  fullName: true,
+  status: true,
+  level: true,
+  userId: true,
+} as const;
+
+/**
+ * [VI] Thông tin tối thiểu của nhiều HV (G2-03: module classes hiện danh sách lớp). Không có liên lạc.
+ * [EN] Minimal data for several students (G2-03: the classes module shows class rosters). No contacts.
+ * @req 3B, 3D
+ */
+export function findStudentBriefs(db: StudentsDb, ids: readonly string[]) {
+  return db.student.findMany({
+    where: { id: { in: [...ids] }, anonymizedAt: null },
+    select: BRIEF_SELECT,
+  });
+}
+
+/**
+ * [VI] Tìm HV theo tên không dấu hoặc mã HV, cho hộp "Thêm HV vào lớp" (G2-03).
+ * [EN] Finds students by accent-free name or code, for the "Add student to class" box (G2-03).
+ * @req 3D
+ */
+export function searchStudentBriefs(db: StudentsDb, search: string, take: number) {
+  return db.student.findMany({
+    where: {
+      anonymizedAt: null,
+      OR: [
+        { searchName: { contains: search } },
+        { code: { contains: search, mode: "insensitive" } },
+      ],
+    },
+    select: BRIEF_SELECT,
+    orderBy: [{ status: "asc" }, { fullName: "asc" }],
+    take,
+  });
+}

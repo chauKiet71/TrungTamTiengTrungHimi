@@ -12,7 +12,6 @@
 import {
   changeStudentStatus,
   revealStudentContact,
-  studentsRuntime,
   updateStudentProfile,
   type GuardianEditInput,
   type StudentContactView,
@@ -29,6 +28,7 @@ import {
   type StudentStatusKey,
   type UpdateFailure,
 } from "./student-messages";
+import { studentsDeps } from "./runtime";
 
 /** [VI] Số dòng phụ huynh tối đa đọc từ form. / [EN] Maximum guardian rows read from the form. */
 const MAX_GUARDIAN_ROWS = 8;
@@ -53,7 +53,7 @@ export async function revealContactAction(studentId: unknown): Promise<RevealRes
   const session = await requireSession();
   try {
     return await revealStudentContact(
-      await studentsRuntime(),
+      await studentsDeps(),
       session,
       studentId,
       clientIp(await headers()),
@@ -88,7 +88,7 @@ export async function changeStatusAction(
   const to = field(form, "to");
   let result: Awaited<ReturnType<typeof changeStudentStatus>>;
   try {
-    result = await changeStudentStatus(await studentsRuntime(), session, {
+    result = await changeStudentStatus(await studentsDeps(), session, {
       studentId,
       to,
       reason: field(form, "reason"),
@@ -143,7 +143,7 @@ export async function updateStudentAction(
   const studentId = field(form, "studentId");
   let result: Awaited<ReturnType<typeof updateStudentProfile>>;
   try {
-    result = await updateStudentProfile(await studentsRuntime(), session, {
+    result = await updateStudentProfile(await studentsDeps(), session, {
       studentId,
       profile: {
         fullName: field(form, "fullName"),

@@ -69,6 +69,17 @@ export {
   type RemoveQualificationResult,
 } from "./documents-service";
 export { setPayRate, type SetPayRateResult } from "./pay-service";
+export {
+  activeTeacherBriefs,
+  teacherBriefs,
+  teacherIdOfUser,
+  type TeacherBrief,
+} from "./brief-service";
+export {
+  NO_TEACHER_CLASSES,
+  type TeacherClassDirectory,
+  type TeacherClassEntry,
+} from "./class-directory";
 
 /**
  * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.

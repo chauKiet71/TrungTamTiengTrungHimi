@@ -343,3 +343,33 @@ export function upsertPayRate(
     select: { id: true },
   });
 }
+
+const BRIEF_SELECT = {
+  id: true,
+  userId: true,
+  fullName: true,
+  status: true,
+  specialization: true,
+} as const;
+
+/**
+ * [VI] Thông tin tối thiểu của nhiều GV (G2-03: module classes). Không có lương, liên lạc.
+ * [EN] Minimal data for several teachers (G2-03: the classes module). No pay, no contacts.
+ * @req 3C, 3D
+ */
+export function findTeacherBriefs(db: TeachersDb, ids: readonly string[]) {
+  return db.teacher.findMany({ where: { id: { in: [...ids] } }, select: BRIEF_SELECT });
+}
+
+/**
+ * [VI] GV đang dạy (để chọn gán vào lớp), theo tên. / [EN] Active teachers (to pick for a class), by name.
+ * @req 3D
+ */
+export function listActiveTeacherBriefs(db: TeachersDb) {
+  return db.teacher.findMany({
+    where: { status: "ACTIVE", anonymizedAt: null },
+    select: BRIEF_SELECT,
+    orderBy: { fullName: "asc" },
+    take: 200,
+  });
+}

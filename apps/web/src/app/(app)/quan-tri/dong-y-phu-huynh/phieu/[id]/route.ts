@@ -5,8 +5,9 @@
  *      store's 5-minute link. The real link never sits in the page, so a copied page link opens nothing without sign-in.
  * @req 3A, 3M, 9
  */
-import { consentScanLink, studentsRuntime } from "@ttt/domain/students";
+import { consentScanLink } from "@ttt/domain/students";
 import { requireSession } from "@/lib/session";
+import { studentsDeps } from "@/lib/runtime";
 
 const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 
@@ -21,7 +22,7 @@ export async function GET(
 ): Promise<Response> {
   const session = await requireSession();
   const { id } = await context.params;
-  const link = await consentScanLink(await studentsRuntime(), session, id);
+  const link = await consentScanLink(await studentsDeps(), session, id);
   if (!link.ok) {
     return new Response("Không tìm thấy phiếu.", {
       status: 404,

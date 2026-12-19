@@ -107,8 +107,12 @@ describe("secret box", () => {
     const otherKey = parseEncryptionKey(generateEncryptionKey());
     expect(() => openSecret(sealed, otherKey, "user-1")).toThrow();
     expect(() => openSecret(sealed, key, "user-2")).toThrow();
-    const last = sealed.at(-1) === "A" ? "B" : "A";
-    expect(() => openSecret(`${sealed.slice(0, -1)}${last}`, key, "user-1")).toThrow();
+    // [VI] Lật 1 bit của byte cuối (không sửa ký tự base64 cuối: bit đệm của nó không đổi dữ liệu, test sẽ chập chờn).
+    // [EN] Flip one bit of the last byte (not the last base64 char: its padding bits do not change the data, flaky).
+    const [version = "", payload = ""] = sealed.split(".");
+    const bytes = Buffer.from(payload, "base64url");
+    bytes[bytes.length - 1] = (bytes.at(-1) ?? 0) ^ 1;
+    expect(() => openSecret(`${version}.${bytes.toString("base64url")}`, key, "user-1")).toThrow();
   });
 
   it("rejects keys that are not 32 bytes", () => {

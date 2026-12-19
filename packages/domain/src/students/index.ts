@@ -66,6 +66,12 @@ export {
   type StudentSearchHit,
   type UpdateStudentResult,
 } from "./profile-service";
+export {
+  searchStudentBriefs,
+  studentBriefs,
+  studentIdOfUser,
+  type StudentBrief,
+} from "./brief-service";
 export { createRedisConsentOtpStore, type ConsentOtpStore } from "./otp-store";
 export {
   confirmConsentCode,

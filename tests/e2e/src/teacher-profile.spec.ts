@@ -18,7 +18,7 @@ import {
   type TestAccount,
   type TwoFactorAccount,
 } from "./support/accounts";
-import { signInFully, submitAndSettle } from "./support/ui";
+import { openFromMenu, signInFully, submitAndSettle } from "./support/ui";
 
 // [VI] Các bước nối tiếp nhau: Chủ TT tạo hồ sơ, rồi Giáo vụ và GV xem. / [EN] Steps build on each other.
 test.describe.configure({ mode: "serial" });
@@ -47,7 +47,7 @@ test.describe("hồ sơ giáo viên / teacher profiles", () => {
   test("Chủ TT thêm GV, tạo hồ sơ cho tài khoản cũ và đặt lương", async ({ page }) => {
     await signInFully(page, owner);
     await page.goto("/");
-    await page.getByRole("link", { name: "Giáo viên", exact: true }).first().click();
+    await openFromMenu(page, "Giáo viên");
     await expect(page.getByRole("heading", { level: 1, name: "Giáo viên" })).toBeVisible();
 
     // [VI] "Thêm giáo viên" mở form đã chọn sẵn GV. / [EN] "Add teacher" opens the form with the role preselected.
@@ -79,6 +79,9 @@ test.describe("hồ sơ giáo viên / teacher profiles", () => {
     await dialog.getByRole("textbox", { name: /^Số tiền mỗi buổi/ }).fill("180000");
     await expect(dialog.getByText("= 180.000 đ/buổi")).toBeVisible();
     await dialog.getByRole("button", { name: "Lưu mức lương" }).click();
+    // [VI] Hộp nằm trong vùng "Mức lương": chờ hộp đóng (đã lưu) rồi mới đọc vùng.
+    // [EN] The dialog sits inside the region: wait for it to close (saved) before reading the region.
+    await expect(dialog).toBeHidden();
     await expect(pay).toContainText("180.000 đ");
     teacherId = new URL(page.url()).pathname.split("/").pop() ?? "";
     const audit = await testDb().auditLog.findMany({

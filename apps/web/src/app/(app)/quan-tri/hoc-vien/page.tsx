@@ -9,7 +9,7 @@
  *      consent queue. Anyone else gets a 404.
  * @req 3B, 3M, 10
  */
-import { listStudents, studentsRuntime, type StudentRow } from "@ttt/domain/students";
+import { listStudents, type StudentRow } from "@ttt/domain/students";
 import { Avatar, Badge, cx, FIELD_CLASS } from "@ttt/ui";
 import {
   ArrowLeft,
@@ -36,6 +36,7 @@ import {
   type LevelKey,
   type StudentStatusKey,
 } from "@/lib/student-messages";
+import { studentsDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Học viên" };
 
@@ -102,7 +103,7 @@ async function StudentsScreen({
     level: fromParam(LEVEL_PARAM, first(params["trinh-do"])),
     page: Math.max(1, Number.parseInt(first(params.trang) ?? "1", 10) || 1),
   };
-  const list = await listStudents(await studentsRuntime(), session, {
+  const list = await listStudents(await studentsDeps(), session, {
     search: filters.q,
     status: filters.status,
     level: filters.level,

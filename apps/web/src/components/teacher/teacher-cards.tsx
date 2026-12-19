@@ -20,12 +20,14 @@ import {
   Lock,
   Mail,
   Phone,
+  School,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { STATUS_BADGE } from "@/lib/account-messages";
+import { CLASS_STATUS, CLASSES_PAGE } from "@/lib/class-messages";
 import {
   CONTRACT_KIND,
   CONTRACT_STATE,
@@ -51,6 +53,7 @@ export function TeacherCards({ profile, today }: { profile: TeacherProfileView; 
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="space-y-5">
         <InfoCard profile={profile} />
+        <ClassesCard profile={profile} />
         <QualificationsCard profile={profile} today={today} />
       </div>
       <div className="space-y-5">
@@ -58,6 +61,79 @@ export function TeacherCards({ profile, today }: { profile: TeacherProfileView; 
         {profile.pay ? <PayCard profile={profile} today={today} /> : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * [VI] Lớp GV đang và đã phụ trách (G2-03). Admin bấm tên lớp để mở trang lớp; GV xem hồ sơ mình thì chỉ đọc.
+ * [EN] Classes the teacher teaches and taught (G2-03). Admins click a class name to open it; teachers viewing their
+ *      own profile only read.
+ * @req 3C, 3D
+ */
+function ClassesCard({ profile }: { profile: TeacherProfileView }) {
+  const current = profile.classes.filter((entry) => entry.unassignedAt === null);
+  const past = profile.classes.filter((entry) => entry.unassignedAt !== null);
+  const name = (entry: TeacherProfileView["classes"][number]) =>
+    profile.can.canManage ? (
+      <Link
+        href={`${CLASSES_PAGE}/${entry.classId}`}
+        className="font-semibold underline-offset-4 hover:underline"
+      >
+        {entry.className}
+      </Link>
+    ) : (
+      <span className="font-semibold">{entry.className}</span>
+    );
+  return (
+    <Card
+      id="classes-title"
+      title="Lớp phụ trách"
+      icon={<School className="size-5 text-brand" aria-hidden />}
+    >
+      {current.length === 0 ? (
+        <p className="rounded-ctl border border-dashed border-line px-4 py-4 text-center text-[15px] text-muted">
+          Chưa phụ trách lớp nào.
+        </p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {current.map((entry) => (
+            <li key={entry.classId} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                {name(entry)}
+                <p className="text-sm text-muted">
+                  {entry.courseName ?? "Lớp học"} · {entry.studentCount} HV · từ{" "}
+                  {formatCalendarDate(entry.assignedAt)}
+                </p>
+              </div>
+              <Badge tone={CLASS_STATUS[entry.classStatus].tone}>
+                {CLASS_STATUS[entry.classStatus].label}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {past.length > 0 ? (
+        <details className="mt-3 border-t border-line pt-2">
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-brand">
+            Đã phụ trách trước đây ({past.length})
+          </summary>
+          <ul className="space-y-1.5 text-sm">
+            {past.map((entry) => (
+              <li
+                key={`${entry.classId}-${entry.assignedAt.toISOString()}`}
+                className="flex justify-between gap-3"
+              >
+                <span className="truncate">{entry.className}</span>
+                <span className="shrink-0 text-muted tabular-nums">
+                  {formatCalendarDate(entry.assignedAt)} –{" "}
+                  {entry.unassignedAt ? formatCalendarDate(entry.unassignedAt) : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </Card>
   );
 }
 

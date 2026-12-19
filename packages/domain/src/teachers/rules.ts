@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { normalizeVnPhone, parseIsoDate } from "../kernel/vn";
+import { parseVndAmount } from "../kernel/money";
 
 /** [VI] Trạng thái GV. / [EN] Teacher statuses. */
 export const TEACHER_STATUSES = ["ACTIVE", "LEFT"] as const;
@@ -264,18 +265,9 @@ export interface PayRateData {
   note: string | null;
 }
 
-/**
- * [VI] Đọc số tiền gõ kiểu Việt Nam: "180.000", "180 000 đ", "180000" đều là 180000. Có phần lẻ hay chữ lạ thì null.
- * [EN] Reads an amount typed the Vietnamese way: "180.000", "180 000 đ", "180000" all mean 180000. Decimals or stray
- *      text give null.
- * @req 3C
- */
-export function parseVndAmount(text: string): number | null {
-  const cleaned = text.replace(/\s|đ|vnd|vnđ/gi, "");
-  if (!/^\d{1,3}([.,]\d{3})*$|^\d+$/.test(cleaned)) return null;
-  const value = Number(cleaned.replace(/[.,]/g, ""));
-  return Number.isSafeInteger(value) ? value : null;
-}
+// [VI] Đọc số tiền nằm ở kernel/money (dùng chung với học phí lớp, G2-03). / [EN] Amount parsing lives in kernel/money
+//      (shared with class fees, G2-03).
+export { parseVndAmount };
 
 /**
  * [VI] Kiểm form mức lương: đơn vị giờ/buổi, số tiền 10.000–50.000.000 đ, ngày áp dụng trong vòng 1 năm trước/sau

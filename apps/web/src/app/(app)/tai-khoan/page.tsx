@@ -11,8 +11,8 @@
  *      contract, their own pay) linking to the full profile. A later task adds "Notifications" here.
  * @req 3A, 3B, 3C, 10
  */
-import { myStudentProfile, studentsRuntime, type MyStudentProfileView } from "@ttt/domain/students";
-import { myTeacherProfile, teachersRuntime, type TeacherProfileView } from "@ttt/domain/teachers";
+import { myStudentProfile, type MyStudentProfileView } from "@ttt/domain/students";
+import { myTeacherProfile, type TeacherProfileView } from "@ttt/domain/teachers";
 import { formatCalendarDate, ROLE_LABEL_VI } from "@ttt/shared";
 import { Avatar, Badge, Button } from "@ttt/ui";
 import {
@@ -31,6 +31,7 @@ import { signOutAction } from "@/lib/auth-actions";
 import { requireSession } from "@/lib/session";
 import { LEVEL_LABEL, STUDENT_STATUS } from "@/lib/student-messages";
 import { CONTRACT_STATE, formatPayRate, TEACHER_STATUS } from "@/lib/teacher-messages";
+import { studentsDeps, teachersDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Tài khoản của tôi" };
 
@@ -54,10 +55,10 @@ async function MeScreen() {
   const session = await requireSession();
   const { user } = session;
   const student = user.roles.includes("STUDENT")
-    ? await myStudentProfile(await studentsRuntime(), session)
+    ? await myStudentProfile(await studentsDeps(), session)
     : null;
   const teacher = user.roles.includes("TEACHER")
-    ? await myTeacherProfile(teachersRuntime(), session)
+    ? await myTeacherProfile(teachersDeps(), session)
     : null;
   return (
     <div className="rise mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-10">

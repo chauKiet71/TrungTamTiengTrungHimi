@@ -705,3 +705,19 @@ export async function accountsWithRole(
     branchId: roleGrants[0]?.branchId ?? null,
   }));
 }
+
+/** [VI] Một cơ sở. / [EN] One branch. */
+export interface BranchOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/**
+ * [VI] Danh sách cơ sở (G2-03: lớp thuộc một cơ sở; chỉ có một thì form lớp tự chọn).
+ * [EN] The branches (G2-03: a class belongs to one branch; with a single branch the class form picks it).
+ * @req 2, 3D
+ */
+export function branchOptions(db: AccountsDb): Promise<BranchOption[]> {
+  return repo.listBranches(db);
+}

@@ -103,6 +103,7 @@ Mọi payload có thêm phong bì ở mục 1. `?` là trường tùy chọn.
 | `class.created` | 1 | classes | Admin tạo lớp xong | `classId`, `courseId`, `branchId` | `chat.createClassGroup` → tạo nhóm chat lớp (tên lớp lấy qua service `classes`) | 3D |
 | `class.opened` | 1 | classes | Lớp chuyển từ "Đang tuyển" sang "Đang học" | `classId`, `openedOn` | `tuition.billOpenedClass` → tạo khoản thu và các đợt cho mọi enrollment `billing=auto` chưa có khoản thu | Q, I.2 |
 | `class.ended` | 1 | classes | Lớp chuyển sang "Đã kết thúc" | `classId`, `endedOn` | `chat.freezeClassGroup` → nhóm chỉ đọc | 3D, 5 |
+| `class.cancelled` | 1 | classes | Hủy lớp "Đang tuyển" chưa có HV nào (thêm ở G2-03) | `classId`, `cancelledOn` | `chat.freezeClassGroup` → nhóm chỉ đọc (lớp chưa có HV nên không có khoản thu nào cần xử lý) | 3D |
 | `class.teacherAssigned` | 1 | classes | Gán GV cho lớp, kể cả gán GV thay người nghỉ việc | `classId`, `teacherId`, `userId` | `chat.syncClassMembers` → GV vào nhóm | 3D, 5 |
 | `class.teacherUnassigned` | 1 | classes | Bỏ gán GV | `classId`, `teacherId`, `userId` | `chat.syncClassMembers` → GV rời nhóm | 3D, 5 |
 | `class.seatFreed` | 1 | classes | Lớp đã đủ sĩ số có chỗ trống, và danh sách chờ không rỗng | `classId`, `freeSeats`, `waitlistCount` | `notifications.notifyStaff` → báo Giáo vụ | Q |

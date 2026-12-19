@@ -6,7 +6,7 @@
  *      gets a 404.
  * @req 3C
  */
-import { teacherForEdit, teachersRuntime } from "@ttt/domain/teachers";
+import { teacherForEdit } from "@ttt/domain/teachers";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import { Suspense } from "react";
 import { requireSession } from "@/lib/session";
 import { TEACHERS_PAGE } from "@/lib/teacher-messages";
 import { EditTeacherForm } from "./edit-form";
+import { teachersDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Sửa hồ sơ giáo viên" };
 
@@ -47,7 +48,7 @@ export default function EditTeacherPage(props: PageProps<"/quan-tri/giao-vien/[i
 async function EditScreen({ params }: PageProps<"/quan-tri/giao-vien/[id]/sua">) {
   const session = await requireSession();
   const { id } = await params;
-  const result = await teacherForEdit(teachersRuntime(), session, id);
+  const result = await teacherForEdit(teachersDeps(), session, id);
   if (!result.ok) notFound();
   const profile = result.profile;
   return (

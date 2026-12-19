@@ -14,12 +14,15 @@ import { isAdminRole, type Role } from "@ttt/shared";
 import type { CommandItem } from "@ttt/ui";
 import {
   Activity,
+  BookMarked,
+  CalendarPlus,
   FileSignature,
   GraduationCap,
   Home,
   Monitor,
   Moon,
   Presentation,
+  School,
   ShieldCheck,
   Sun,
   UserPlus,
@@ -46,25 +49,41 @@ const ME: NavItem = { href: "/tai-khoan", label: "Tôi", icon: UserRound };
 // [EN] Admin menu; each page still checks permissions (section 7 matrix). G2-01 adds "Students"; the parental consent
 //      page becomes a shortcut (home task card, a button on the Students page, a `Ctrl+K` command) so the owner menu
 //      still fits 5 items.
-// [VI] G2-02 thêm "Giáo viên". / [EN] G2-02 adds "Teachers".
+// [VI] G2-02 thêm "Giáo viên". G2-03 thêm "Lớp học" ngay sau Trang chủ (việc hằng ngày của Giáo vụ); trên điện thoại
+//      "Giáo viên" và "Tài khoản" vào "Thêm".
+// [EN] G2-02 adds "Teachers". G2-03 adds "Classes" right after Home (staff use it daily); on phones "Teachers" and
+//      "Accounts" go under "More".
 const ADMIN_NAV: readonly NavItem[] = [
   { href: "/", label: "Trang chủ", icon: Home },
+  { href: "/quan-tri/lop-hoc", label: "Lớp học", icon: School },
   { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
   { href: "/quan-tri/giao-vien", label: "Giáo viên", icon: Presentation },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
   ME,
 ];
 
-// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). 6 mục: trên điện thoại "Tài khoản" và "Hệ thống" vào "Thêm".
-// [EN] Owners also get "System" (G1-15, owner only). 6 items: on phones "Accounts" and "System" go under "More".
+// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). 7 mục: trên điện thoại "Giáo viên", "Tài khoản" và "Hệ thống"
+//      vào "Thêm".
+// [EN] Owners also get "System" (G1-15, owner only). 7 items: on phones "Teachers", "Accounts" and "System" go under
+//      "More".
 const OWNER_NAV: readonly NavItem[] = [
   ...ADMIN_NAV.slice(0, -1),
   { href: "/quan-tri/he-thong", label: "Hệ thống", icon: Activity },
   ME,
 ];
 
-const TEACHER_NAV: readonly NavItem[] = [{ href: "/", label: "Hôm nay", icon: Home }, ME];
-const STUDENT_NAV: readonly NavItem[] = [{ href: "/", label: "Trang chủ", icon: Home }, ME];
+// [VI] G2-03: GV và HV có "Lớp của tôi". / [EN] G2-03: teachers and students get "My classes".
+const MY_CLASSES: NavItem = { href: "/lop-cua-toi", label: "Lớp của tôi", icon: School };
+const TEACHER_NAV: readonly NavItem[] = [
+  { href: "/", label: "Hôm nay", icon: Home },
+  MY_CLASSES,
+  ME,
+];
+const STUDENT_NAV: readonly NavItem[] = [
+  { href: "/", label: "Trang chủ", icon: Home },
+  MY_CLASSES,
+  ME,
+];
 
 /**
  * [VI] Menu của một người theo vai trò. Người nhiều vai trò lấy menu của vai trò cao nhất (Chủ TT > Giáo vụ > GV > HV).
@@ -143,6 +162,22 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: UserPlus,
             href: "/quan-tri/tai-khoan/tao-moi",
             keywords: "them nguoi dung hoc vien giao vien moi",
+          },
+          {
+            id: "action:create-class",
+            label: "Tạo lớp",
+            group: "Thao tác",
+            icon: CalendarPlus,
+            href: "/quan-tri/lop-hoc/tao-moi",
+            keywords: "mo lop moi tuyen sinh xep lop",
+          },
+          {
+            id: "action:courses",
+            label: "Khóa học",
+            group: "Thao tác",
+            icon: BookMarked,
+            href: "/quan-tri/khoa-hoc",
+            keywords: "khoa hoc hsk so buoi hoc phi",
           },
           {
             id: "action:create-teacher",

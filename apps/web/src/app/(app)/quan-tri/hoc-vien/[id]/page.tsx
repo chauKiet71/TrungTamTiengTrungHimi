@@ -9,7 +9,7 @@
  *      an unknown student, gets a 404.
  * @req 3B, 3M, 10
  */
-import { studentProfile, studentsRuntime, type StudentProfileView } from "@ttt/domain/students";
+import { studentProfile, type StudentProfileView } from "@ttt/domain/students";
 import { formatCalendarDate, formatVnTimestamp } from "@ttt/shared";
 import { Avatar, Badge, NoticeBox } from "@ttt/ui";
 import {
@@ -27,6 +27,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { STATUS_BADGE } from "@/lib/account-messages";
+import { CLASSES_PAGE, ENROLLMENT_STATE } from "@/lib/class-messages";
 import { requireSession } from "@/lib/session";
 import {
   LEVEL_LABEL,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/student-messages";
 import { ContactCard } from "./contact-card";
 import { StatusChange } from "./status-change";
+import { studentsDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Hồ sơ học viên" };
 
@@ -63,7 +65,7 @@ export default function StudentPage(props: PageProps<"/quan-tri/hoc-vien/[id]">)
 async function StudentScreen({ params, searchParams }: PageProps<"/quan-tri/hoc-vien/[id]">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const result = await studentProfile(await studentsRuntime(), session, id);
+  const result = await studentProfile(await studentsDeps(), session, id);
   if (!result.ok) notFound();
   const profile = result.profile;
   const status = STUDENT_STATUS[profile.status];
@@ -291,13 +293,21 @@ function ClassHistory({ profile }: { profile: StudentProfileView }) {
           {profile.classHistory.map((entry) => (
             <li key={entry.classId} className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
-                <p className="font-semibold">{entry.className}</p>
+                <Link
+                  href={`${CLASSES_PAGE}/${entry.classId}`}
+                  className="font-semibold underline-offset-4 hover:underline"
+                >
+                  {entry.className}
+                </Link>
                 <p className="text-sm text-muted">
                   {entry.courseName ? `${entry.courseName} · ` : ""}
                   {formatCalendarDate(entry.joinedAt)}
                   {entry.leftAt ? ` – ${formatCalendarDate(entry.leftAt)}` : " – nay"}
                 </p>
               </div>
+              <Badge tone={ENROLLMENT_STATE[entry.state].tone}>
+                {ENROLLMENT_STATE[entry.state].label}
+              </Badge>
             </li>
           ))}
         </ul>

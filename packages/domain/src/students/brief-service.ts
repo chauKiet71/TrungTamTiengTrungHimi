@@ -1,0 +1,60 @@
+/**
+ * [VI] Hồ sơ tối thiểu của HV cho module tầng trên (G2-03: classes hiện danh sách lớp, hộp thêm HV). Chỉ họ tên, mã,
+ *      trạng thái, trình độ và tài khoản; không bao giờ có liên lạc hay phụ huynh. Hàm nhận DB, không nhận phiên: module
+ *      gọi tự kiểm quyền (`class.manage`/`class.view`) trước.
+ * [EN] Minimal student data for higher-tier modules (G2-03: classes shows rosters and the add-student box). Only name,
+ *      code, status, level and account; never contacts or guardians. Functions take the DB, not a session: the calling
+ *      module checks permissions (`class.manage`/`class.view`) first.
+ * @req 3B, 3D, 7
+ * @see ADR-0002
+ */
+import { toSearchText } from "@ttt/shared";
+import type { ChineseLevelId, StudentStatusId } from "./profile-rules";
+import * as repo from "./repo";
+
+/** [VI] HV tối thiểu. / [EN] A minimal student. */
+export interface StudentBrief {
+  id: string;
+  code: string;
+  fullName: string;
+  status: StudentStatusId;
+  level: ChineseLevelId | null;
+  userId: string | null;
+}
+
+/**
+ * [VI] Nhiều HV theo id (HV đã ẩn danh hóa không có trong kết quả).
+ * [EN] Several students by id (anonymised students are left out).
+ * @req 3B, 3D
+ */
+export async function studentBriefs(
+  db: repo.StudentsDb,
+  ids: readonly string[],
+): Promise<Map<string, StudentBrief>> {
+  if (ids.length === 0) return new Map();
+  const rows = await repo.findStudentBriefs(db, [...new Set(ids)]);
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
+ * [VI] Tìm HV theo tên (không dấu) hoặc mã, tối đa `take` người. Dưới 2 ký tự thì không tìm.
+ * [EN] Finds students by name (accent-free) or code, at most `take`. Fewer than 2 characters finds nothing.
+ * @req 3D
+ */
+export async function searchStudentBriefs(
+  db: repo.StudentsDb,
+  text: string,
+  take = 8,
+): Promise<StudentBrief[]> {
+  const search = toSearchText(text.slice(0, 64));
+  if (search.length < 2) return [];
+  return repo.searchStudentBriefs(db, search, take);
+}
+
+/**
+ * [VI] Hồ sơ HV của một tài khoản (HV xem "lớp của tôi"). / [EN] The student record of an account ("my classes").
+ * @req 3D
+ */
+export async function studentIdOfUser(db: repo.StudentsDb, userId: string): Promise<string | null> {
+  return (await repo.findStudentByUser(db, userId))?.id ?? null;
+}

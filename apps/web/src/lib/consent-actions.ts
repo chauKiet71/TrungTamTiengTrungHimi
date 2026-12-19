@@ -8,17 +8,13 @@
  * @req 3A
  */
 "use server";
-import {
-  confirmConsentCode,
-  recordPaperConsent,
-  sendConsentCode,
-  studentsRuntime,
-} from "@ttt/domain/students";
+import { confirmConsentCode, recordPaperConsent, sendConsentCode } from "@ttt/domain/students";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ConfirmFailure, PaperFailure, SendFailure } from "./consent-messages";
 import { clientIp } from "./request-info";
 import { requireSession } from "./session";
+import { studentsDeps } from "./runtime";
 
 const PAGE = "/quan-tri/dong-y-phu-huynh";
 
@@ -63,7 +59,7 @@ export async function recordPaperConsentAction(
   const scan = form.get("scan");
   let result: Awaited<ReturnType<typeof recordPaperConsent>>;
   try {
-    result = await recordPaperConsent(await studentsRuntime(), session, {
+    result = await recordPaperConsent(await studentsDeps(), session, {
       studentId: field(form, "studentId"),
       guardianId: field(form, "guardianId"),
       signedOn: field(form, "signedOn"),
@@ -91,7 +87,7 @@ export async function sendConsentCodeAction(
   const guardianId = field(form, "guardianId");
   let result: Awaited<ReturnType<typeof sendConsentCode>>;
   try {
-    result = await sendConsentCode(await studentsRuntime(), session, {
+    result = await sendConsentCode(await studentsDeps(), session, {
       studentId: field(form, "studentId"),
       guardianId,
       ipAddress: clientIp(await headers()),
@@ -128,7 +124,7 @@ export async function confirmConsentCodeAction(
   const session = await requireSession();
   let result: Awaited<ReturnType<typeof confirmConsentCode>>;
   try {
-    result = await confirmConsentCode(await studentsRuntime(), session, {
+    result = await confirmConsentCode(await studentsDeps(), session, {
       studentId: field(form, "studentId"),
       guardianId: field(form, "guardianId"),
       code: field(form, "code"),

@@ -29,6 +29,7 @@ import {
 } from "@ttt/ui";
 import { Eye, FilePlus2, FileUp, Plus, Trash2, Wallet } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import { useKeptSubmit } from "@/components/kept-form";
 import {
   addContractAction,
   addQualificationAction,
@@ -66,7 +67,8 @@ function useTeacherForm(
     if (state.attempt === 0) return;
     formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
   }, [state.attempt]);
-  return { formAction, pending, notice, errorOf, formRef };
+  const onSubmit = useKeptSubmit(formAction);
+  return { onSubmit, pending, notice, errorOf, formRef };
 }
 
 /** [VI] Hộp báo lỗi đầu form. / [EN] The error notice at the top of a form. */
@@ -250,7 +252,7 @@ function QualificationForm({
   today: string;
   onCancel: () => void;
 }) {
-  const { formAction, pending, notice, errorOf, formRef } = useTeacherForm(addQualificationAction);
+  const { onSubmit, pending, notice, errorOf, formRef } = useTeacherForm(addQualificationAction);
   const id = useId();
   const [values, setValues] = useState({
     kind: "HSK",
@@ -273,7 +275,7 @@ function QualificationForm({
     />
   );
   return (
-    <form ref={formRef} action={formAction} className="space-y-5" noValidate>
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-5" noValidate>
       <input type="hidden" name="teacherId" value={teacherId} />
       <FormNotice notice={notice} />
       <div className="grid gap-5 sm:grid-cols-2">
@@ -409,7 +411,7 @@ function ContractForm({
   today: string;
   onCancel: () => void;
 }) {
-  const { formAction, pending, notice, errorOf, formRef } = useTeacherForm(addContractAction);
+  const { onSubmit, pending, notice, errorOf, formRef } = useTeacherForm(addContractAction);
   const id = useId();
   const [values, setValues] = useState({
     kind: "PART_TIME",
@@ -422,7 +424,7 @@ function ContractForm({
     setValues((current) => ({ ...current, [name]: event.target.value }));
   const clauseError = errorOf("nonSolicitation");
   return (
-    <form ref={formRef} action={formAction} className="space-y-5" noValidate>
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-5" noValidate>
       <input type="hidden" name="teacherId" value={teacherId} />
       <FormNotice notice={notice} />
       <Field id={`${id}-kind`} label="Loại hợp đồng" error={errorOf("kind")}>
@@ -571,7 +573,7 @@ function PayForm({
   current: { unit: PayUnitKey; amountVnd: number } | null;
   onCancel: () => void;
 }) {
-  const { formAction, pending, notice, errorOf, formRef } = useTeacherForm(setPayRateAction);
+  const { onSubmit, pending, notice, errorOf, formRef } = useTeacherForm(setPayRateAction);
   const id = useId();
   const [unit, setUnit] = useState<PayUnitKey>(current?.unit ?? "SESSION");
   const [amount, setAmount] = useState("");
@@ -579,7 +581,7 @@ function PayForm({
   const [note, setNote] = useState("");
   const parsed = amount.trim() ? parseVndAmount(amount) : null;
   return (
-    <form ref={formRef} action={formAction} className="space-y-5" noValidate>
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-5" noValidate>
       <input type="hidden" name="teacherId" value={teacherId} />
       <FormNotice notice={notice} />
       <fieldset>

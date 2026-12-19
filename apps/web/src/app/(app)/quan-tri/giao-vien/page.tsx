@@ -9,7 +9,7 @@
  *      block lets admins add the missing profiles. Anyone else gets a 404.
  * @req 3C, 7, 10
  */
-import { listTeachers, teachersRuntime, type TeacherRow } from "@ttt/domain/teachers";
+import { listTeachers, type TeacherRow } from "@ttt/domain/teachers";
 import { formatCalendarDate } from "@ttt/shared";
 import { Avatar, Badge, cx, FIELD_CLASS } from "@ttt/ui";
 import {
@@ -35,6 +35,7 @@ import {
   type TeacherStatusKey,
 } from "@/lib/teacher-messages";
 import { AttachProfileButton } from "./attach-profile";
+import { teachersDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Giáo viên" };
 
@@ -86,7 +87,7 @@ async function TeachersScreen({
     status: STATUS_KEYS.find((key) => TEACHER_STATUS_PARAM[key] === statusParam),
     page: Math.max(1, Number.parseInt(first(params.trang) ?? "1", 10) || 1),
   };
-  const list = await listTeachers(teachersRuntime(), session, {
+  const list = await listTeachers(teachersDeps(), session, {
     search: filters.q,
     status: filters.status,
     page: filters.page,

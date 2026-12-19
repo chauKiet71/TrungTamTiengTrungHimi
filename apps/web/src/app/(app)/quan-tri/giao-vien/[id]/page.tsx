@@ -9,7 +9,7 @@
  *      only when the viewer may act. Anyone else, or an unknown teacher, gets a 404.
  * @req 3C, 7, 10
  */
-import { teacherProfile, teachersRuntime } from "@ttt/domain/teachers";
+import { teacherProfile } from "@ttt/domain/teachers";
 import { Avatar, Badge, NoticeBox } from "@ttt/ui";
 import { ArrowLeft, Pencil } from "lucide-react";
 import type { Metadata } from "next";
@@ -20,6 +20,7 @@ import { requireSession } from "@/lib/session";
 import { TEACHER_DONE, TEACHER_STATUS, TEACHERS_PAGE } from "@/lib/teacher-messages";
 import { TeacherCards } from "@/components/teacher/teacher-cards";
 import { TeacherStatusChange } from "./status-change";
+import { teachersDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Hồ sơ giáo viên" };
 
@@ -45,7 +46,7 @@ export default function TeacherPage(props: PageProps<"/quan-tri/giao-vien/[id]">
 async function TeacherScreen({ params, searchParams }: PageProps<"/quan-tri/giao-vien/[id]">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const result = await teacherProfile(teachersRuntime(), session, id);
+  const result = await teacherProfile(teachersDeps(), session, id);
   if (!result.ok) notFound();
   const profile = result.profile;
   const status = TEACHER_STATUS[profile.status];

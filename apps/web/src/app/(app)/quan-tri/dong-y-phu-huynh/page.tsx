@@ -7,7 +7,7 @@
  *      link, each opening audited). Non-admins get a 404.
  * @req 3A, 7, 10
  */
-import { consentQueue, studentsRuntime, type RecentConsentView } from "@ttt/domain/students";
+import { consentQueue, type RecentConsentView } from "@ttt/domain/students";
 import { ArrowLeft, CircleCheck, FileText, Inbox, MessageSquareText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { Suspense } from "react";
 import { METHOD_LABEL } from "@/lib/consent-messages";
 import { requireSession } from "@/lib/session";
 import { ConsentCard } from "./consent-card";
+import { studentsDeps } from "@/lib/runtime";
 
 export const metadata: Metadata = { title: "Đồng ý của phụ huynh" };
 
@@ -54,7 +55,7 @@ async function ConsentScreen({
   searchParams,
 }: Pick<PageProps<"/quan-tri/dong-y-phu-huynh">, "searchParams">) {
   const session = await requireSession();
-  const queue = await consentQueue(await studentsRuntime(), session);
+  const queue = await consentQueue(await studentsDeps(), session);
   if (!queue.ok) notFound();
   const params = await searchParams;
   const doneCode = first(params.xong);

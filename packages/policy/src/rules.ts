@@ -97,6 +97,13 @@ export const RULES = {
 
   // ── Lớp, lịch, điểm danh, điểm, tài liệu / Classes, schedule, attendance, grades, materials ──
   "class.manage": { enforcedBy: "G2-03", roles: ADMINS },
+  // [VI] G2-03: xem lớp. GV xem lớp mình dạy, HV xem lớp mình học (mục 2: phạm vi dữ liệu); Chủ TT, Giáo vụ xem mọi lớp.
+  // [EN] G2-03: view a class. Teachers see classes they teach, students the classes they attend (section 2 data
+  //      scope); owners and staff see every class.
+  "class.view": {
+    enforcedBy: "G2-03",
+    roles: { OWNER: ALWAYS, STAFF: ALWAYS, TEACHER: TEACHES, STUDENT: { when: enrolled } },
+  },
   "schedule.manage": { enforcedBy: "G2-05", roles: ADMINS },
   "attendance.view": {
     enforcedBy: "G2-06",

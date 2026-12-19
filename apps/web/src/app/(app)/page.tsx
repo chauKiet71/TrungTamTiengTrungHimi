@@ -14,7 +14,7 @@
 import { ROLE_LABEL_VI } from "@ttt/shared";
 import { accountsRuntime, lockedAdminAccounts } from "@ttt/domain/accounts";
 import { opsRuntime, systemHealth } from "@ttt/domain/ops";
-import { consentQueue, studentsRuntime } from "@ttt/domain/students";
+import { consentQueue } from "@ttt/domain/students";
 import {
   CalendarDays,
   GraduationCap,
@@ -31,6 +31,7 @@ import { Suspense, type ReactNode } from "react";
 import { LockedAdminsBanner } from "@/components/locked-admins-banner";
 import { SystemHealthTile } from "@/components/system-health";
 import { requireSession } from "@/lib/session";
+import { studentsDeps } from "@/lib/runtime";
 
 /**
  * [VI] Số HV đang chờ phụ huynh đồng ý; null khi người xem không phải admin.
@@ -40,7 +41,7 @@ async function countAwaitingConsent(
   session: Awaited<ReturnType<typeof requireSession>>,
 ): Promise<number | null> {
   if (!session.user.roles.some((role) => role === "OWNER" || role === "STAFF")) return null;
-  const queue = await consentQueue(await studentsRuntime(), session);
+  const queue = await consentQueue(await studentsDeps(), session);
   return queue.ok ? queue.awaiting.length : null;
 }
 

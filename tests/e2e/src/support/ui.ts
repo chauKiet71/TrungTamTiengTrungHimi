@@ -90,6 +90,27 @@ export async function signOutFromMePage(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/dang-nhap\?ly-do=da-dang-xuat/);
 }
 
+/**
+ * [VI] Bấm một mục menu chính. Trên điện thoại mục có thể nằm trong nút "Thêm" ở thanh dưới (tối đa 5 nút), khi đó
+ *      mở "Thêm" trước.
+ * [EN] Clicks a main menu item. On phones the item may sit under the bottom bar's "More" button (5 buttons at most);
+ *      then "More" is opened first.
+ * @req 13
+ */
+export async function openFromMenu(page: Page, label: string): Promise<void> {
+  // [VI] Thanh bên (máy tính) và thanh dưới (điện thoại) cùng tên "Menu chính"; chỉ một cái hiện.
+  // [EN] The sidebar (desktop) and bottom bar (phone) share the name "Menu chính"; only one is visible.
+  const menu = page.getByRole("navigation", { name: "Menu chính" });
+  await expect(menu.filter({ visible: true })).toHaveCount(1);
+  const link = menu.getByRole("link", { name: label, exact: true }).filter({ visible: true });
+  if ((await link.count()) === 0) {
+    await menu.getByRole("button", { name: "Thêm", exact: true }).filter({ visible: true }).click();
+    await page.getByRole("dialog", { name: "Thêm" }).getByRole("link", { name: label }).click();
+    return;
+  }
+  await link.first().click();
+}
+
 /** [VI] HV dưới 18 tuổi vừa tạo qua form. / [EN] An under-18 student just created through the form. */
 export interface CreatedMinor {
   username: string;

@@ -19,7 +19,6 @@ import {
   qualificationFileLink,
   removeQualification,
   setPayRate,
-  teachersRuntime,
   updateTeacherProfile,
 } from "@ttt/domain/teachers";
 import { revalidatePath } from "next/cache";
@@ -28,6 +27,7 @@ import { redirect } from "next/navigation";
 import { clientIp } from "./request-info";
 import { requireSession } from "./session";
 import { TEACHERS_PAGE, type TeacherFailure } from "./teacher-messages";
+import { teachersDeps } from "./runtime";
 
 const field = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -101,7 +101,7 @@ export async function updateTeacherAction(
     "update",
     teacherId,
     () =>
-      updateTeacherProfile(teachersRuntime(), session, {
+      updateTeacherProfile(teachersDeps(), session, {
         teacherId,
         profile: {
           fullName: field(form, "fullName"),
@@ -132,7 +132,7 @@ export async function changeTeacherStatusAction(
     previous,
     "status",
     teacherId,
-    () => changeTeacherStatus(teachersRuntime(), session, { teacherId, to, ipAddress }),
+    () => changeTeacherStatus(teachersDeps(), session, { teacherId, to, ipAddress }),
     to === "LEFT" ? "nghi-viec" : "quay-lai",
   );
 }
@@ -154,7 +154,7 @@ export async function addQualificationAction(
     "qualification",
     teacherId,
     () =>
-      addQualification(teachersRuntime(), session, {
+      addQualification(teachersDeps(), session, {
         teacherId,
         qualification: {
           kind: field(form, "kind"),
@@ -187,7 +187,7 @@ export async function removeQualificationAction(
     "qualification remove",
     teacherId,
     () =>
-      removeQualification(teachersRuntime(), session, {
+      removeQualification(teachersDeps(), session, {
         teacherId,
         qualificationId: field(form, "qualificationId"),
         ipAddress,
@@ -213,7 +213,7 @@ export async function addContractAction(
     "contract",
     teacherId,
     () =>
-      addContract(teachersRuntime(), session, {
+      addContract(teachersDeps(), session, {
         teacherId,
         contract: {
           kind: field(form, "kind"),
@@ -245,7 +245,7 @@ export async function setPayRateAction(
     "pay",
     teacherId,
     () =>
-      setPayRate(teachersRuntime(), session, {
+      setPayRate(teachersDeps(), session, {
         teacherId,
         rate: {
           unit: field(form, "unit"),
@@ -276,7 +276,7 @@ export async function attachTeacherAction(
     "attach",
     "",
     async () => {
-      const result = await attachTeacherProfile(teachersRuntime(), session, {
+      const result = await attachTeacherProfile(teachersDeps(), session, {
         userId: field(form, "userId"),
         ipAddress,
       });
@@ -301,7 +301,7 @@ export async function openTeacherFileAction(input: unknown): Promise<OpenFileRes
   if (typeof teacherId !== "string" || typeof documentId !== "string") return { ok: false };
   const session = await requireSession();
   try {
-    const deps = teachersRuntime();
+    const deps = teachersDeps();
     const result =
       kind === "contract"
         ? await contractFileLink(deps, session, { teacherId, contractId: documentId })

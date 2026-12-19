@@ -1,0 +1,149 @@
+/**
+ * [VI] Trang "Lớp của tôi" (3D, G2-03) cho GV và HV: các lớp đang tuyển/đang học mà GV đang phụ trách hoặc HV đang học.
+ *      Mỗi lớp hiện khóa, lịch học hằng tuần, phòng hoặc trực tuyến, thời gian; GV thấy sĩ số, HV thấy tên GV. Không
+ *      có số điện thoại hay dữ liệu riêng của người khác. Admin vào thì chuyển sang trang "Lớp học".
+ * [EN] The "My classes" page (3D, G2-03) for teachers and students: recruiting/active classes the teacher currently
+ *      teaches or the student attends. Each class shows its course, weekly schedule, room or online, dates; teachers
+ *      see the head count, students see the teacher's name. No phone numbers or other people's private data. Admins
+ *      are sent to the "Classes" page.
+ * @req 3D, 7, 10
+ */
+import { classesRuntime, myClasses, type ClassRow } from "@ttt/domain/classes";
+import { formatCalendarDate, isAdminRole } from "@ttt/shared";
+import { ArrowLeft, MapPin, School, UserRound, Users } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { ClassStatusBadge, ScheduleLine } from "@/components/class/class-bits";
+import { CLASS_MODE, CLASSES_PAGE } from "@/lib/class-messages";
+import { requireSession } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Lớp của tôi" };
+
+/**
+ * [VI] Trang lớp của tôi. / [EN] The my-classes page.
+ * @req 3D
+ */
+export default function MyClassesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div aria-hidden className="mx-auto max-w-3xl space-y-4 px-4 py-10 sm:px-6">
+          <div className="skeleton h-4 w-24 rounded" />
+          <div className="skeleton h-9 w-48 rounded" />
+          <div className="skeleton mt-6 h-40 rounded-card" />
+          <div className="skeleton h-40 rounded-card" />
+        </div>
+      }
+    >
+      <MyClassesScreen />
+    </Suspense>
+  );
+}
+
+/**
+ * [VI] Đọc phiên và lớp của người đăng nhập. / [EN] Reads the session and the viewer's classes.
+ * @req 3D, 7
+ */
+async function MyClassesScreen() {
+  const session = await requireSession();
+  if (session.user.roles.some(isAdminRole)) redirect(CLASSES_PAGE);
+  const isTeacher = session.user.roles.includes("TEACHER");
+  const rows = await myClasses(classesRuntime(), session);
+
+  return (
+    <div className="rise mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+      <Link
+        href="/"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-ctl text-sm font-semibold text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        {isTeacher ? "Hôm nay" : "Trang chủ"}
+      </Link>
+      <h1 className="mt-2 font-heading text-3xl leading-tight">Lớp của tôi</h1>
+      <p className="mt-2 text-muted">
+        {isTeacher
+          ? "Các lớp bạn đang phụ trách. Lịch từng buổi và điểm danh sẽ có ở phần Lịch."
+          : "Các lớp bạn đang học. Lịch từng buổi sẽ có ở phần Lịch."}
+      </p>
+
+      {rows.length === 0 ? (
+        <div className="mt-8 flex flex-col items-center rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center">
+          <span className="grid size-12 place-items-center rounded-full bg-surface-2 text-muted">
+            <School className="size-6" aria-hidden />
+          </span>
+          <p className="mt-3 font-semibold">
+            {isTeacher ? "Bạn chưa phụ trách lớp nào." : "Bạn chưa được xếp vào lớp nào."}
+          </p>
+          <p className="mt-1 max-w-sm text-sm text-muted">
+            {isTeacher
+              ? "Khi Giáo vụ xếp bạn vào lớp, lớp sẽ hiện ở đây."
+              : "Khi trung tâm xếp bạn vào lớp, lớp sẽ hiện ở đây."}
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-8 space-y-4">
+          {rows.map((row) => (
+            <MyClassCard key={row.id} row={row} isTeacher={isTeacher} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * [VI] Thẻ một lớp. / [EN] One class card.
+ * @req 3D
+ */
+function MyClassCard({ row, isTeacher }: { row: ClassRow; isTeacher: boolean }) {
+  return (
+    <li className="rounded-card border border-line bg-surface p-5 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-heading text-xl leading-tight">{row.name}</h2>
+          <p className="mt-0.5 text-sm text-muted">{row.course ? row.course.name : "Lớp học"}</p>
+        </div>
+        <ClassStatusBadge status={row.status} />
+      </div>
+      <dl className="mt-4 grid gap-2.5 text-[15px] sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <dt className="sr-only">Lịch học</dt>
+          <dd>
+            <ScheduleLine slots={row.slots} />
+          </dd>
+        </div>
+        <div>
+          <dt className="sr-only">Địa điểm</dt>
+          <dd className="inline-flex items-center gap-1.5">
+            <MapPin className="size-4 shrink-0 text-muted" aria-hidden />
+            {row.mode === "ONLINE" ? CLASS_MODE.ONLINE : `Phòng ${row.room ?? "?"}`}
+          </dd>
+        </div>
+        <div>
+          <dt className="sr-only">{isTeacher ? "Sĩ số" : "Giáo viên"}</dt>
+          <dd className="inline-flex items-center gap-1.5">
+            {isTeacher ? (
+              <>
+                <Users className="size-4 shrink-0 text-muted" aria-hidden />
+                <span className="tabular-nums">{row.enrolledCount} HV</span>
+              </>
+            ) : (
+              <>
+                <UserRound className="size-4 shrink-0 text-muted" aria-hidden />
+                {row.teacher ? `GV ${row.teacher.fullName}` : "Đang xếp GV"}
+              </>
+            )}
+          </dd>
+        </div>
+        <div className="text-sm text-muted tabular-nums sm:col-span-2">
+          <dt className="sr-only">Thời gian</dt>
+          <dd>
+            {formatCalendarDate(row.startsOn)} – {formatCalendarDate(row.endsOn)}
+          </dd>
+        </div>
+      </dl>
+    </li>
+  );
+}

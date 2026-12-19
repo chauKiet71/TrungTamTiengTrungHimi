@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useKeptSubmit } from "@/components/kept-form";
 import { CopyButton } from "@/components/copy-button";
 import { Button, FIELD_CLASS, NoticeBox, cx } from "@ttt/ui";
 import {
@@ -117,6 +118,8 @@ function CreateRound({
     createAccountAction,
     { attempt: 0 },
   );
+  // [VI] Gửi không để React tự xóa form (ô chọn giữ giá trị khi lưu lỗi). / [EN] Submit without React resetting the form.
+  const onSubmit = useKeptSubmit(formAction);
   // [VI] G2-02: trang GV mở form với `?vai-tro=giao-vien` để chọn sẵn GV. / [EN] G2-02: the teacher page opens the
   //      form with `?vai-tro=giao-vien` to preselect the teacher role.
   const [role, setRole] = useState<RoleKey>(
@@ -184,7 +187,7 @@ function CreateRound({
 
   return (
     <form
-      action={formAction}
+      onSubmit={onSubmit}
       noValidate
       className="mt-6 space-y-8 rounded-card border border-line bg-surface p-5 shadow-card sm:p-7"
     >

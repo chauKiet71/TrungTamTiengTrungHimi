@@ -1,0 +1,82 @@
+/**
+ * [VI] API công khai của module classes (ADR-0002, G2-03): lớp học, GV phụ trách, HV trong lớp. Module duy nhất phát
+ *      `class.*` và `enrollment.*` (ADR-0003). `classesRuntime()` nối sẵn DB cho app; `studentClassDirectory` và
+ *      `teacherClassDirectory` là bản thật của hai cổng lớp cho students/teachers.
+ * [EN] Public API of the classes module (ADR-0002, G2-03): classes, their teachers and students. The only emitter of
+ *      `class.*` and `enrollment.*` (ADR-0003). `classesRuntime()` wires the DB for apps; `studentClassDirectory` and
+ *      `teacherClassDirectory` implement the class ports of students/teachers.
+ * @req 3D, Q
+ * @see ADR-0002, ADR-0003
+ */
+import { getDb, transactionRunner } from "../kernel/runtime";
+import type { ClassesDeps } from "./service";
+
+export {
+  CLASS_LIMITS,
+  CLASS_MODES,
+  CLASS_STATUSES,
+  CLASSES_PAGE_SIZE,
+  LEAVE_REASONS,
+  formatClock,
+  lockedFields,
+  parseClass,
+  parseClock,
+  type ClassData,
+  type ClassInput,
+  type ClassModeId,
+  type ClassStatusId,
+  type FieldIssue as ClassFieldIssue,
+  type LeaveReasonId,
+  type OpenBlocker,
+  type SlotData,
+  type SlotInput,
+} from "./rules";
+export {
+  addStudent,
+  assignTeacher,
+  cancelClass,
+  classCountsByCourse,
+  classDetail,
+  classForEdit,
+  classFormOptions,
+  createClass,
+  endClass,
+  enrollmentCandidates,
+  listClasses,
+  myClasses,
+  openClass,
+  removeStudent,
+  searchClasses,
+  unassignTeacher,
+  updateClass,
+  type AddStudentResult,
+  type AssignTeacherResult,
+  type ClassCourseView,
+  type ClassDetailResult,
+  type ClassDetailView,
+  type ClassEditResult,
+  type ClassFormData,
+  type ClassFormOptions,
+  type ClassListResult,
+  type ClassRow,
+  type ClassSearchHit,
+  type ClassStatusResult,
+  type ClassTeacherView,
+  type ClassesDeps,
+  type EnrollmentCandidate,
+  type FormerEntry,
+  type RemoveStudentResult,
+  type RosterEntry,
+  type SaveClassResult,
+  type TeacherHistoryEntry,
+} from "./service";
+export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
+
+/**
+ * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.
+ * @req 3D
+ */
+export function classesRuntime(): ClassesDeps {
+  const db = getDb();
+  return { db, transact: transactionRunner(db), now: () => new Date() };
+}

@@ -34,6 +34,11 @@ import {
   type SessionView,
 } from "../accounts";
 import type { FileStore } from "../kernel/file-store";
+import {
+  NO_TEACHER_CLASSES,
+  type TeacherClassDirectory,
+  type TeacherClassEntry,
+} from "./class-directory";
 import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import { vnToday } from "../kernel/vn";
 import * as repo from "./repo";
@@ -60,6 +65,11 @@ export interface TeachersDeps {
   transact: Transact;
   files: FileStore;
   now: () => Date;
+  /**
+   * [VI] Lớp của GV (G2-03); không truyền thì coi như chưa dạy lớp nào. App nối bản thật từ module classes.
+   * [EN] The teacher's classes (G2-03); absent means none yet. The app wires the real one from the classes module.
+   */
+  classes?: TeacherClassDirectory;
 }
 
 /** [VI] Một bằng cấp. / [EN] One qualification. */
@@ -131,6 +141,8 @@ export interface TeacherProfileView {
   qualifications: QualificationView[];
   contracts: ContractView[];
   currentContract: ContractView | null;
+  /** [VI] Lớp đã/đang phụ trách (G2-03). / [EN] Classes taught (G2-03). */
+  classes: TeacherClassEntry[];
   pay?: PayView;
   can: TeacherPermissions;
 }
@@ -317,10 +329,11 @@ async function buildProfile(
   const today = vnToday(deps.now());
   const isSelf = row.userId === session.user.id;
   const showsPay = allows(deps, session, "teacher.viewPayRate", row.userId);
-  const [accounts, rates] = await Promise.all([
+  const [accounts, rates, classes] = await Promise.all([
     accountSummaries(deps.db, [row.userId]),
     // [VI] Không được xem lương thì không đọc bảng lương. / [EN] No pay permission, no pay query.
     showsPay ? repo.listPayRates(deps.db, row.id) : Promise.resolve(null),
+    (deps.classes ?? NO_TEACHER_CLASSES).classesOf(row.id),
   ]);
   const account = accounts.get(row.userId);
   const contracts = row.contracts.map((contract) => toContractView(contract, today));
@@ -344,6 +357,7 @@ async function buildProfile(
     })),
     contracts,
     currentContract: currentContract(contracts, today),
+    classes,
     can: {
       isSelf,
       canManage: allows(deps, session, "teacher.manage"),
