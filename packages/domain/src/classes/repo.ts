@@ -326,6 +326,21 @@ export function activeClassIdsOfStudent(db: ClassesDb, studentId: string) {
   });
 }
 
+/** [VI] Trạng thái, ngày kết thúc của nhiều lớp (G2-08 tài liệu). / [EN] Status and end day of classes (G2-08). */
+export function classAccessRows(db: ClassesDb, ids: readonly string[]) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return db.class.findMany({
+    where: { id: { in: [...ids] } },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      endedOn: true,
+      course: { select: { name: true } },
+    },
+  });
+}
+
 /** [VI] Tên của nhiều lớp (G2-05: ghép tên vào thời khóa biểu). / [EN] Names of several classes (G2-05 timetable). */
 export function classNames(db: ClassesDb, ids: readonly string[]) {
   if (ids.length === 0) return Promise.resolve([]);

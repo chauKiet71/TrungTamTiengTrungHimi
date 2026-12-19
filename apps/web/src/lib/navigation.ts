@@ -21,6 +21,7 @@ import {
   FileSignature,
   GraduationCap,
   Home,
+  Library,
   Monitor,
   Moon,
   Presentation,
@@ -81,10 +82,16 @@ const OWNER_NAV: readonly NavItem[] = [
 
 // [VI] G2-03: GV và HV có "Lớp của tôi". / [EN] G2-03: teachers and students get "My classes".
 const MY_CLASSES: NavItem = { href: "/lop-cua-toi", label: "Lớp của tôi", icon: School };
+// [VI] G2-08: GV có "Tài liệu" (tải lên cho lớp, vừa 5 nút). HV vào tài liệu từ "Lớp của tôi" hoặc `Ctrl+K` vì thanh
+//      dưới đáy của HV đã đủ 5 nút.
+// [EN] G2-08: teachers get "Materials" (uploads for their classes, still 5 buttons). Students reach materials from
+//      "My classes" or `Ctrl+K` because their bottom bar is already full.
+const MATERIALS: NavItem = { href: "/tai-lieu", label: "Tài liệu", icon: Library };
 const TEACHER_NAV: readonly NavItem[] = [
   { href: "/", label: "Hôm nay", icon: Home },
   { href: "/lich-hoc", label: "Lịch dạy", icon: CalendarDays },
   MY_CLASSES,
+  MATERIALS,
   ME,
 ];
 // [VI] G2-07: HV có "Học phí" (vẫn vừa 5 nút dưới đáy). / [EN] G2-07: students get "Tuition" (still 5 bottom buttons).
@@ -221,6 +228,19 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: FileSignature,
             href: "/quan-tri/dong-y-phu-huynh",
             keywords: "dong y phu huynh duoi 18 tuoi phieu giay ma sms",
+          },
+        ]
+      : []),
+    // [VI] G2-08: HV mở tài liệu qua lệnh này (menu HV đã đủ 5 nút). / [EN] G2-08: students open materials from here.
+    ...(roles.length > 0 && !roles.some(isAdminRole) && !roles.includes("TEACHER")
+      ? [
+          {
+            id: "action:materials",
+            label: "Tài liệu",
+            group: "Đi tới",
+            icon: MATERIALS.icon,
+            href: MATERIALS.href,
+            keywords: "tai lieu bai giang bai tap file nghe tai ve",
           },
         ]
       : []),

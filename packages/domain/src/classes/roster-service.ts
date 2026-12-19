@@ -4,7 +4,9 @@
  * [EN] The classes port for higher-tier modules (G2-06, attendance): a class's roster on a session day, class names,
  *      a student's classes, a teacher's classes. Functions take the DB, not a session: callers check permissions first
  *      (ADR-0002).
- * @req 3F, 3D
+ * [VI] G2-08: thêm `classAccessFacts` (trạng thái, ngày kết thúc) cho module materials.
+ * [EN] G2-08: adds `classAccessFacts` (status, end day) for the materials module.
+ * @req 3F, 3D, 3H
  * @see ADR-0002
  */
 import type { DbClient } from "../kernel/runtime";
@@ -62,4 +64,38 @@ export async function classIdsOfStudent(db: DbClient, studentId: string): Promis
  */
 export async function classIdsOfTeacher(db: DbClient, teacherId: string): Promise<string[]> {
   return (await repo.currentClassIdsOfTeacher(db, teacherId)).map((row) => row.classId);
+}
+
+/** [VI] Thông tin lớp để xét quyền xem tài liệu. / [EN] Class facts for material access. */
+export interface ClassAccessFacts {
+  id: string;
+  name: string;
+  courseName: string | null;
+  status: "RECRUITING" | "ACTIVE" | "ENDED" | "CANCELLED";
+  /** [VI] Ngày kết thúc thật (lớp đã kết thúc). / [EN] Actual end day (ended classes). */
+  endedOn: Date | null;
+}
+
+/**
+ * [VI] Trạng thái và ngày kết thúc của nhiều lớp, theo mã (lớp không có thì không có trong Map).
+ * [EN] Status and end day of several classes by id (missing classes are absent from the map).
+ * @req 3H, 5
+ */
+export async function classAccessFacts(
+  db: DbClient,
+  ids: readonly string[],
+): Promise<Map<string, ClassAccessFacts>> {
+  const rows = await repo.classAccessRows(db, [...new Set(ids)]);
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        id: row.id,
+        name: row.name,
+        courseName: row.course.name,
+        status: row.status,
+        endedOn: row.endedOn,
+      },
+    ]),
+  );
 }

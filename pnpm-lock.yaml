@@ -431,6 +431,9 @@ importers:
       '@ttt/audit':
         specifier: workspace:*
         version: link:../audit
+      '@ttt/contact-guard':
+        specifier: workspace:*
+        version: link:../contact-guard
       '@ttt/crypto':
         specifier: workspace:*
         version: link:../crypto

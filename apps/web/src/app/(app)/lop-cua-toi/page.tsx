@@ -8,13 +8,22 @@
  *      see the head count, students see the teacher's name. No phone numbers or other people's private data. Admins
  *      are sent to the "Classes" page. G2-06: students see their own attendance rate per class (present, late, absent
  *      counts and the 5 latest sessions).
- * @req 3D, 3F, 7, 10
+ * [VI] G2-08: mỗi lớp có lối vào "Tài liệu của lớp". / [EN] G2-08: each class links to its materials.
+ * @req 3D, 3F, 3H, 7, 10
  */
 import { attendanceRuntime, myAttendance, type ClassAttendance } from "@ttt/domain/attendance";
 import { classesRuntime, myClasses, type ClassRow } from "@ttt/domain/classes";
 import { Badge, cx, TONE_SOFT } from "@ttt/ui";
 import { formatCalendarDate, isAdminRole } from "@ttt/shared";
-import { ArrowLeft, MapPin, School, UserRound, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  FolderOpen,
+  MapPin,
+  School,
+  UserRound,
+  Users,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -22,6 +31,7 @@ import { Suspense } from "react";
 import { ClassStatusBadge, ScheduleLine } from "@/components/class/class-bits";
 import { breakdownLine, MARK_LOOK, rateText, rateTone } from "@/lib/attendance-messages";
 import { CLASS_MODE, CLASSES_PAGE } from "@/lib/class-messages";
+import { classMaterialsHref } from "@/lib/material-messages";
 import { sessionHref, shortWhen, TIMETABLE_PAGE } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 
@@ -170,6 +180,16 @@ function MyClassCard({
         </div>
       </dl>
       {attendance ? <AttendanceBox attendance={attendance} /> : null}
+      <Link
+        href={classMaterialsHref(row.id)}
+        className="mt-4 flex min-h-11 items-center gap-2 border-t border-line pt-3 text-[15px] font-semibold text-brand hover:underline"
+      >
+        <FolderOpen className="size-5 shrink-0" aria-hidden />
+        <span className="flex-1">
+          {isTeacher ? "Tài liệu của lớp, tải lên" : "Tài liệu của lớp"}
+        </span>
+        <ChevronRight className="size-4 shrink-0" aria-hidden />
+      </Link>
     </li>
   );
 }

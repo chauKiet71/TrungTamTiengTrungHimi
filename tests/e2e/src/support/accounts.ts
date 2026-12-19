@@ -269,6 +269,14 @@ export async function deleteTestData(): Promise<number> {
     where: { aggregateId: { in: [...classIds, ...enrollmentIds, ...chargeIds, ...paymentIds] } },
   });
   await db.enrollment.deleteMany({ where: { id: { in: enrollmentIds } } });
+  // [VI] G2-08: tài liệu chặn xóa lớp (Restrict). Xóa file trong kho rồi xóa dòng tài liệu.
+  // [EN] G2-08: materials block class deletion (Restrict). Delete the stored files, then the rows.
+  const materials = await db.material.findMany({
+    where: { OR: [{ classId: { in: classIds } }, { uploadedById: { in: userIds } }] },
+    select: { id: true, fileKey: true },
+  });
+  await deleteScans(materials.map((item) => item.fileKey));
+  await db.material.deleteMany({ where: { id: { in: materials.map((item) => item.id) } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({

@@ -77,10 +77,12 @@ export {
   type EnrollmentBillingFacts,
 } from "./billing-service";
 export {
+  classAccessFacts,
   classIdsOfStudent,
   classIdsOfTeacher,
   classNamesById,
   sessionRoster,
+  type ClassAccessFacts,
   type RosterMember,
 } from "./roster-service";
 export {

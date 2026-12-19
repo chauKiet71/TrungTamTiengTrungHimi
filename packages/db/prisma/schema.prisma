@@ -558,6 +558,7 @@ model Class {
   enrollments Enrollment[]
   sessions    ClassSession[]
   charges     Charge[]
+  materials   Material[]
 
   @@index([status])
   @@index([courseId])
@@ -737,6 +738,32 @@ model AttendanceSheet {
 
   @@index([confirmedAt])
   @@index([teacherId, confirmedAt])
+}
+
+// ───────────── materials ─────────────
+
+/// [VI] Một tài liệu học tập của lớp (3H, G2-08). File nằm trong kho S3 riêng tư, chỉ tải qua link tạm 5 phút sau khi
+///      kiểm quyền (mục 9). Tên, mô tả, tên file GV nhập đã qua bộ che liên lạc (mục 6.1) trước khi lưu.
+/// [EN] One class learning material (3H, G2-08). The file lives in the private S3 store and is only downloaded through
+///      a 5-minute link after an access check (section 9). Teacher-entered title, description and file name are
+///      masked for contact details (section 6.1) before saving.
+model Material {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  classId      String   @db.Uuid
+  title        String   @db.VarChar(120)
+  description  String?  @db.VarChar(500)
+  /// [VI] Tên file khi tải về (đã che). / [EN] Download file name (masked).
+  fileName     String   @db.VarChar(160)
+  /// [VI] Khóa trong kho S3. / [EN] Key in the S3 store.
+  fileKey      String   @unique @db.VarChar(200)
+  contentType  String   @db.VarChar(120)
+  sizeBytes    Int
+  uploadedById String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  class Class @relation(fields: [classId], references: [id], onDelete: Restrict)
+
+  @@index([classId, createdAt])
 }
 
 // ───────────── tuition ─────────────

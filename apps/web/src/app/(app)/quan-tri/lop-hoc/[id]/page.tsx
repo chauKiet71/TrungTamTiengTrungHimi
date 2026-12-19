@@ -7,7 +7,8 @@
  *      Recruiting classes get a "To open this class" card (teacher, minimum size). Cards: "Students" (seat meter, add,
  *      remove), "Left the class", "Class details", "Teacher" (pick/change/remove, assignment history). Ended/cancelled
  *      classes are read-only. Anyone else gets a 404. G2-06: each student shows their attendance rate.
- * @req 3D, 3F, Q, 5, 10
+ * [VI] G2-08: thẻ "Tài liệu" với 3 tài liệu mới nhất. / [EN] G2-08: a "Materials" card with the 3 newest materials.
+ * @req 3D, 3F, 3H, Q, 5, 10
  */
 import {
   classDetail,
@@ -18,6 +19,7 @@ import {
   type ClassScheduleSummary,
 } from "@ttt/domain/classes";
 import { attendanceRuntime, classAttendanceRates } from "@ttt/domain/attendance";
+import { classMaterials, materialsRuntime, type MaterialView } from "@ttt/domain/materials";
 import { formatCalendarDate } from "@ttt/shared";
 import { Avatar, Badge, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
 import {
@@ -26,6 +28,7 @@ import {
   CircleCheck,
   CircleDashed,
   ClipboardList,
+  FolderOpen,
   History,
   Info,
   Pencil,
@@ -61,6 +64,7 @@ import {
   vnDay,
 } from "@/lib/schedule-messages";
 import { rateTone } from "@/lib/attendance-messages";
+import { classMaterialsHref, KIND_LOOK } from "@/lib/material-messages";
 import { requireSession } from "@/lib/session";
 import { STUDENT_STATUS } from "@/lib/student-messages";
 import { formatVnd, TEACHERS_PAGE } from "@/lib/teacher-messages";
@@ -97,11 +101,12 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
   const options = open ? await classFormOptions(deps, session) : null;
   const teachers = options?.ok ? options.teachers : [];
   const done = CLASS_DONE[first(query.xong) ?? ""];
-  const [schedule, rates] = await Promise.all([
+  const [schedule, rates, materials] = await Promise.all([
     detail.course
       ? classScheduleSummary(deps, session, { classId: detail.id, courseId: detail.course.id })
       : Promise.resolve(null),
     classAttendanceRates(attendanceRuntime(), session, detail.id),
+    classMaterials(materialsRuntime(), session, detail.id),
   ]);
 
   return (
@@ -179,6 +184,7 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
         <div className="space-y-5">
           {schedule ? <ScheduleCard detail={detail} schedule={schedule} /> : null}
           <TeacherCard detail={detail} open={open} teachers={teachers} />
+          {materials.ok ? <MaterialsCard classId={detail.id} items={materials.view.items} /> : null}
           <InfoCard detail={detail} />
         </div>
       </div>
@@ -263,6 +269,46 @@ function ScheduleCard({
         </ul>
       ) : (
         <p className="mt-4 text-sm text-muted">Không còn buổi nào sắp tới.</p>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * [VI] Thẻ "Tài liệu" (G2-08): số tài liệu, 3 tài liệu mới nhất và link sang trang tài liệu của lớp (tải lên, xóa).
+ * [EN] The "Materials" card (G2-08): the count, the 3 newest materials and a link to the class materials page.
+ * @req 3H
+ */
+function MaterialsCard({ classId, items }: { classId: string; items: readonly MaterialView[] }) {
+  return (
+    <Card
+      id="tai-lieu"
+      title="Tài liệu"
+      icon={<FolderOpen className="size-5 text-muted" aria-hidden />}
+      action={
+        <Link
+          href={classMaterialsHref(classId)}
+          className="inline-flex min-h-11 items-center rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          {items.length === 0 ? "Mở trang tài liệu" : `Xem cả ${String(items.length)}`}
+        </Link>
+      }
+    >
+      {items.length === 0 ? (
+        <p className="text-sm text-muted">Lớp chưa có tài liệu.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {items.slice(0, 3).map((item) => (
+            <li key={item.id} className="flex min-h-11 items-start gap-2 py-2 text-[15px]">
+              <Badge tone={KIND_LOOK[item.kind].tone} className="mt-0.5 shrink-0">
+                {KIND_LOOK[item.kind].label}
+              </Badge>
+              {/* [VI] Xuống dòng thay vì cắt: chữ không xuống dòng làm cột lưới tràn ngang trên điện thoại.
+                  [EN] Wrap instead of truncating: unwrapped text widens the grid column on phones. */}
+              <span className="min-w-0 break-words">{item.title}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

@@ -41,6 +41,7 @@ describe("ModuleDb", () => {
       "outbox" | "consumedEvent" | "deadLetter"
     >();
     expectTypeOf<keyof ModuleDb<"ops">>().toEqualTypeOf<"jobHeartbeat" | "errorEvent">();
+    expectTypeOf<keyof ModuleDb<"materials">>().toEqualTypeOf<"material">();
     // [VI] G2-07: tuition có bảng học phí riêng. / [EN] G2-07: tuition owns its tuition tables.
     expectTypeOf<ModelsOf<"tuition">>().toEqualTypeOf<
       | "tuitionSettings"

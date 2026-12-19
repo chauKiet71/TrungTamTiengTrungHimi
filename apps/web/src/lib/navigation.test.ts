@@ -18,6 +18,7 @@ describe("navigation", () => {
       "Hôm nay",
       "Lịch dạy",
       "Lớp của tôi",
+      "Tài liệu",
       "Tôi",
     ]);
     // [VI] G2-01: admin có "Học viên"; GV, HV thì không. / [EN] G2-01: admins get "Students"; teachers, students do not.
@@ -93,6 +94,12 @@ describe("navigation", () => {
     expect(ids(["TEACHER"])).not.toContain("action:create-class");
     expect(ids(["TEACHER"])).not.toContain("action:create-teacher");
     expect(ids(["STUDENT"])).toContain("theme:dark");
+    // [VI] G2-08: HV có lệnh "Tài liệu"; GV đã có trong menu nên không trùng. / [EN] G2-08: students get a
+    //      "Materials" command; teachers already have it in the menu, so no duplicate.
+    expect(ids(["STUDENT"])).toContain("action:materials");
+    expect(ids(["TEACHER"])).toContain("nav:/tai-lieu");
+    expect(ids(["TEACHER"])).not.toContain("action:materials");
+    expect(ids(["STAFF"])).not.toContain("action:materials");
     expect(
       commandsFor(["TEACHER"]).every((c) => c.href !== undefined || c.id.startsWith("theme:")),
     ).toBe(true);
