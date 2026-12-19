@@ -181,3 +181,38 @@ export function parseIpList(value: string | undefined): string[] {
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 }
+
+/**
+ * [VI] Thời điểm → "YYYY-MM-DD HH:mm:ss" giờ Việt Nam (tham số `transaction_date_min` của API SePay).
+ * [EN] An instant → "YYYY-MM-DD HH:mm:ss" in Vietnam time (the SePay API `transaction_date_min` parameter).
+ * @req I.5
+ */
+export function formatVnStamp(at: Date): string {
+  const local = new Date(at.getTime() + 7 * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 19).replace("T", " ");
+}
+
+/** [VI] Số ngày im lặng của webhook thì cảnh báo. / [EN] Days of webhook silence before alerting. */
+export const WEBHOOK_SILENCE_DAYS = 3;
+/** [VI] Số ngày lùi lại mỗi lần đối soát. / [EN] Days each reconciliation run looks back. */
+export const RECONCILE_LOOKBACK_DAYS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * [VI] Webhook có "im lặng" đáng cảnh báo không: đang bật chuyển khoản, còn khoản thu mở, và đã hơn 3 ngày kể từ lần
+ *      nhận webhook gần nhất (chưa từng nhận thì tính từ lúc lưu tài khoản ngân hàng, để trung tâm mới không bị báo
+ *      ngay).
+ * [EN] Whether webhook silence warrants an alert: transfers on, open charges left, and more than 3 days since the last
+ *      webhook (never received → counted from when the bank account was saved, so a new centre is not alerted at once).
+ * @req I.5, 9.1
+ */
+export function webhookSilent(input: {
+  lastWebhookAt: Date | null;
+  bankSavedAt: Date | null;
+  openCharges: boolean;
+  now: Date;
+}): boolean {
+  if (!input.openCharges || input.bankSavedAt === null) return false;
+  const since = input.lastWebhookAt ?? input.bankSavedAt;
+  return input.now.getTime() - since.getTime() > WEBHOOK_SILENCE_DAYS * DAY_MS;
+}

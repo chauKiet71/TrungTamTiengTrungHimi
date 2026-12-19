@@ -28,12 +28,15 @@ import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
   CODE_RE,
   codeForInstallment,
+  formatVnStamp,
   ingestTransfer,
   installmentOfCode,
+  reconcileSepay,
   transferInstructions,
   transferStatus,
   type IncomingTransfer,
   type PaymentsDeps,
+  type SepayApi,
 } from "./index";
 
 const envFile = fileURLToPath(new URL("../../../../.env", import.meta.url));
@@ -59,6 +62,8 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
   /** [VI] HV 0 có khoản 2 đợt (đợt 1 đã trả); HV 1 có khoản riêng. / [EN] Student 0: 2 installments, #1 paid. */
   const learners: { session: SessionView; installments: string[]; userId: string }[] = [];
   const sepayIds: bigint[] = [];
+  let ownerId = "";
+  const silenceKeys: string[] = [];
 
   /** [VI] Một giao dịch giả lập từ SePay. / [EN] One simulated SePay transaction. */
   function transfer(
@@ -196,7 +201,19 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
       await learner(1, branchId, false),
       await learner(2, branchId, false),
       await learner(3, branchId, false),
+      await learner(4, branchId, false),
     );
+    // [VI] Một Chủ TT để nhận cảnh báo webhook im lặng (G2-17). / [EN] An owner for the silence alert (G2-17).
+    const owner = await db.user.create({
+      data: {
+        username: `ck${run}.chu`,
+        displayName: "Thử CK Chủ",
+        passwordHash: await hashPassword(PASSWORD),
+        roleGrants: { create: { role: "OWNER", branchId: null } },
+      },
+    });
+    users.push(owner.id);
+    ownerId = owner.id;
   });
 
   afterAll(async () => {
@@ -224,6 +241,7 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
     await db.class.deleteMany({ where: { id: classId } });
     await db.course.deleteMany({ where: { id: courseId } });
     await db.student.deleteMany({ where: { id: { in: students } } });
+    await db.notification.deleteMany({ where: { dedupeKey: { in: silenceKeys } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     if (settingsBefore) {
       const { id: _id, updatedAt: _at, ...rest } = settingsBefore;
@@ -435,6 +453,83 @@ describe.skipIf(!hasInfra)("payments (integration)", () => {
         status: "ignored",
       });
       expect(await db.tuitionPayment.count({ where: { installmentId: first } })).toBe(0);
+    });
+  });
+
+  describe("SePay reconcile (G2-17)", () => {
+    it("records a missed transfer once and skips foreign or malformed rows", async () => {
+      const e = learners[4];
+      if (!e) throw new Error("no learner");
+      const first = e.installments[0] ?? "";
+      const code = await codeForInstallment(db, first);
+      nextSepayId += 1n;
+      sepayIds.push(nextSepayId);
+      const row = (account: string) => ({
+        id: String(nextSepayId),
+        bank_brand_name: "Vietcombank",
+        account_number: account,
+        transaction_date: formatVnStamp(new Date()),
+        amount_out: "0.00",
+        amount_in: "1500000.00",
+        accumulated: "0.00",
+        transaction_content: `${code} nop hoc phi`,
+        reference_number: `FT${String(nextSepayId)}`,
+        code: null,
+        sub_account: null,
+        bank_account_id: "1",
+      });
+      const asked: { fromVn: string; accountNumber: string | null }[] = [];
+      const api: SepayApi = {
+        listTransactions: (input) => {
+          asked.push(input);
+          return Promise.resolve([
+            row("0123456789"),
+            { ...row("9999999999"), id: "1" },
+            { id: "x" },
+          ]);
+        },
+      };
+      const report = await reconcileSepay(deps, api);
+      expect(report).toMatchObject({
+        configured: true,
+        fetched: 3,
+        recorded: 1,
+        duplicates: 0,
+        invalid: 2,
+      });
+      expect(asked[0]?.accountNumber).toBe("0123456789");
+      expect(asked[0]?.fromVn).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+
+      const again = await reconcileSepay(deps, api);
+      expect(again).toMatchObject({ recorded: 0, duplicates: 1 });
+      expect(await db.tuitionPayment.count({ where: { installmentId: first } })).toBe(1);
+      const stored = await db.bankTransaction.findUniqueOrThrow({
+        where: { sepayId: nextSepayId },
+      });
+      expect(stored).toMatchObject({
+        source: "RECONCILE",
+        status: "MATCHED",
+        installmentId: first,
+      });
+      const matched = await db.outbox.findFirstOrThrow({
+        where: { aggregateId: stored.id, type: "payment.matched" },
+      });
+      expect(matched.payload).toMatchObject({ matchedBy: "reconcile" });
+    });
+
+    it("alerts owners once a day after 3 silent days with open charges", async () => {
+      const later = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
+      const key = `sepay-silent:${formatVnStamp(later).slice(0, 10)}`;
+      silenceKeys.push(key);
+      const future: PaymentsDeps = { ...deps, now: () => later };
+      const report = await reconcileSepay(future, null);
+      expect(report).toMatchObject({ configured: false, silent: true, fetched: 0 });
+      await reconcileSepay(future, null);
+      const alerts = await db.notification.findMany({ where: { userId: ownerId, dedupeKey: key } });
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({ kind: "GENERAL", href: "/quan-tri/hoc-phi/cai-dat" });
+      // [VI] Hôm nay vẫn có webhook: không báo. / [EN] Webhooks arrived today: no alert.
+      expect((await reconcileSepay(deps, null)).silent).toBe(false);
     });
   });
 });

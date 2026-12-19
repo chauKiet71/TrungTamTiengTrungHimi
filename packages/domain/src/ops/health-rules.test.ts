@@ -68,6 +68,10 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     beat("error-log-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("event-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("tuition-reminders", { lastSuccessAt: ago(10), details: { reminded: 2 } }),
+    beat("sepay-reconcile", {
+      lastSuccessAt: ago(5),
+      details: { configured: true, recorded: 0, silent: false },
+    }),
   ];
   const replaced = new Map((over.beats ?? []).map((b) => [b.job, b]));
   return {
@@ -101,6 +105,58 @@ describe("evaluateHealth: tuition reminders (G2-14)", () => {
       beats: [beat("tuition-reminders", { lastSuccessAt: ago(20), lastStatus: "FAILED" })],
     });
     expect(item(failed, "tuitionReminders").level).toBe("warning");
+  });
+});
+
+describe("evaluateHealth: SePay (G2-17)", () => {
+  it("đối soát đều thì xanh, có ghi bù thì nói số / green when regular, says how many were made up", () => {
+    expect(item(healthy(), "sepay")).toMatchObject({
+      level: "ok",
+      summary: "Đối soát đều đặn; không có giao dịch nào bị lỡ.",
+    });
+    const madeUp = healthy({
+      beats: [
+        beat("sepay-reconcile", {
+          lastSuccessAt: ago(5),
+          details: { configured: true, recorded: 2, silent: false },
+        }),
+      ],
+    });
+    expect(item(madeUp, "sepay").summary).toBe(
+      "Đối soát đều đặn; lần gần nhất ghi bù 2 giao dịch.",
+    );
+  });
+
+  it("một giờ không đối soát hoặc webhook im lặng thì đỏ / red after an hour or on webhook silence", () => {
+    const late = healthy({ beats: [beat("sepay-reconcile", { lastSuccessAt: ago(61) })] });
+    expect(item(late, "sepay").level).toBe("critical");
+    expect(evaluateHealth(late).critical).toContain("Chuyển khoản SePay");
+    const silent = healthy({
+      beats: [
+        beat("sepay-reconcile", {
+          lastSuccessAt: ago(5),
+          details: { configured: false, silent: true },
+        }),
+      ],
+    });
+    expect(item(silent, "sepay").level).toBe("critical");
+  });
+
+  it("lỗi API thì vàng, chưa có token thì chưa rõ / yellow on API failure, unknown without a token", () => {
+    const failed = healthy({
+      beats: [beat("sepay-reconcile", { lastSuccessAt: ago(20), lastStatus: "FAILED" })],
+    });
+    expect(item(failed, "sepay").level).toBe("warning");
+    const unset = healthy({
+      beats: [
+        beat("sepay-reconcile", {
+          lastSuccessAt: ago(5),
+          details: { configured: false, silent: false },
+        }),
+      ],
+    });
+    expect(item(unset, "sepay").level).toBe("unknown");
+    expect(item({ ...healthy(), heartbeats: [] }, "sepay").level).toBe("unknown");
   });
 });
 

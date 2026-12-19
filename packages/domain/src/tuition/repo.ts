@@ -183,6 +183,11 @@ export function closedCharges(
   ]);
 }
 
+/** [VI] Một khoản thu còn nợ bất kỳ. / [EN] Any open charge. */
+export function anyOpenCharge(db: TuitionDb) {
+  return db.charge.findFirst({ where: { status: "OPEN" }, select: { id: true } });
+}
+
 /** [VI] Đếm khoản thu theo trạng thái. / [EN] Counts charges by status. */
 export function countCharges(db: TuitionDb) {
   return db.charge.groupBy({ by: ["status"], _count: { _all: true } });

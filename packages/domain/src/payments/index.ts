@@ -1,10 +1,11 @@
 /**
  * [VI] API công khai của module payments (ADR-0002, G2-15): mã chuyển khoản theo đợt, VietQR, trạng thái đợt cho trang
  *      thanh toán của HV. G2-16: adapter SePay (đọc webhook, kiểm khóa) và `ingestTransfer` đối chiếu giao dịch.
- *      Đối soát định kỳ thêm ở G2-17. `paymentsRuntime()` nối sẵn DB cho app.
+ *      G2-17: client API SePay và `reconcileSepay` đối soát 15 phút/lần, cảnh báo webhook im lặng 3 ngày.
+ *      `paymentsRuntime()` nối sẵn DB cho app.
  * [EN] Public API of the payments module (ADR-0002, G2-15): per-installment transfer codes, VietQR, installment status
  *      for the student payment page. G2-16: the SePay adapter (webhook parsing, key check) and `ingestTransfer`
- *      matching. Periodic reconciliation arrives in G2-17.
+ *      matching. G2-17: the SePay API client and `reconcileSepay` every 15 minutes, alerting on 3 silent days.
  *      `paymentsRuntime()` wires the DB for apps.
  * @req I.5
  * @see ADR-0002
@@ -22,6 +23,15 @@ export {
   type TransferSource,
 } from "./ingest-service";
 
+export { reconcileSepay, type ReconcileReport } from "./reconcile-service";
+export {
+  createSepayApi,
+  SEPAY_API_URL,
+  SepayApiError,
+  sepayApiFromEnv,
+  type SepayApi,
+} from "./sepay-api";
+
 export {
   CODE_ALPHABET,
   CODE_RE,
@@ -32,8 +42,12 @@ export {
   vietQrPayload,
 } from "./rules";
 export {
+  formatVnStamp,
   ipAllowed,
   parseIpList,
+  RECONCILE_LOOKBACK_DAYS,
+  WEBHOOK_SILENCE_DAYS,
+  webhookSilent,
   parseSepayApiTransaction,
   parseSepayWebhook,
   parseVnStamp,

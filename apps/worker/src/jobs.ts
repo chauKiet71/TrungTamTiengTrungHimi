@@ -40,6 +40,15 @@ export interface WorkerConfig {
 export interface EventJobs {
   /** [VI] G2-14: một lượt nhắc học phí. / [EN] G2-14: one tuition reminder pass. */
   remindTuition: () => Promise<{ reminded: number; checked: number; skipped: number }>;
+  /** [VI] G2-17: một lượt đối soát SePay. / [EN] G2-17: one SePay reconciliation pass. */
+  reconcileSepay: () => Promise<{
+    configured: boolean;
+    fetched: number;
+    recorded: number;
+    duplicates: number;
+    invalid: number;
+    silent: boolean;
+  }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -101,5 +110,6 @@ export function createJobWork(
     "event-dispatch": async () => ({ ...(await events.dispatch()) }),
     "event-cleanup": async () => ({ ...(await events.cleanup()) }),
     "tuition-reminders": async () => ({ ...(await events.remindTuition()) }),
+    "sepay-reconcile": async () => ({ ...(await events.reconcileSepay()) }),
   };
 }

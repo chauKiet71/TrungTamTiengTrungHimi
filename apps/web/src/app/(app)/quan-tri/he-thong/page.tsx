@@ -20,6 +20,7 @@ import {
   DISK_WARNING_PCT,
   ERROR_RETENTION_DAYS,
   formatVnDateTime,
+  JOBS,
   opsRuntime,
   PARTITION_CRITICAL_DAYS,
   PARTITION_WARNING_DAYS,
@@ -30,6 +31,7 @@ import {
   systemHealth,
   type ErrorGroupRow,
 } from "@ttt/domain/ops";
+import { WEBHOOK_SILENCE_DAYS } from "@ttt/domain/payments";
 import { Badge, EmptyState } from "@ttt/ui";
 import { ArrowLeft, Bug, Gauge, Info } from "lucide-react";
 import type { Metadata } from "next";
@@ -88,6 +90,16 @@ const THRESHOLDS: readonly { item: string; warning: string; critical: string }[]
   { item: "Tác vụ nền (worker)", warning: "—", critical: "10 phút không gửi số liệu" },
   { item: "Tác vụ hằng ngày", warning: "Chạy trễ hoặc lỗi", critical: "—" },
   { item: "Lỗi ứng dụng", warning: "Có lỗi trong 24 giờ qua", critical: "—" },
+  {
+    item: "Nhắc học phí",
+    warning: "Lần chạy gần nhất lỗi",
+    critical: `${String(JOBS["tuition-reminders"].lateAfterMinutes / 60)} giờ không chạy được`,
+  },
+  {
+    item: "Chuyển khoản SePay",
+    warning: "Lần gọi API SePay gần nhất lỗi",
+    critical: `${String(JOBS["sepay-reconcile"].lateAfterMinutes)} phút không đối soát được, hoặc ${String(WEBHOOK_SILENCE_DAYS)} ngày không có giao dịch nào khi còn khoản thu mở`,
+  },
 ];
 
 /**

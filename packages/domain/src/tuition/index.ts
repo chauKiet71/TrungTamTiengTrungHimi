@@ -95,6 +95,7 @@ export {
   type TuitionCounts,
   type TuitionDeps,
   type TuitionFailure,
+  hasOpenCharges,
   installmentBrief,
   type InstallmentBrief,
   type TuitionFailureReason,

@@ -124,6 +124,7 @@ export type HealthItemKey =
   | "auditPartitions"
   | "jobs"
   | "tuitionReminders"
+  | "sepay"
   | "errors"
   | "deadLetters";
 
@@ -448,6 +449,71 @@ function tuitionRemindersItem(beat: HeartbeatInput | undefined, now: Date): Heal
   };
 }
 
+/**
+ * [VI] Mục "Chuyển khoản SePay" (G2-17): đối soát có chạy đều không, có token chưa, webhook có im lặng quá 3 ngày
+ *      trong khi còn khoản thu mở không.
+ * [EN] The "SePay transfers" item (G2-17): whether reconciliation runs, whether a token is set, and whether the webhook
+ *      has been silent for over 3 days while charges are open.
+ */
+function sepayItem(beat: HeartbeatInput | undefined, now: Date): HealthItem {
+  const key = "sepay";
+  const label = "Chuyển khoản SePay";
+  if (beat === undefined)
+    return { key, label, level: "unknown", summary: "Chưa đối soát lần nào." };
+  if (isLate(beat, "sepay-reconcile", now)) {
+    const since = beat.lastSuccessAt;
+    return {
+      key,
+      label,
+      level: "critical",
+      summary:
+        since === null
+          ? "Chưa đối soát xong lần nào. Chuyển khoản bị lỡ sẽ không được ghi bù."
+          : `Không đối soát được đã ${formatSpan(now.getTime() - since.getTime())}. Chuyển khoản bị lỡ sẽ không được ghi bù.`,
+    };
+  }
+  const details = beat.details as {
+    configured?: unknown;
+    silent?: unknown;
+    recorded?: unknown;
+  } | null;
+  if (details?.silent === true) {
+    return {
+      key,
+      label,
+      level: "critical",
+      summary:
+        "Hơn 3 ngày không nhận giao dịch nào từ SePay trong khi còn khoản thu mở. Kiểm tra webhook trên SePay.",
+    };
+  }
+  if (beat.lastStatus === "FAILED") {
+    return {
+      key,
+      label,
+      level: "warning",
+      summary: "Lần gọi API SePay gần nhất bị lỗi, worker sẽ thử lại sau 15 phút.",
+    };
+  }
+  if (details?.configured === false) {
+    return {
+      key,
+      label,
+      level: "unknown",
+      summary: "Chưa đặt token API SePay nên chưa đối soát được; webhook vẫn hoạt động.",
+    };
+  }
+  const recorded = typeof details?.recorded === "number" ? details.recorded : 0;
+  return {
+    key,
+    label,
+    level: "ok",
+    summary:
+      recorded === 0
+        ? "Đối soát đều đặn; không có giao dịch nào bị lỡ."
+        : `Đối soát đều đặn; lần gần nhất ghi bù ${String(recorded)} giao dịch.`,
+  };
+}
+
 function errorsItem(groups: number): HealthItem {
   return groups === 0
     ? {
@@ -535,6 +601,7 @@ export function evaluateHealth(input: HealthInput): HealthReport {
     partitionItem(input.partitionLastDay, now),
     jobsItem(input),
     tuitionRemindersItem(findBeat(input, "tuition-reminders"), now),
+    sepayItem(findBeat(input, "sepay-reconcile"), now),
     errorsItem(input.recentErrorGroups),
     deadLettersItem(input.deadLetters, now),
   ];

@@ -73,6 +73,14 @@ export const JOBS = {
     schedule: { kind: "interval", minutes: 15 },
     lateAfterMinutes: 24 * 60,
   },
+  // [VI] G2-17: đối soát SePay 15 phút/lần để bù webhook bị lỡ. Một giờ không chạy được thì ô tình trạng đỏ.
+  // [EN] G2-17: SePay reconciliation every 15 minutes to make up missed webhooks. An hour without a successful run
+  //      turns the health tile red.
+  "sepay-reconcile": {
+    label: "Đối soát SePay",
+    schedule: { kind: "interval", minutes: 15 },
+    lateAfterMinutes: 60,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

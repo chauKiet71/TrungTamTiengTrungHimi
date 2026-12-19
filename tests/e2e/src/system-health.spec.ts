@@ -39,7 +39,7 @@ test.describe("tình trạng hệ thống / system health", () => {
     ).toBeVisible();
 
     const items = page.getByRole("region", { name: "Các mục theo dõi" }).getByRole("listitem");
-    await expect(items).toHaveCount(12);
+    await expect(items).toHaveCount(13);
     for (const label of [
       "Sao lưu đêm qua",
       "Chứng chỉ HTTPS",
@@ -47,13 +47,14 @@ test.describe("tình trạng hệ thống / system health", () => {
       "Nhật ký thao tác (audit)",
       "Sự kiện xử lý lỗi",
       "Nhắc học phí",
+      "Chuyển khoản SePay",
     ]) {
       await expect(items.filter({ hasText: label })).toHaveCount(1);
     }
     await expect(page.getByRole("region", { name: /Lỗi ứng dụng 30 ngày qua/ })).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Khi nào chuyển vàng, chuyển đỏ" }).getByRole("row"),
-    ).toHaveCount(11);
+    ).toHaveCount(13);
 
     // [VI] Menu của Chủ TT có "Hệ thống". Trên điện thoại Chủ TT có 6 mục nên mục này nằm trong nút "Thêm" (G2-02).
     // [EN] The owner's menu has "System". On phones the owner has 6 items, so it sits behind "More" (G2-02).

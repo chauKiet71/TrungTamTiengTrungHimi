@@ -21,6 +21,7 @@ import {
   type JobName,
 } from "@ttt/domain/ops";
 import { consumerRoutes, dispatchPending, eventsRuntime, purgeOldEvents } from "@ttt/domain/events";
+import { paymentsRuntime, reconcileSepay, sepayApiFromEnv } from "@ttt/domain/payments";
 import { runTuitionReminders, tuitionRuntime } from "@ttt/domain/tuition";
 import { createEventBus } from "./events/bus";
 import { createDispatcher } from "./events/dispatcher";
@@ -53,6 +54,7 @@ const work = createJobWork(deps, readConfig(), {
   dispatch,
   cleanup: () => purgeOldEvents(eventsDeps),
   remindTuition: () => runTuitionReminders(tuitionRuntime()),
+  reconcileSepay: () => reconcileSepay(paymentsRuntime(), sepayApiFromEnv()),
 });
 const states = new Map<JobName, JobState>(
   JOB_NAMES.map((job) => [job, { lastStartedAt: null, lastSuccessAt: null }]),

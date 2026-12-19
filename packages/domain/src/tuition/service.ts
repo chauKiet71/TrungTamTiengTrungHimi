@@ -161,6 +161,15 @@ export async function installmentBrief(
   };
 }
 
+/**
+ * [VI] Còn khoản thu đang nợ nào không (G2-17 dùng để quyết định cảnh báo mất webhook SePay).
+ * [EN] Whether any charge is still open (G2-17 uses it to decide the missing-SePay-webhook alert).
+ * @req I.5, 9.1
+ */
+export async function hasOpenCharges(db: DbClient): Promise<boolean> {
+  return (await repo.anyOpenCharge(db)) !== null;
+}
+
 // ───────────── Tạo khoản thu từ sự kiện / Billing from events ─────────────
 
 /** [VI] Kết quả tạo khoản thu. / [EN] Billing outcome. */
