@@ -21,6 +21,7 @@
     "./materials/client": "./src/materials/client.ts",
     "./notifications": "./src/notifications/index.ts",
     "./ops": "./src/ops/index.ts",
+    "./payments": "./src/payments/index.ts",
     "./events": "./src/events/index.ts",
     "./courses": "./src/courses/index.ts",
     "./courses/client": "./src/courses/client.ts",
@@ -31,7 +32,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests --exclude \"**/*.int.test.ts\"",
-    "test:int": "vitest run int.test",
+    "test:int": "vitest run int.test --no-file-parallelism",
     "account:reset-2fa": "tsx src/accounts/cli-reset-two-factor.ts",
     "account:create-owner": "tsx src/accounts/cli-bootstrap-owner.ts"
   },

@@ -89,6 +89,8 @@ export {
   type TuitionCounts,
   type TuitionDeps,
   type TuitionFailure,
+  installmentBrief,
+  type InstallmentBrief,
   type TuitionFailureReason,
   type VoidResult,
 } from "./service";

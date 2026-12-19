@@ -946,8 +946,9 @@ model Installment {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  charge   Charge           @relation(fields: [chargeId], references: [id], onDelete: Cascade)
-  payments TuitionPayment[]
+  charge      Charge           @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  payments    TuitionPayment[]
+  paymentCode PaymentCode?
 
   @@unique([chargeId, seq])
   @@index([dueOn])
@@ -1178,4 +1179,19 @@ model ErrorEvent {
   lastSeenAt  DateTime @db.Timestamptz(3)
 
   @@index([lastSeenAt])
+}
+
+// ───────────── payments ─────────────
+
+/// [VI] Mã chuyển khoản của một đợt học phí (I.5, G2-15): `HM` + 8 ký tự ngẫu nhiên (bỏ 0/O/1/I dễ nhầm), không chứa tên
+///      HV hay lớp. HV ghi mã này vào nội dung chuyển khoản; webhook SePay (G2-16) đối chiếu mã để ghi nhận tiền.
+/// [EN] The transfer code of one tuition installment (I.5, G2-15): `HM` + 8 random characters (no confusable 0/O/1/I),
+///      never the student's or class's name. Students put it in the transfer note; the SePay webhook (G2-16) matches it.
+model PaymentCode {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  installmentId String   @unique @db.Uuid
+  code          String   @unique @db.VarChar(10)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  installment Installment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
 }

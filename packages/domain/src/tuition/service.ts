@@ -115,6 +115,52 @@ export async function loadSettings(db: DbClient | TxClient): Promise<TuitionSett
   };
 }
 
+/** [VI] Tóm tắt một đợt cho module khác (payments, G2-15). / [EN] An installment summary for other modules (G2-15). */
+export interface InstallmentBrief {
+  id: string;
+  chargeId: string;
+  studentId: string;
+  classId: string;
+  className: string;
+  seq: number;
+  /** [VI] Số đợt của khoản thu. / [EN] Installments in the charge. */
+  count: number;
+  amountVnd: number;
+  paidVnd: number;
+  remainingVnd: number;
+  dueOn: Date;
+  chargeStatus: "OPEN" | "PAID" | "VOID";
+}
+
+/**
+ * [VI] Một đợt kèm khoản thu và tên lớp; mã sai hoặc không có thì null. Bên gọi tự kiểm quyền.
+ * [EN] One installment with its charge and class name; null for a bad or unknown id. The caller checks access.
+ * @req I.5
+ */
+export async function installmentBrief(
+  db: DbClient,
+  installmentId: string,
+): Promise<InstallmentBrief | null> {
+  if (!isUuid(installmentId)) return null;
+  const row = await repo.findInstallment(db, installmentId);
+  if (!row) return null;
+  const names = await classNamesById(db, [row.charge.classId]);
+  return {
+    id: row.id,
+    chargeId: row.charge.id,
+    studentId: row.charge.studentId,
+    classId: row.charge.classId,
+    className: names.get(row.charge.classId) ?? "",
+    seq: row.seq,
+    count: row.charge.installments.length,
+    amountVnd: row.amountVnd,
+    paidVnd: row.paidVnd,
+    remainingVnd: Math.max(0, row.amountVnd - row.paidVnd),
+    dueOn: row.dueOn,
+    chargeStatus: row.charge.status,
+  };
+}
+
 // ───────────── Tạo khoản thu từ sự kiện / Billing from events ─────────────
 
 /** [VI] Kết quả tạo khoản thu. / [EN] Billing outcome. */

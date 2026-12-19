@@ -5,15 +5,18 @@
  * [EN] The student's "Tuition" page (I.3, G2-07): a big "To pay" tile with the nearest installment (red when overdue),
  *      each charge per class with its installments and due dates, payment history with receipt links. Students see
  *      only their own; other roles get a 404 (owners and staff use Admin > Tuition).
- * @req I.3, 7
+ *      G2-15: khi Chủ TT bật chuyển khoản, đợt chưa đóng đủ có nút "Chuyển khoản" mở trang mã QR.
+ *      G2-15: with transfers enabled, unpaid installments get a "Transfer" button opening the QR page.
+ * @req I.3, I.5, 7
  */
-import { myTuition, tuitionRuntime, type ChargeView } from "@ttt/domain/tuition";
-import { Badge, cx } from "@ttt/ui";
-import { CalendarClock, CircleCheck, ReceiptText, Wallet } from "lucide-react";
+import { myTuition, paymentOptions, tuitionRuntime, type ChargeView } from "@ttt/domain/tuition";
+import { Badge, buttonClass, cx } from "@ttt/ui";
+import { CalendarClock, CircleCheck, QrCode, ReceiptText, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { transferHref } from "@/lib/payment-messages";
 import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 import {
@@ -55,8 +58,10 @@ export default function MyTuitionPage() {
  */
 async function MyTuitionScreen() {
   const session = await requireSession();
-  const result = await myTuition(tuitionRuntime(), session);
+  const deps = tuitionRuntime();
+  const result = await myTuition(deps, session);
   if (!result.ok) notFound();
+  const canTransfer = (await paymentOptions(deps)).bank !== null;
   const { view } = result;
   const today = vnDay(new Date());
   const next = view.next;
@@ -91,10 +96,22 @@ async function MyTuitionScreen() {
                 {formatVnd(next.remainingVnd)} · {dueText(next.dueOn, today)}
               </p>
             ) : null}
+            {next && canTransfer ? (
+              <div className="mt-4">
+                <Link
+                  href={transferHref(next.id)}
+                  data-testid="transfer-next"
+                  className={buttonClass({ variant: "primary" })}
+                >
+                  <QrCode className="size-4" aria-hidden />
+                  Chuyển khoản {formatVnd(next.remainingVnd)}
+                </Link>
+              </div>
+            ) : null}
             {overdue ? (
               <p className="mt-3 text-sm text-surface/80">
-                Có {formatVnd(view.overdueVnd)} đã quá hạn. Bạn đóng tại quầy hoặc liên hệ Giáo vụ
-                nếu cần gia hạn.
+                Có {formatVnd(view.overdueVnd)} đã quá hạn. Bạn đóng tại quầy
+                {canTransfer ? ", chuyển khoản" : ""} hoặc liên hệ Giáo vụ nếu cần gia hạn.
               </p>
             ) : null}
           </>
@@ -113,7 +130,7 @@ async function MyTuitionScreen() {
           </h2>
           <div className="mt-3 space-y-4">
             {view.charges.map((charge) => (
-              <ChargeCard key={charge.id} charge={charge} today={today} />
+              <ChargeCard key={charge.id} charge={charge} today={today} canTransfer={canTransfer} />
             ))}
           </div>
         </section>
@@ -188,7 +205,15 @@ function PaymentLine({
 }
 
 /** [VI] Một khoản thu theo lớp với các đợt. / [EN] One class charge with its installments. */
-function ChargeCard({ charge, today }: { charge: ChargeView; today: string }) {
+function ChargeCard({
+  charge,
+  today,
+  canTransfer,
+}: {
+  charge: ChargeView;
+  today: string;
+  canTransfer: boolean;
+}) {
   const look = CHARGE_STATE[charge.state];
   const count = charge.installments.length;
   return (
@@ -228,6 +253,16 @@ function ChargeCard({ charge, today }: { charge: ChargeView; today: string }) {
                 </span>
               </span>
               <Badge tone={state.tone}>{state.label}</Badge>
+              {canTransfer && charge.state !== "void" && item.state !== "paid" ? (
+                <Link
+                  href={transferHref(item.id)}
+                  className={buttonClass({ variant: "secondary" })}
+                  aria-label={`Chuyển khoản ${installmentLabel(item.seq, count)} ${charge.className}`}
+                >
+                  <QrCode className="size-4" aria-hidden />
+                  <span className="hidden sm:inline">Chuyển khoản</span>
+                </Link>
+              ) : null}
             </li>
           );
         })}
