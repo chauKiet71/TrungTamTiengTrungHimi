@@ -24,6 +24,7 @@ import type { ApprovalView, TuitionCounts } from "@ttt/domain/tuition";
 import { Badge, buttonClass, cx, Progress, Section, Stat, TaskCard } from "@ttt/ui";
 import {
   AlertTriangle,
+  BadgeCheck,
   Banknote,
   BookOpen,
   CalendarDays,
@@ -34,6 +35,7 @@ import {
   GraduationCap,
   Hourglass,
   ImageIcon,
+  PauseCircle,
   Presentation,
   Receipt,
   School,
@@ -46,6 +48,7 @@ import {
 import Link from "next/link";
 import { RefundDecision } from "@/components/tuition/bank-actions";
 import { DecideButtons } from "@/components/tuition/charge-actions";
+import { ACADEMIC_DESK_PAGE } from "@/lib/academic-messages";
 import { CONFIRM_PAGE } from "@/lib/attendance-messages";
 import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction-messages";
 import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
@@ -245,8 +248,47 @@ export function todayTasks(input: {
   holidays?: number | null;
   /** [VI] Học bù chờ xếp và cần xem lại (G2-20). / [EN] Make-ups awaiting booking and review (G2-20). */
   makeups?: { waiting: number; review: number } | null;
+  /**
+   * [VI] Hoàn phí chờ Chủ TT duyệt (chỉ truyền cho Chủ TT), chờ chi, bảo lưu sắp hết hạn (G2-21).
+   * [EN] Refunds awaiting the owner (passed for owners only), awaiting payout, reservations expiring soon (G2-21).
+   */
+  academic?: { refundsToDecide: number; refundsToPay: number; expiring: number } | null;
 }): TodayTask[] {
   const tasks: TodayTask[] = [];
+  if (input.academic && input.academic.refundsToDecide > 0) {
+    tasks.push({
+      key: "refunds-decide",
+      icon: BadgeCheck,
+      title: "Duyệt hoàn học phí",
+      body: `${String(input.academic.refundsToDecide)} đề xuất hoàn phí khi học viên nghỉ học chờ bạn duyệt`,
+      count: input.academic.refundsToDecide,
+      href: ACADEMIC_DESK_PAGE,
+      action: "Duyệt",
+      urgent: true,
+    });
+  }
+  if (input.academic && input.academic.refundsToPay > 0) {
+    tasks.push({
+      key: "refunds-pay",
+      icon: Banknote,
+      title: "Chi tiền hoàn",
+      body: `${String(input.academic.refundsToPay)} khoản hoàn đã duyệt, chờ chi cho học viên`,
+      count: input.academic.refundsToPay,
+      href: ACADEMIC_DESK_PAGE,
+      action: "Chi tiền",
+    });
+  }
+  if (input.academic && input.academic.expiring > 0) {
+    tasks.push({
+      key: "reservations",
+      icon: PauseCircle,
+      title: "Bảo lưu sắp hết hạn",
+      body: `${String(input.academic.expiring)} học viên hết hạn bảo lưu trong 14 ngày tới`,
+      count: input.academic.expiring,
+      href: ACADEMIC_DESK_PAGE,
+      action: "Liên hệ HV",
+    });
+  }
   if (input.holidays) {
     tasks.push({
       key: "holidays",

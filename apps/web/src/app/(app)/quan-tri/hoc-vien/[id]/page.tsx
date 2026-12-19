@@ -12,7 +12,13 @@
  * @req 3B, 3M, 10, I.2
  */
 import { studentProfile, type StudentProfileView } from "@ttt/domain/students";
-import { studentCharges, tuitionRuntime, type ChargeView } from "@ttt/domain/tuition";
+import {
+  balanceLedger,
+  studentCharges,
+  studentRefunds,
+  tuitionRuntime,
+  type ChargeView,
+} from "@ttt/domain/tuition";
 import { formatCalendarDate, formatVnTimestamp } from "@ttt/shared";
 import { Avatar, Badge, NoticeBox } from "@ttt/ui";
 import {
@@ -30,6 +36,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { BalanceLedger } from "@/components/academic/balance-ledger";
 import { STATUS_BADGE } from "@/lib/account-messages";
 import { CLASSES_PAGE, ENROLLMENT_STATE } from "@/lib/class-messages";
 import { requireSession } from "@/lib/session";
@@ -73,7 +80,12 @@ async function StudentScreen({ params, searchParams }: PageProps<"/quan-tri/hoc-
   const result = await studentProfile(await studentsDeps(), session, id);
   if (!result.ok) notFound();
   const profile = result.profile;
-  const tuition = await studentCharges(tuitionRuntime(), session, profile.id);
+  const tuitionDeps = tuitionRuntime();
+  const [tuition, ledger, refunds] = await Promise.all([
+    studentCharges(tuitionDeps, session, profile.id),
+    balanceLedger(tuitionDeps, session, { studentId: profile.id }),
+    studentRefunds(tuitionDeps.db, profile.id),
+  ]);
   const status = STUDENT_STATUS[profile.status];
 
   const saved = first(query["da-luu"]);
@@ -149,6 +161,7 @@ async function StudentScreen({ params, searchParams }: PageProps<"/quan-tri/hoc-
         <div className="space-y-5 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <ContactCard studentId={profile.id} />
           {tuition.ok ? <TuitionCard charges={tuition.charges} /> : null}
+          {ledger.ok ? <BalanceLedger ledger={ledger.view} refunds={refunds} staffView /> : null}
           {profile.minor ? <ConsentCard profile={profile} /> : null}
         </div>
         <div className="space-y-5 xl:col-start-1">

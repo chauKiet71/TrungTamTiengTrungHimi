@@ -66,3 +66,47 @@ export const EnrollmentRemovedV1 = z.strictObject({
   userId: Id,
   reason: z.enum(ENROLLMENT_REMOVAL_REASONS),
 });
+
+const Count = z.number().int().nonnegative();
+
+/**
+ * [VI] Chuyển lớp giữa khóa xong (G2-21, academic gọi classes). Tiền đã tính đồng bộ trong cùng transaction; sự kiện để
+ *      chat (G3) cho HV rời nhóm cũ, vào nhóm mới.
+ * [EN] A mid-course transfer finished (G2-21, academic calls classes). Money was settled synchronously in the same
+ *      transaction; the event lets chat (G3) move the student between class groups.
+ */
+export const EnrollmentTransferredV1 = z.strictObject({
+  transferId: Id,
+  studentId: Id,
+  userId: Id,
+  fromEnrollmentId: Id,
+  fromClassId: Id,
+  toEnrollmentId: Id,
+  toClassId: Id,
+  sessionsRemaining: Count,
+  toSessionsPlanned: Count,
+  effectiveOn: Day,
+});
+
+/** [VI] Bắt đầu bảo lưu (G2-21). / [EN] A reservation started (G2-21). */
+export const EnrollmentReservedV1 = z.strictObject({
+  reservationId: Id,
+  enrollmentId: Id,
+  studentId: Id,
+  userId: Id,
+  classId: Id,
+  sessionsRemaining: Count,
+  startsOn: Day,
+  expiresOn: Day,
+});
+
+/** [VI] HV quay lại học sau bảo lưu (G2-21). / [EN] A student came back after a reservation (G2-21). */
+export const EnrollmentResumedV1 = z.strictObject({
+  reservationId: Id,
+  studentId: Id,
+  userId: Id,
+  previousEnrollmentId: Id,
+  enrollmentId: Id,
+  classId: Id,
+  sessionsPlanned: Count,
+});

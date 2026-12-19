@@ -9,7 +9,13 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
-import type { DiscountKindId, PlannedInstallment, TuitionSettingsData } from "./rules";
+import type {
+  BalanceEntryKindId,
+  ChargeDiscountKindId,
+  DiscountKindId,
+  PlannedInstallment,
+  TuitionSettingsData,
+} from "./rules";
 import type { BankAccountData } from "./settings-rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
@@ -369,7 +375,7 @@ export function insertDiscount(
   db: TuitionDb,
   input: {
     chargeId: string;
-    kind: DiscountKindId;
+    kind: ChargeDiscountKindId;
     amountVnd: number;
     note: string | null;
     appliedById: string;
@@ -558,4 +564,167 @@ export function findReceipt(db: TuitionDb, id: string) {
       },
     },
   });
+}
+
+// ───────────── Sổ số dư, hoàn phí (R, G2-21) / Balance ledger, refunds ─────────────
+
+/**
+ * [VI] Ghi một bút toán; (loại, mã tham chiếu) unique nên ghi lại cùng việc sẽ lỗi thay vì cộng hai lần.
+ * [EN] Writes one entry; (kind, refId) is unique so repeating the same fact fails instead of counting twice.
+ */
+export function insertBalanceEntry(
+  db: TuitionDb,
+  input: {
+    studentId: string;
+    kind: BalanceEntryKindId;
+    amountVnd: number;
+    sessions: number;
+    refId: string;
+    createdById: string | null;
+  },
+) {
+  return db.balanceEntry.create({ data: input, select: { id: true } });
+}
+
+/** [VI] Số dư hiện tại của một HV. / [EN] A student's current balance. */
+export async function balanceOf(db: TuitionDb, studentId: string): Promise<number> {
+  const result = await db.balanceEntry.aggregate({
+    where: { studentId },
+    _sum: { amountVnd: true },
+  });
+  return result._sum.amountVnd ?? 0;
+}
+
+/** [VI] Số dư của nhiều HV. / [EN] Balances of several students. */
+export function balancesOf(db: TuitionDb, studentIds: readonly string[]) {
+  if (studentIds.length === 0) return Promise.resolve([]);
+  return db.balanceEntry.groupBy({
+    by: ["studentId"],
+    where: { studentId: { in: [...studentIds] } },
+    _sum: { amountVnd: true },
+  });
+}
+
+/** [VI] Các bút toán gần nhất của một HV. / [EN] A student's latest entries. */
+export function ledgerOf(db: TuitionDb, studentId: string, take: number) {
+  return db.balanceEntry.findMany({
+    where: { studentId },
+    select: { id: true, kind: true, amountVnd: true, sessions: true, refId: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take,
+  });
+}
+
+const REFUND_SELECT = {
+  id: true,
+  number: true,
+  studentId: true,
+  enrollmentId: true,
+  source: true,
+  paidVnd: true,
+  sessionsUsed: true,
+  sessionPriceVnd: true,
+  feePercent: true,
+  feeVnd: true,
+  suggestedVnd: true,
+  amountVnd: true,
+  status: true,
+  proposedById: true,
+  proposedAt: true,
+  decidedById: true,
+  decidedAt: true,
+  paidById: true,
+  paidAt: true,
+} as const;
+
+/** [VI] Tạo đề xuất hoàn phí. / [EN] Creates a refund proposal. */
+export function insertRefund(
+  db: TuitionDb,
+  input: {
+    studentId: string;
+    enrollmentId: string | null;
+    source: "WITHDRAWAL" | "RESERVATION_EXPIRY";
+    paidVnd: number;
+    sessionsUsed: number;
+    sessionPriceVnd: number;
+    feePercent: number;
+    feeVnd: number;
+    suggestedVnd: number;
+    amountVnd: number;
+    proposedById: string;
+    proposedAt: Date;
+  },
+) {
+  return db.refund.create({ data: input, select: { id: true, number: true } });
+}
+
+/** [VI] Một khoản hoàn. / [EN] One refund. */
+export function findRefund(db: TuitionDb, id: string) {
+  return db.refund.findUnique({ where: { id }, select: REFUND_SELECT });
+}
+
+/** [VI] Kiểu khoản hoàn đọc từ DB. / [EN] The refund row type. */
+export type RefundRow = NonNullable<Awaited<ReturnType<typeof findRefund>>>;
+
+/** [VI] Các khoản hoàn theo trạng thái, cũ trước. / [EN] Refunds by status, oldest first. */
+export function refundsByStatus(
+  db: TuitionDb,
+  statuses: readonly ("PROPOSED" | "APPROVED" | "REJECTED" | "PAID")[],
+  take: number,
+) {
+  return db.refund.findMany({
+    where: { status: { in: [...statuses] } },
+    select: REFUND_SELECT,
+    orderBy: { proposedAt: "asc" },
+    take,
+  });
+}
+
+/** [VI] Các khoản hoàn của một HV, mới trước. / [EN] A student's refunds, newest first. */
+export function refundsOfStudent(db: TuitionDb, studentId: string, take: number) {
+  return db.refund.findMany({
+    where: { studentId },
+    select: REFUND_SELECT,
+    orderBy: { proposedAt: "desc" },
+    take,
+  });
+}
+
+/** [VI] Đếm khoản hoàn theo trạng thái. / [EN] Counts refunds per status. */
+export function refundCounts(db: TuitionDb) {
+  return db.refund.groupBy({
+    by: ["status"],
+    where: { status: { in: ["PROPOSED", "APPROVED"] } },
+    _count: { _all: true },
+  });
+}
+
+/** [VI] Chủ TT duyệt/từ chối nếu vẫn chờ duyệt. / [EN] An owner decides if still proposed. */
+export async function decideRefundRow(
+  db: TuitionDb,
+  id: string,
+  input: { approve: boolean; byId: string; at: Date },
+): Promise<boolean> {
+  const { count } = await db.refund.updateMany({
+    where: { id, status: "PROPOSED" },
+    data: {
+      status: input.approve ? "APPROVED" : "REJECTED",
+      decidedById: input.byId,
+      decidedAt: input.at,
+    },
+  });
+  return count === 1;
+}
+
+/** [VI] Ghi đã chi nếu đã duyệt. / [EN] Marks paid if approved. */
+export async function payRefundRow(
+  db: TuitionDb,
+  id: string,
+  input: { byId: string; at: Date },
+): Promise<boolean> {
+  const { count } = await db.refund.updateMany({
+    where: { id, status: "APPROVED" },
+    data: { status: "PAID", paidById: input.byId, paidAt: input.at },
+  });
+  return count === 1;
 }

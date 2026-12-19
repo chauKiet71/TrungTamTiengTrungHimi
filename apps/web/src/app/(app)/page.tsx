@@ -40,7 +40,7 @@ import {
 } from "@ttt/domain/accounts";
 import { classesRuntime, upcomingSessions } from "@ttt/domain/classes";
 import { holidayImpactCount, scheduleRuntime } from "@ttt/domain/schedule";
-import { academicRuntime, makeupTaskCounts } from "@ttt/domain/academic";
+import { academicRuntime, expiringReservationCount, makeupTaskCounts } from "@ttt/domain/academic";
 import { materialsRuntime, myMaterialClasses } from "@ttt/domain/materials";
 import {
   homeNotices,
@@ -54,6 +54,7 @@ import {
   approvalQueue,
   myTuition,
   paymentOptions,
+  refundTaskCounts,
   tuitionCounts,
   tuitionRuntime,
 } from "@ttt/domain/tuition";
@@ -167,6 +168,8 @@ async function Home({ done }: { done: string | null }) {
     options,
     holidayCount,
     makeupCounts,
+    refundCounts,
+    expiringCount,
   ] = await Promise.all([
     countAwaitingConsent(session),
     systemHealth(opsRuntime(), session),
@@ -186,6 +189,8 @@ async function Home({ done }: { done: string | null }) {
     isStudent ? paymentOptions(tuitionRuntime()) : null,
     isAdmin ? holidayImpactCount(scheduleRuntime(), session).catch(() => null) : null,
     isAdmin ? makeupTaskCounts(academicRuntime(), session).catch(() => null) : null,
+    isAdmin ? refundTaskCounts(tuitionRuntime().db).catch(() => null) : null,
+    isAdmin ? expiringReservationCount(academicRuntime().db, now).catch(() => null) : null,
   ]);
   // [VI] Chủ TT nhận danh sách (G1-11); người khác nhận rỗng. / [EN] Owners get the list (G1-11); others [].
   const lockedAdmins = isAdmin ? await lockedAdminAccounts(await accountsRuntime(), session) : [];
@@ -198,6 +203,15 @@ async function Home({ done }: { done: string | null }) {
     consent: consentWaiting,
     holidays: holidayCount,
     makeups: makeupCounts,
+    academic:
+      refundCounts || expiringCount
+        ? {
+            // [VI] Chỉ Chủ TT duyệt hoàn phí. / [EN] Only owners approve refunds.
+            refundsToDecide: isOwner ? (refundCounts?.proposed ?? 0) : 0,
+            refundsToPay: refundCounts?.approved ?? 0,
+            expiring: expiringCount ?? 0,
+          }
+        : null,
   });
   const decidable = approvals?.ok && approvals.canDecide ? approvals.rows : [];
   const refundRows = refunds?.ok

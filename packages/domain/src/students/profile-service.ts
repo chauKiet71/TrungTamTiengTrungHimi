@@ -46,6 +46,7 @@ import {
   type StudentProfileInput,
   type StudentStatusId,
 } from "./profile-rules";
+import type { TxClient } from "../kernel/runtime";
 import * as repo from "./repo";
 import { ADULT_AGE, ageOn, maskPhone, vnToday } from "./rules";
 import type { StudentsDeps } from "./service";
@@ -624,4 +625,41 @@ export async function myStudentProfile(
       phone: maskPhone(guardian.phone),
     })),
   };
+}
+
+/**
+ * [VI] Cổng cho academic (G2-21): đổi "Đang học" ↔ "Bảo lưu" trong transaction của người gọi, ghi lịch sử trạng thái và
+ *      audit. Không đụng tài khoản (hai trạng thái này đều còn học). Trạng thái hiện tại khác `from` thì false.
+ * [EN] Port for academic (G2-21): switches studying ↔ reserved inside the caller's transaction, with status history and
+ *      audit. Accounts are untouched (both states keep studying). False when the current status is not `from`.
+ * @req R, 3B
+ */
+export async function switchReservedStatus(
+  tx: TxClient,
+  input: {
+    studentId: string;
+    to: "RESERVED" | "STUDYING";
+    reason: string;
+    by: { userId: string; role: Role };
+    now: Date;
+  },
+): Promise<boolean> {
+  const from = input.to === "RESERVED" ? "STUDYING" : "RESERVED";
+  const moved = await repo.changeStudentStatus(tx, {
+    studentId: input.studentId,
+    from,
+    to: input.to,
+    reason: input.reason,
+    byId: input.by.userId,
+    endedAt: null,
+    now: input.now,
+  });
+  if (!moved) return false;
+  await recordAudit(tx, {
+    actor: { kind: "user", userId: input.by.userId, role: input.by.role },
+    action: "student.statusChanged",
+    resource: { type: "Student", id: input.studentId },
+    metadata: { from, to: input.to, withReason: true, accountChange: "none" },
+  });
+  return true;
 }

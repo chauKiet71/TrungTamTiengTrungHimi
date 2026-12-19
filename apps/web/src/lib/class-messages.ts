@@ -85,6 +85,14 @@ export const LEAVE_REASON: Record<LeaveReasonKey, { label: string; hint: string 
   },
 };
 
+/** [VI] Nhãn mọi lý do đã rời lớp. / [EN] Labels for every recorded leave reason. */
+export const LEFT_REASON_LABEL: Record<LeaveReasonKey | "TRANSFERRED" | "RESERVED", string> = {
+  WITHDRAWN: LEAVE_REASON.WITHDRAWN.label,
+  REMOVED_BY_ADMIN: LEAVE_REASON.REMOVED_BY_ADMIN.label,
+  TRANSFERRED: "Chuyển sang lớp khác",
+  RESERVED: "Bảo lưu",
+};
+
 /** [VI] Điều còn thiếu để mở lớp. / [EN] What is missing to open a class. */
 export const OPEN_BLOCKER: Record<OpenBlockerKey, string> = {
   not_recruiting: "Lớp không còn ở trạng thái “Đang tuyển”.",

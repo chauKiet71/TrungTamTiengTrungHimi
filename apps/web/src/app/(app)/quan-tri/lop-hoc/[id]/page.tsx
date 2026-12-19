@@ -21,9 +21,10 @@ import {
 import { attendanceRuntime, classAttendanceRates } from "@ttt/domain/attendance";
 import { classMaterials, materialsRuntime, type MaterialView } from "@ttt/domain/materials";
 import { formatCalendarDate } from "@ttt/shared";
-import { Avatar, Badge, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
+import { Avatar, Badge, buttonClass, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   CalendarDays,
   CircleCheck,
   CircleDashed,
@@ -53,7 +54,7 @@ import {
   CLASSES_PAGE,
   COURSE_LEVEL,
   formatSlot,
-  LEAVE_REASON,
+  LEFT_REASON_LABEL,
 } from "@/lib/class-messages";
 import {
   entryLook,
@@ -63,6 +64,7 @@ import {
   timetableHref,
   vnDay,
 } from "@/lib/schedule-messages";
+import { moveHref } from "@/lib/academic-messages";
 import { rateTone } from "@/lib/attendance-messages";
 import { classMaterialsHref, KIND_LOOK } from "@/lib/material-messages";
 import { requireSession } from "@/lib/session";
@@ -481,6 +483,17 @@ function StudentsCard({
                   <Badge tone={status.tone}>{status.label}</Badge>
                 ) : null}
                 {open ? (
+                  <Link
+                    href={moveHref(student.enrollmentId)}
+                    aria-label={`Chuyển lớp, bảo lưu hoặc cho ${student.fullName} nghỉ học`}
+                    title="Chuyển lớp, bảo lưu, nghỉ học"
+                    className={buttonClass({ variant: "ghost", size: "sm" })}
+                  >
+                    <ArrowLeftRight className="size-4" aria-hidden />
+                    <span className="hidden sm:inline">Chuyển, bảo lưu</span>
+                  </Link>
+                ) : null}
+                {open ? (
                   <RemoveStudentButton
                     classId={detail.id}
                     enrollmentId={student.enrollmentId}
@@ -533,7 +546,7 @@ function FormerCard({ detail }: { detail: ClassDetailView }) {
                 </p>
               </div>
               {student.leftReason ? (
-                <Badge tone="neutral">{LEAVE_REASON[student.leftReason].label}</Badge>
+                <Badge tone="neutral">{LEFT_REASON_LABEL[student.leftReason]}</Badge>
               ) : null}
             </li>
           ))}

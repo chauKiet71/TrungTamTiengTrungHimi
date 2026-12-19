@@ -309,6 +309,8 @@ model Student {
   charges        Charge[]
   sessionGuests  SessionGuest[]
   makeupBookings MakeupBooking[]
+  balanceEntries BalanceEntry[]
+  refunds        Refund[]
 
   @@index([status])
   @@index([searchName])
@@ -567,6 +569,10 @@ enum EnrollmentBilling {
 enum EnrollmentLeaveReason {
   WITHDRAWN
   REMOVED_BY_ADMIN
+  /// [VI] Chuyển sang lớp khác giữa khóa (G2-21). / [EN] Moved to another class mid-course (G2-21).
+  TRANSFERRED
+  /// [VI] Bảo lưu (G2-21). / [EN] Reserved (G2-21).
+  RESERVED
 }
 
 /// [VI] Lớp học (3D, Q, G2-03). Chỉ admin tạo. enrolledCount là số HV đang trong lớp, tăng/giảm bằng câu UPDATE có điều
@@ -973,6 +979,9 @@ enum DiscountKind {
   RETURNING
   PROMO
   OTHER
+  /// [VI] Tất toán phần chưa học khi chuyển lớp, bảo lưu, nghỉ học (G2-21); chỉ hệ thống ghi, không chọn tay.
+  /// [EN] Settles the unused part on transfer, reservation or withdrawal (G2-21); system-written only.
+  SETTLEMENT
 }
 
 /// [VI] Một lần giảm giá đã áp vào khoản thu (trong mức của Giáo vụ, hoặc Chủ TT áp/duyệt).
@@ -1393,4 +1402,140 @@ model MakeupBooking {
   @@index([studentId, status])
   @@index([targetSessionId, status])
   @@index([absentSessionId])
+}
+
+// ───────────── tuition: sổ số dư, hoàn phí (G2-21) ─────────────
+
+/// [VI] Loại bút toán sổ số dư học phí. / [EN] Tuition balance entry kinds.
+enum BalanceEntryKind {
+  TRANSFER_CREDIT
+  TRANSFER_USE
+  RESERVATION_HOLD
+  RESUME_USE
+  WITHDRAWAL_CREDIT
+  REFUND_PAID
+  CANCELLATION_FEE
+  EXPIRY_KEEP
+  EXPIRY_CANCEL
+}
+
+/// [VI] Một bút toán sổ số dư (mục R, G2-21): số tiền có dấu (+ ghi có cho HV, − dùng/chi), số buổi tương ứng để tham
+///      khảo, mã việc gây ra (chuyển lớp, bảo lưu, hoàn phí). Mỗi (loại, mã việc) chỉ một dòng nên ghi lại không trùng.
+/// [EN] One balance entry (section R, G2-21): a signed amount (+ credit to the student, − used/paid out), the matching
+///      session count for reference, and the id of the operation (transfer, reservation, refund). One row per
+///      (kind, ref) so replays never double-count.
+model BalanceEntry {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  studentId   String           @db.Uuid
+  kind        BalanceEntryKind
+  amountVnd   Int
+  sessions    Int              @default(0)
+  refId       String           @db.Uuid
+  createdById String?          @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([kind, refId])
+  @@index([studentId, createdAt])
+}
+
+/// [VI] Nguồn của một khoản hoàn phí. / [EN] Where a refund comes from.
+enum RefundSource {
+  WITHDRAWAL
+  RESERVATION_EXPIRY
+}
+
+/// [VI] Trạng thái hoàn phí. / [EN] Refund state.
+enum RefundStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+/// [VI] Một đề xuất hoàn phí (mục R, G2-21): gợi ý = đã đóng − buổi đã qua × đơn giá buổi − phí hủy. Giáo vụ đề xuất,
+///      Chủ TT duyệt, Giáo vụ ghi đã chi (ghi sổ, in biên nhận HT-xxxxxx).
+/// [EN] One refund proposal (section R, G2-21): suggestion = paid − sessions used × session price − cancellation fee.
+///      Staff propose, the owner approves, staff record the payout (ledger entry, HT-xxxxxx receipt).
+model Refund {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  number          Int          @unique @default(autoincrement())
+  studentId       String       @db.Uuid
+  enrollmentId    String?      @db.Uuid
+  source          RefundSource
+  paidVnd         Int
+  sessionsUsed    Int
+  sessionPriceVnd Int
+  feePercent      Int
+  feeVnd          Int
+  suggestedVnd    Int
+  amountVnd       Int
+  status          RefundStatus @default(PROPOSED)
+  proposedById    String       @db.Uuid
+  proposedAt      DateTime     @db.Timestamptz(3)
+  decidedById     String?      @db.Uuid
+  decidedAt       DateTime?    @db.Timestamptz(3)
+  paidById        String?      @db.Uuid
+  paidAt          DateTime?    @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([status, proposedAt])
+  @@index([studentId])
+}
+
+// ───────────── academic: chuyển lớp, bảo lưu (G2-21) ─────────────
+
+/// [VI] Một lần chuyển lớp giữa khóa (mục R, G2-21) kèm con số đã tính để tra lại.
+/// [EN] One mid-course class transfer (section R, G2-21) with the computed figures for later lookup.
+model ClassTransfer {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  studentId         String   @db.Uuid
+  fromEnrollmentId  String   @unique @db.Uuid
+  toEnrollmentId    String   @unique @db.Uuid
+  fromClassId       String   @db.Uuid
+  toClassId         String   @db.Uuid
+  sessionsRemaining Int
+  sessionPriceVnd   Int
+  creditVnd         Int
+  newCostVnd        Int
+  topUpVnd          Int
+  toBalanceVnd      Int
+  createdById       String   @db.Uuid
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([studentId])
+}
+
+/// [VI] Trạng thái bảo lưu. / [EN] Reservation state.
+enum ReservationStatus {
+  ACTIVE
+  RESUMED
+  EXPIRED
+}
+
+/// [VI] Một lần bảo lưu (mục R, G2-21): số buổi và số tiền chưa học được giữ trong sổ số dư; quay lại thì trừ vào số
+///      dư; hết hạn thì xử lý theo quy định học vụ. Hệ thống nhắc Giáo vụ 14 ngày trước hạn (`remindedAt`).
+/// [EN] One reservation (section R, G2-21): unused sessions and money stay in the balance; returning draws on it;
+///      expiry follows the academic policy. Staff are reminded 14 days before the end (`remindedAt`).
+model Reservation {
+  id                  String                    @id @default(uuid(7)) @db.Uuid
+  enrollmentId        String                    @unique @db.Uuid
+  studentId           String                    @db.Uuid
+  classId             String                    @db.Uuid
+  sessionsRemaining   Int
+  creditVnd           Int
+  startsOn            DateTime                  @db.Date
+  expiresOn           DateTime                  @db.Date
+  status              ReservationStatus         @default(ACTIVE)
+  remindedAt          DateTime?                 @db.Timestamptz(3)
+  resumedEnrollmentId String?                   @unique @db.Uuid
+  resolvedAt          DateTime?                 @db.Timestamptz(3)
+  outcome             ReservationExpiryOutcome?
+  createdById         String                    @db.Uuid
+  createdAt           DateTime                  @default(now()) @db.Timestamptz(3)
+
+  @@index([status, expiresOn])
+  @@index([studentId])
 }

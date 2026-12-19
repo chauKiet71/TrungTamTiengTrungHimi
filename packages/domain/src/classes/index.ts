@@ -17,6 +17,7 @@ export {
   CLASS_STATUSES,
   CLASSES_PAGE_SIZE,
   LEAVE_REASONS,
+  LEFT_REASONS,
   formatClock,
   lockedFields,
   parseClass,
@@ -27,6 +28,7 @@ export {
   type ClassStatusId,
   type FieldIssue as ClassFieldIssue,
   type LeaveReasonId,
+  type LeftReasonId,
   type OpenBlocker,
   type SlotData,
   type SlotInput,
@@ -71,6 +73,21 @@ export {
   type TeacherHistoryEntry,
 } from "./service";
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
+export {
+  activeClassCount,
+  announceReservation,
+  announceResume,
+  announceTransfer,
+  announceWithdrawal,
+  enrollmentForMove,
+  joinClassForMove,
+  leaveClassForMove,
+  moveTarget,
+  moveTargets,
+  type JoinForMoveResult,
+  type MoveEnrollment,
+  type MoveTarget,
+} from "./move-service";
 export {
   billableEnrollmentsOf,
   enrollmentBillingFacts,

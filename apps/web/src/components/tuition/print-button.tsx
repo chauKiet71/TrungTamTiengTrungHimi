@@ -9,13 +9,14 @@ import { Button } from "@ttt/ui";
 import { Printer } from "lucide-react";
 
 /**
- * [VI] Nút in trang hiện tại. / [EN] Prints the current page.
+ * [VI] Nút in trang hiện tại; `label` đổi chữ trên nút (phiếu hoàn dùng "In phiếu hoàn").
+ * [EN] Prints the current page; `label` changes the button text (the refund slip uses "Print refund slip").
  * @req I.2, I.3
  */
-export function PrintButton() {
+export function PrintButton({ label = "In biên nhận" }: { label?: string }) {
   return (
     <Button type="button" variant="dark" icon={Printer} onClick={() => window.print()}>
-      In biên nhận
+      {label}
     </Button>
   );
 }

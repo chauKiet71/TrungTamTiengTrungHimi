@@ -164,6 +164,11 @@ export function chargeState(
 export const DISCOUNT_KINDS = ["PAY_ONCE", "SIBLING", "RETURNING", "PROMO", "OTHER"] as const;
 /** [VI] Một loại giảm giá. / [EN] A discount kind. */
 export type DiscountKindId = (typeof DISCOUNT_KINDS)[number];
+/**
+ * [VI] Loại giảm có thể thấy trên khoản thu: thêm "Tất toán khi rời lớp" do hệ thống ghi (G2-21), không chọn tay.
+ * [EN] Discount kinds seen on a charge: adds the system-written settlement (G2-21), never picked by hand.
+ */
+export type ChargeDiscountKindId = DiscountKindId | "SETTLEMENT";
 
 /**
  * [VI] Kiểm chuỗi có phải loại giảm giá không. / [EN] Whether a string is a discount kind.
@@ -319,4 +324,126 @@ export function vndInWords(amountVnd: number): string {
   }
   const text = [...words.filter(Boolean), "đồng"].join(" ");
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// ───────────── Tất toán khi rời lớp, hoàn phí (R, G2-21) / Settlement and refunds ─────────────
+
+/** [VI] Loại bút toán số dư. / [EN] A balance entry kind. */
+export type BalanceEntryKindId =
+  | "TRANSFER_CREDIT"
+  | "TRANSFER_USE"
+  | "RESERVATION_HOLD"
+  | "RESUME_USE"
+  | "WITHDRAWAL_CREDIT"
+  | "REFUND_PAID"
+  | "CANCELLATION_FEE"
+  | "EXPIRY_KEEP"
+  | "EXPIRY_CANCEL";
+
+/** [VI] Dữ kiện để tất toán một khoản thu. / [EN] Facts to settle one charge. */
+export interface SettlementFacts {
+  /** [VI] Số phải đóng hiện tại (sau giảm giá). / [EN] Current amount due (after discounts). */
+  amountVnd: number;
+  paidVnd: number;
+  /** [VI] Số buổi của lượt học tính từ ngày bắt đầu tính phí. / [EN] Sessions billed since the billing start. */
+  plannedSessions: number;
+  /** [VI] Số buổi đã qua (đã học hoặc đã diễn ra). / [EN] Sessions already held. */
+  usedSessions: number;
+}
+
+/** [VI] Kết quả tất toán. / [EN] A settlement. */
+export interface Settlement {
+  /** [VI] Đơn giá một buổi = số phải đóng / số buổi, làm tròn đồng. / [EN] Per-session price, rounded to the dong. */
+  sessionPriceVnd: number;
+  /** [VI] Phần đã dùng = đơn giá × buổi đã qua, không vượt số phải đóng. / [EN] Used part, capped at the amount. */
+  consumedVnd: number;
+  /** [VI] Tiền đã đóng dư so với phần đã dùng → vào số dư. / [EN] Paid beyond the used part → to the balance. */
+  creditVnd: number;
+  /** [VI] Còn nợ phần đã dùng mà chưa đóng. / [EN] Still owed for the used part. */
+  owedVnd: number;
+  /** [VI] Số cần giảm để khoản thu chỉ còn max(đã đóng, đã dùng). / [EN] Reduction so the charge keeps max(paid, used). */
+  reduceVnd: number;
+  /** [VI] Số buổi còn lại chưa học. / [EN] Sessions not yet held. */
+  sessionsRemaining: number;
+}
+
+/**
+ * [VI] Tất toán một khoản thu khi HV rời lớp giữa khóa (chuyển lớp, bảo lưu, nghỉ học). Ví dụ học phí 2.400.000đ cho
+ *      24 buổi, đã đóng 1.200.000đ, đã học 8 buổi → đơn giá 100.000đ, đã dùng 800.000đ, dư 400.000đ vào số dư, khoản
+ *      thu giảm 1.200.000đ để chỉ còn 1.200.000đ (đúng số đã đóng).
+ * [EN] Settles a charge when a student leaves mid-course (transfer, reservation, withdrawal). Example: 2,400,000đ for
+ *      24 sessions, 1,200,000đ paid, 8 sessions held → 100,000đ a session, 800,000đ used, 400,000đ to the balance,
+ *      the charge shrinks by 1,200,000đ to exactly what was paid.
+ * @req R
+ */
+export function settlementOf(facts: SettlementFacts): Settlement {
+  const planned = Math.max(0, facts.plannedSessions);
+  const used = Math.min(planned, Math.max(0, facts.usedSessions));
+  const sessionPriceVnd = planned === 0 ? 0 : Math.round(facts.amountVnd / planned);
+  const consumedVnd = planned === 0 ? 0 : Math.min(facts.amountVnd, sessionPriceVnd * used);
+  const keep = Math.max(facts.paidVnd, consumedVnd);
+  return {
+    sessionPriceVnd,
+    consumedVnd,
+    creditVnd: Math.max(0, facts.paidVnd - consumedVnd),
+    owedVnd: Math.max(0, consumedVnd - facts.paidVnd),
+    reduceVnd: Math.max(0, facts.amountVnd - keep),
+    sessionsRemaining: planned - used,
+  };
+}
+
+/** [VI] Gợi ý hoàn phí. / [EN] A refund suggestion. */
+export interface RefundSuggestion {
+  /** [VI] Tiền chưa dùng = đã đóng − buổi đã học × đơn giá. / [EN] Unused money = paid − held × price. */
+  baseVnd: number;
+  feeVnd: number;
+  suggestedVnd: number;
+}
+
+/**
+ * [VI] Gợi ý hoàn phí (R): đã đóng − (số buổi đã học × đơn giá buổi) − phí hủy theo %. Ví dụ dư 400.000đ, phí 10% →
+ *      phí 40.000đ, gợi ý hoàn 360.000đ.
+ * [EN] Refund suggestion (R): paid − (sessions held × session price) − the cancellation fee %. Example: 400,000đ unused,
+ *      10% fee → 40,000đ fee, 360,000đ suggested.
+ * @req R
+ */
+export function refundSuggestion(unusedVnd: number, feePercent: number): RefundSuggestion {
+  const baseVnd = Math.max(0, Math.round(unusedVnd));
+  const pct = Math.min(100, Math.max(0, feePercent));
+  const feeVnd = Math.round((baseVnd * pct) / 100);
+  return { baseVnd, feeVnd, suggestedVnd: baseVnd - feeVnd };
+}
+
+/**
+ * [VI] Số phiếu hoàn in ra: 12 → "HT-000012". / [EN] The printed refund slip number: 12 → "HT-000012".
+ * @req R
+ */
+export function refundCode(number: number): string {
+  return `HT-${String(number).padStart(6, "0")}`;
+}
+
+/** [VI] Giờ VN lệch UTC (+7, không đổi giờ mùa hè). / [EN] Vietnam's UTC offset (+7, no daylight saving). */
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * [VI] Đếm buổi của một lượt học: chỉ buổi chưa báo nghỉ, bắt đầu từ ngày `from` (ngày VN, lưu 0h UTC); "đã qua" là
+ *      buổi bắt đầu trước hoặc đúng `at`.
+ * [EN] Counts an enrollment's sessions: only sessions still on, starting on or after the VN day `from` (stored as UTC
+ *      midnight); "used" means started at or before `at`.
+ * @req R
+ */
+export function sessionCounts(
+  rows: readonly { status: string; startsAt: Date }[],
+  from: Date,
+  at: Date,
+): { planned: number; used: number } {
+  const start = from.getTime() - VN_OFFSET_MS;
+  let planned = 0;
+  let used = 0;
+  for (const row of rows) {
+    if (row.status !== "SCHEDULED" || row.startsAt.getTime() < start) continue;
+    planned += 1;
+    if (row.startsAt.getTime() <= at.getTime()) used += 1;
+  }
+  return { planned, used };
 }

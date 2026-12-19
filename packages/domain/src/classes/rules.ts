@@ -28,6 +28,13 @@ export type ClassModeId = (typeof CLASS_MODES)[number];
 export const LEAVE_REASONS = ["WITHDRAWN", "REMOVED_BY_ADMIN"] as const;
 export type LeaveReasonId = (typeof LEAVE_REASONS)[number];
 
+/**
+ * [VI] Mọi lý do đã rời lớp (thêm chuyển lớp, bảo lưu do module học vụ ghi).
+ * [EN] Every recorded leave reason (adds transfer and reservation, written by academic).
+ */
+export const LEFT_REASONS = [...LEAVE_REASONS, "TRANSFERRED", "RESERVED"] as const;
+export type LeftReasonId = (typeof LEFT_REASONS)[number];
+
 /** [VI] Số lớp mỗi trang. / [EN] Classes per page. */
 export const CLASSES_PAGE_SIZE = 25;
 

@@ -246,6 +246,14 @@ export async function deleteTestData(): Promise<number> {
   //      nhận → khoản đóng → khoản thu (đợt, giảm giá, yêu cầu duyệt xóa theo).
   // [EN] G2-07: charges block enrollment/student/class deletion, payments and receipts block charge deletion
   //      (Restrict). Delete receipts → payments → charges (installments, discounts, approvals cascade).
+  // [VI] G2-21: số dư, hoàn phí, bảo lưu, chuyển lớp của HV e2e (số dư/hoàn phí chặn xóa HV). Bản ghi chuyển lớp và
+  //      bảo lưu không có khóa ngoại nên xóa theo HV.
+  // [EN] G2-21: balances, refunds, reservations and transfers of e2e students (balances/refunds block student
+  //      deletion). Transfers and reservations have no foreign keys, so delete them by student.
+  await db.balanceEntry.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.refund.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.reservation.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.classTransfer.deleteMany({ where: { studentId: { in: studentIds } } });
   const charges = await db.charge.findMany({
     where: {
       OR: [

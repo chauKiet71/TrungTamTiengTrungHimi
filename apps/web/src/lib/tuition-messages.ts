@@ -7,7 +7,11 @@
  *      left"; failure and success notices. Pure, no server access, tested on its own.
  * @req I.2, I.3
  */
-import type { ChargeState, DiscountKindId, InstallmentState } from "@ttt/domain/tuition/client";
+import type {
+  ChargeDiscountKindId,
+  ChargeState,
+  InstallmentState,
+} from "@ttt/domain/tuition/client";
 import type { Tone } from "@ttt/ui";
 import type { Notice } from "./auth-messages";
 import { formatVnd } from "./teacher-messages";
@@ -95,12 +99,13 @@ export const INSTALLMENT_STATE: Readonly<Record<InstallmentState, { label: strin
   };
 
 /** [VI] Tên loại giảm giá (I.1). / [EN] Discount kind names (I.1). */
-export const DISCOUNT_KIND: Readonly<Record<DiscountKindId, string>> = {
+export const DISCOUNT_KIND: Readonly<Record<ChargeDiscountKindId, string>> = {
   PAY_ONCE: "Đóng một lần",
   SIBLING: "Anh chị em ruột",
   RETURNING: "Học viên cũ",
   PROMO: "Mã khuyến mãi",
   OTHER: "Khác",
+  SETTLEMENT: "Tất toán khi rời lớp",
 };
 
 /** [VI] Tên cách đóng. / [EN] Payment method names. */
@@ -286,7 +291,7 @@ export const TUITION_DONE: Readonly<Record<string, string>> = {
 /** [VI] Phần của một yêu cầu cần để tóm tắt. / [EN] The parts of a request needed for a summary. */
 export interface ApprovalLike {
   kind: "DISCOUNT" | "VOID";
-  discountKind: DiscountKindId | null;
+  discountKind: ChargeDiscountKindId | null;
   amountVnd: number | null;
   percentAfter: number | null;
   studentName: string;

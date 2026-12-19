@@ -49,6 +49,8 @@ export interface EventJobs {
     invalid: number;
     silent: boolean;
   }>;
+  /** [VI] G2-21: một lượt quét bảo lưu. / [EN] G2-21: one reservation sweep. */
+  sweepReservations: () => Promise<{ reminded: number; expired: number }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -111,5 +113,6 @@ export function createJobWork(
     "event-cleanup": async () => ({ ...(await events.cleanup()) }),
     "tuition-reminders": async () => ({ ...(await events.remindTuition()) }),
     "sepay-reconcile": async () => ({ ...(await events.reconcileSepay()) }),
+    "academic-sweep": async () => ({ ...(await events.sweepReservations()) }),
   };
 }

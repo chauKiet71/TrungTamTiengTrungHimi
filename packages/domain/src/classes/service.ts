@@ -56,6 +56,7 @@ import {
   type ClassStatusId,
   type FieldIssue,
   type LeaveReasonId,
+  type LeftReasonId,
   type OpenBlocker,
   type SlotData,
 } from "./rules";
@@ -300,7 +301,7 @@ export interface RosterEntry {
 /** [VI] Một HV đã rời lớp. / [EN] One student who left the class. */
 export interface FormerEntry extends RosterEntry {
   leftOn: Date | null;
-  leftReason: LeaveReasonId | null;
+  leftReason: LeftReasonId | null;
 }
 
 /** [VI] Một lần phụ trách lớp. / [EN] One teaching assignment. */

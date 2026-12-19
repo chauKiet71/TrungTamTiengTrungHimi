@@ -41,3 +41,21 @@ export const TuitionPaymentRecordedV1 = z.strictObject({
 export const BankAccountChangedV1 = z.strictObject({
   changedById: Id,
 });
+
+/** [VI] Nguồn của khoản hoàn. / [EN] Where a refund came from. */
+export const REFUND_SOURCES = ["withdrawal", "overpayment", "reservationExpiry"] as const;
+
+/**
+ * [VI] Giáo vụ ghi nhận đã chi tiền hoàn sau khi Chủ TT duyệt (R, G2-21). Sổ số dư đã trừ trong cùng transaction.
+ *      `invoicing` (G4) lập hóa đơn điều chỉnh nếu cần.
+ * [EN] Staff recorded paying out a refund after an owner approved it (R, G2-21). The balance ledger was debited in the
+ *      same transaction. `invoicing` (G4) issues an adjustment when needed.
+ */
+export const RefundPaidV1 = z.strictObject({
+  refundId: Id,
+  studentId: Id,
+  chargeId: Id.optional(),
+  amountVnd: Vnd,
+  source: z.enum(REFUND_SOURCES),
+  bankTransactionId: Id.optional(),
+});

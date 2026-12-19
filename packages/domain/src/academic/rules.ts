@@ -152,3 +152,111 @@ export function seatsLeft(input: {
 }): number {
   return Math.max(0, input.maxStudents - input.enrolled - input.guests);
 }
+
+// ───────────── Chuyển lớp, bảo lưu (R, G2-21) / Transfers and reservations ─────────────
+
+/** [VI] Báo Giáo vụ trước khi hết hạn bảo lưu bao nhiêu ngày. / [EN] Days before expiry to remind staff. */
+export const RESERVATION_REMIND_DAYS = 14;
+
+/** [VI] Dữ kiện để báo giá chuyển lớp. / [EN] Facts to quote a transfer. */
+export interface TransferFacts {
+  /** [VI] Tiền chưa dùng ở lớp cũ (đã đóng dư). / [EN] Unused money from the old class (paid beyond use). */
+  creditVnd: number;
+  newTuitionVnd: number;
+  /** [VI] Tổng số buổi của lớp mới. / [EN] All sessions of the new class. */
+  newPlannedSessions: number;
+  /** [VI] Số buổi lớp mới còn lại từ hôm nay. / [EN] The new class's sessions from today on. */
+  newRemainingSessions: number;
+}
+
+/** [VI] Báo giá chuyển lớp. / [EN] A transfer quote. */
+export interface TransferQuote {
+  newSessionPriceVnd: number;
+  /** [VI] Phí phần còn lại của lớp mới. / [EN] The cost of what is left of the new class. */
+  newCostVnd: number;
+  /** [VI] Lấy từ tiền chưa dùng để trả lớp mới. / [EN] Taken from the unused money for the new class. */
+  useVnd: number;
+  /** [VI] Lớp mới đắt hơn: khoản phải đóng thêm. / [EN] New class costs more: the top-up to pay. */
+  topUpVnd: number;
+  /** [VI] Lớp mới rẻ hơn: phần dư vào số dư. / [EN] New class costs less: what stays in the balance. */
+  toBalanceVnd: number;
+}
+
+/**
+ * [VI] Báo giá chuyển lớp (R): giá lớp mới = đơn giá buổi lớp mới × số buổi còn lại; lấy tiền chưa dùng của lớp cũ trả
+ *      trước, thiếu thì đóng thêm, dư thì vào số dư. Ví dụ dư 400.000đ, lớp mới 3.000.000đ/30 buổi còn 6 buổi → giá
+ *      600.000đ, đóng thêm 200.000đ.
+ * [EN] Transfer quote (R): new cost = the new class's per-session price × sessions left; the old class's unused money
+ *      pays first, any shortfall is a top-up, any surplus stays in the balance. Example: 400,000đ unused, new class
+ *      3,000,000đ/30 sessions with 6 left → 600,000đ, 200,000đ top-up.
+ * @req R
+ */
+export function transferQuote(facts: TransferFacts): TransferQuote {
+  const planned = Math.max(0, facts.newPlannedSessions);
+  const remaining = Math.min(planned, Math.max(0, facts.newRemainingSessions));
+  const newSessionPriceVnd = planned === 0 ? 0 : Math.round(facts.newTuitionVnd / planned);
+  const newCostVnd =
+    planned === 0
+      ? facts.newTuitionVnd
+      : Math.min(facts.newTuitionVnd, newSessionPriceVnd * remaining);
+  const credit = Math.max(0, facts.creditVnd);
+  const useVnd = Math.min(credit, newCostVnd);
+  return {
+    newSessionPriceVnd,
+    newCostVnd,
+    useVnd,
+    topUpVnd: newCostVnd - useVnd,
+    toBalanceVnd: credit - useVnd,
+  };
+}
+
+/**
+ * [VI] Ngày hết hạn bảo lưu: cộng `months` tháng; ngày không có trong tháng đích thì lấy ngày cuối tháng (31/8 + 6 tháng
+ *      → 28/2 hoặc 29/2).
+ * [EN] Reservation expiry: adds `months` months; a day missing in the target month becomes its last day (31 Aug + 6
+ *      months → 28/29 Feb).
+ * @req R
+ */
+export function reservationExpiresOn(startsOn: Date, months: number): Date {
+  const year = startsOn.getUTCFullYear();
+  const month = startsOn.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(startsOn.getUTCDate(), lastDay)));
+}
+
+/** [VI] Lỗi khi nhập số tháng bảo lưu. / [EN] Reservation length issues. */
+export type ReserveIssue = "months_invalid" | "too_long";
+
+/**
+ * [VI] Kiểm số tháng bảo lưu (số nguyên ≥ 1, không quá mức của quy định học vụ).
+ * [EN] Checks the reservation length (a whole number ≥ 1, within the academic policy).
+ * @req R
+ */
+export function reserveIssue(raw: string, maxMonths: number): ReserveIssue | null {
+  const text = raw.trim();
+  if (!/^\d{1,3}$/.test(text)) return "months_invalid";
+  const months = Number(text);
+  if (months < 1) return "months_invalid";
+  return months > maxMonths ? "too_long" : null;
+}
+
+/**
+ * [VI] Có cần nhắc Giáo vụ không: còn ≤ 14 ngày, chưa nhắc. / [EN] Whether to remind staff: ≤ 14 days left, not yet.
+ * @req R
+ */
+export function needsExpiryReminder(input: {
+  expiresOn: Date;
+  today: Date;
+  remindedAt: Date | null;
+}): boolean {
+  if (input.remindedAt) return false;
+  const days = Math.round((input.expiresOn.getTime() - input.today.getTime()) / 86_400_000);
+  return days >= 0 && days <= RESERVATION_REMIND_DAYS;
+}
+
+/** [VI] Cách xử lý hết hạn → giá trị trong sự kiện. / [EN] Expiry outcome → event value. */
+export const EXPIRY_EVENT_OUTCOME = {
+  KEEP_BALANCE: "keepBalance",
+  PARTIAL_REFUND: "partialRefund",
+  CANCEL: "cancel",
+} as const satisfies Record<ReservationExpiryOutcomeId, string>;

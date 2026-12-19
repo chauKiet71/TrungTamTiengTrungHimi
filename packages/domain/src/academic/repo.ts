@@ -152,3 +152,167 @@ export async function setNeedsReview(db: TxClient, id: string, value: boolean): 
   });
   return result.count;
 }
+
+// ───────────── Chuyển lớp, bảo lưu (G2-21) / Transfers, reservations ─────────────
+
+/** [VI] Ghi một lần chuyển lớp. / [EN] Records one transfer. */
+export function insertTransfer(
+  db: TxClient,
+  data: {
+    id: string;
+    studentId: string;
+    fromEnrollmentId: string;
+    toEnrollmentId: string;
+    fromClassId: string;
+    toClassId: string;
+    sessionsRemaining: number;
+    sessionPriceVnd: number;
+    creditVnd: number;
+    newCostVnd: number;
+    topUpVnd: number;
+    toBalanceVnd: number;
+    createdById: string;
+  },
+) {
+  return db.classTransfer.create({ data, select: { id: true } });
+}
+
+/** [VI] Các lần chuyển lớp gần đây. / [EN] Recent transfers. */
+export function recentTransfers(db: AcademicDb, take: number) {
+  return db.classTransfer.findMany({
+    select: {
+      id: true,
+      studentId: true,
+      fromClassId: true,
+      toClassId: true,
+      topUpVnd: true,
+      toBalanceVnd: true,
+      createdById: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+    take,
+  });
+}
+
+const RESERVATION_SELECT = {
+  id: true,
+  enrollmentId: true,
+  studentId: true,
+  classId: true,
+  sessionsRemaining: true,
+  creditVnd: true,
+  startsOn: true,
+  expiresOn: true,
+  status: true,
+  remindedAt: true,
+  resumedEnrollmentId: true,
+  resolvedAt: true,
+  outcome: true,
+  createdById: true,
+  createdAt: true,
+} as const;
+
+/** [VI] Kiểu bảo lưu đọc từ DB. / [EN] The reservation row type. */
+export type ReservationRow = NonNullable<Awaited<ReturnType<typeof findReservation>>>;
+
+/** [VI] Một lần bảo lưu. / [EN] One reservation. */
+export function findReservation(db: AcademicDb | TxClient, id: string) {
+  return db.reservation.findUnique({ where: { id }, select: RESERVATION_SELECT });
+}
+
+/** [VI] Ghi một lần bảo lưu. / [EN] Records a reservation. */
+export function insertReservation(
+  db: TxClient,
+  data: {
+    id: string;
+    enrollmentId: string;
+    studentId: string;
+    classId: string;
+    sessionsRemaining: number;
+    creditVnd: number;
+    startsOn: Date;
+    expiresOn: Date;
+    createdById: string;
+  },
+) {
+  return db.reservation.create({ data, select: { id: true } });
+}
+
+/** [VI] Bảo lưu đang hiệu lực của một HV. / [EN] A student's active reservation. */
+export function activeReservationOf(db: AcademicDb | TxClient, studentId: string) {
+  return db.reservation.findFirst({
+    where: { studentId, status: "ACTIVE" },
+    select: RESERVATION_SELECT,
+  });
+}
+
+/** [VI] Các bảo lưu đang hiệu lực, sắp hết hạn trước. / [EN] Active reservations, soonest expiry first. */
+export function activeReservations(db: AcademicDb, take: number) {
+  return db.reservation.findMany({
+    where: { status: "ACTIVE" },
+    select: RESERVATION_SELECT,
+    orderBy: [{ expiresOn: "asc" }, { createdAt: "asc" }],
+    take,
+  });
+}
+
+/** [VI] Bảo lưu hết hạn trước `day` (job). / [EN] Reservations that expired before `day` (job). */
+export function expiredReservations(db: AcademicDb | TxClient, day: Date, take: number) {
+  return db.reservation.findMany({
+    where: { status: "ACTIVE", expiresOn: { lte: day } },
+    select: RESERVATION_SELECT,
+    orderBy: { expiresOn: "asc" },
+    take,
+  });
+}
+
+/** [VI] Bảo lưu hết hạn đến `day` mà chưa nhắc (job). / [EN] Unreminded reservations expiring by `day` (job). */
+export function reservationsToRemind(db: AcademicDb, day: Date, take: number) {
+  return db.reservation.findMany({
+    where: { status: "ACTIVE", remindedAt: null, expiresOn: { lte: day } },
+    select: RESERVATION_SELECT,
+    orderBy: { expiresOn: "asc" },
+    take,
+  });
+}
+
+/** [VI] Đếm bảo lưu đang hiệu lực hết hạn đến `day`. / [EN] Counts active reservations expiring by `day`. */
+export function countExpiringReservations(db: AcademicDb, day: Date) {
+  return db.reservation.count({ where: { status: "ACTIVE", expiresOn: { lte: day } } });
+}
+
+/** [VI] Đánh dấu đã nhắc. / [EN] Marks reminded. */
+export async function markReminded(db: TxClient, id: string, at: Date): Promise<boolean> {
+  const { count } = await db.reservation.updateMany({
+    where: { id, status: "ACTIVE", remindedAt: null },
+    data: { remindedAt: at },
+  });
+  return count === 1;
+}
+
+/** [VI] Kết thúc bảo lưu vì HV quay lại. / [EN] Ends a reservation because the student came back. */
+export async function resumeReservationRow(
+  db: TxClient,
+  id: string,
+  input: { enrollmentId: string; at: Date },
+): Promise<boolean> {
+  const { count } = await db.reservation.updateMany({
+    where: { id, status: "ACTIVE" },
+    data: { status: "RESUMED", resumedEnrollmentId: input.enrollmentId, resolvedAt: input.at },
+  });
+  return count === 1;
+}
+
+/** [VI] Kết thúc bảo lưu vì hết hạn. / [EN] Ends a reservation because it expired. */
+export async function expireReservationRow(
+  db: TxClient,
+  id: string,
+  input: { outcome: "KEEP_BALANCE" | "PARTIAL_REFUND" | "CANCEL"; at: Date },
+): Promise<boolean> {
+  const { count } = await db.reservation.updateMany({
+    where: { id, status: "ACTIVE" },
+    data: { status: "EXPIRED", outcome: input.outcome, resolvedAt: input.at },
+  });
+  return count === 1;
+}

@@ -14,6 +14,7 @@ import { isAdminRole, type Role } from "@ttt/shared";
 import type { CommandItem } from "@ttt/ui";
 import {
   Activity,
+  ArrowLeftRight,
   Banknote,
   Bell,
   BookMarked,
@@ -238,6 +239,16 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: CalendarHeart,
             href: "/quan-tri/hoc-bu",
             keywords: "hoc bu xep bu vang co phep buoi bu lop khac cung bai",
+          },
+          {
+            // [VI] G2-21: chuyển lớp, bảo lưu, hoàn phí. / [EN] G2-21: transfers, reservations, refunds.
+            id: "action:academic-desk",
+            label: "Học vụ: hoàn phí, bảo lưu, chuyển lớp",
+            group: "Thao tác",
+            icon: ArrowLeftRight,
+            href: "/quan-tri/hoc-vu",
+            keywords:
+              "hoc vu chuyen lop bao luu quay lai nghi hoc hoan phi hoan tien so du phieu hoan",
           },
           {
             id: "action:academic-policy",

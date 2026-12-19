@@ -71,6 +71,7 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
   let staff: SessionView;
   let branchId: string;
   let settingsExisted = false;
+  let settingsOriginal: Awaited<ReturnType<typeof db.tuitionSettings.findUnique>> = null;
   const users: string[] = [];
   const students: string[] = [];
   const classes: string[] = [];
@@ -154,7 +155,8 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
     deps = base;
     classDeps = base;
     // [VI] Chia 2 đợt cho test; trả lại như cũ ở afterAll. / [EN] Two installments for the test; restored afterwards.
-    settingsExisted = (await db.tuitionSettings.findUnique({ where: { id: 1 } })) !== null;
+    settingsOriginal = await db.tuitionSettings.findUnique({ where: { id: 1 } });
+    settingsExisted = settingsOriginal !== null;
     await db.tuitionSettings.upsert({
       where: { id: 1 },
       create: { id: 1, installmentCount: 2 },
@@ -247,7 +249,12 @@ describe.skipIf(!hasInfra)("tuition (integration)", () => {
     await db.student.deleteMany({ where: { id: { in: students } } });
     await db.teacher.deleteMany({ where: { userId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
+    // [VI] Trả lại nguyên dòng cài đặt cũ (kể cả khi test giữa chừng hỏng). / [EN] Restore the original settings row.
     if (!settingsExisted) await db.tuitionSettings.deleteMany({ where: { id: 1 } });
+    else if (settingsOriginal) {
+      const { id: _id, updatedAt: _at, ...rest } = settingsOriginal;
+      await db.tuitionSettings.update({ where: { id: 1 }, data: rest });
+    }
     await db.$disconnect();
   });
 

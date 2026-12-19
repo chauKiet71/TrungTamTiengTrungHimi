@@ -9,7 +9,7 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
-import type { ClassData, ClassStatusId, LeaveReasonId, SlotData } from "./rules";
+import type { ClassData, ClassStatusId, LeftReasonId, SlotData } from "./rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
 export type ClassesDb = ModuleDb<"classes">;
@@ -217,7 +217,14 @@ export function freeSeat(db: ClassesDb, classId: string) {
 /** [VI] Thêm HV vào lớp. / [EN] Adds a student to a class. */
 export function insertEnrollment(
   db: ClassesDb,
-  data: { classId: string; studentId: string; joinedOn: Date; createdById: string },
+  data: {
+    classId: string;
+    studentId: string;
+    joinedOn: Date;
+    createdById: string;
+    /** [VI] G2-21: chuyển lớp/quay lại thì academic tự tính tiền. / [EN] G2-21: academic bills moves itself. */
+    billing?: "AUTO" | "NONE";
+  },
 ) {
   return db.enrollment.create({ data, select: { id: true } });
 }
@@ -235,7 +242,7 @@ export async function removeEnrollment(
   db: ClassesDb,
   id: string,
   leftOn: Date,
-  leftReason: LeaveReasonId,
+  leftReason: LeftReasonId,
 ): Promise<boolean> {
   const { count } = await db.enrollment.updateMany({
     where: { id, status: "ACTIVE" },
@@ -405,3 +412,71 @@ export function billableEnrollments(db: ClassesDb, classId: string) {
 
 /** [VI] Kiểu lớp đọc từ DB. / [EN] The class row type. */
 export type ClassRow = NonNullable<Awaited<ReturnType<typeof findClass>>>;
+
+// ───────────── Chuyển lớp, bảo lưu (G2-21) / Moves ─────────────
+
+const MOVE_ENROLLMENT_SELECT = {
+  id: true,
+  classId: true,
+  studentId: true,
+  status: true,
+  joinedOn: true,
+  class: {
+    select: {
+      name: true,
+      status: true,
+      tuitionVnd: true,
+      branchId: true,
+      course: { select: { name: true } },
+    },
+  },
+} as const;
+
+/** [VI] Một lượt học kèm lớp, để chuyển/bảo lưu/nghỉ. / [EN] One enrollment with its class, for moves. */
+export function enrollmentForMove(db: ClassesDb, id: string) {
+  return db.enrollment.findUnique({ where: { id }, select: MOVE_ENROLLMENT_SELECT });
+}
+
+const MOVE_TARGET_SELECT = {
+  id: true,
+  name: true,
+  status: true,
+  tuitionVnd: true,
+  maxStudents: true,
+  enrolledCount: true,
+  startsOn: true,
+  endsOn: true,
+  course: { select: { name: true } },
+} as const;
+
+/** [VI] Lớp đang tuyển/đang học còn chỗ (trừ một lớp). / [EN] Open classes with seats (except one). */
+export function openClassesWithSeats(db: ClassesDb, exceptClassId: string | null) {
+  return db.class.findMany({
+    where: {
+      status: { in: ["RECRUITING", "ACTIVE"] },
+      enrolledCount: { lt: db.class.fields.maxStudents },
+      ...(exceptClassId ? { id: { not: exceptClassId } } : {}),
+    },
+    select: MOVE_TARGET_SELECT,
+    orderBy: [{ startsOn: "asc" }, { name: "asc" }],
+    take: 200,
+  });
+}
+
+/** [VI] Một lớp để kiểm trước khi chuyển vào. / [EN] One class to check before moving in. */
+export function classForMove(db: ClassesDb, id: string) {
+  return db.class.findUnique({ where: { id }, select: MOVE_TARGET_SELECT });
+}
+
+/** [VI] HV đang học lớp này chưa. / [EN] Whether the student is already active in the class. */
+export function activeEnrollmentIn(db: ClassesDb, classId: string, studentId: string) {
+  return db.enrollment.findFirst({
+    where: { classId, studentId, status: "ACTIVE" },
+    select: { id: true },
+  });
+}
+
+/** [VI] Số lớp HV đang học. / [EN] How many classes the student is active in. */
+export function activeEnrollmentCount(db: ClassesDb, studentId: string) {
+  return db.enrollment.count({ where: { studentId, status: "ACTIVE" } });
+}

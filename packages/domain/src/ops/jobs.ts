@@ -81,6 +81,13 @@ export const JOBS = {
     schedule: { kind: "interval", minutes: 15 },
     lateAfterMinutes: 60,
   },
+  // [VI] G2-21: quét bảo lưu hằng ngày (nhắc trước 14 ngày, xử lý khi hết hạn theo quy định học vụ).
+  // [EN] G2-21: the daily reservation sweep (reminds 14 days ahead, applies the academic policy on expiry).
+  "academic-sweep": {
+    label: "Quét bảo lưu sắp hết hạn",
+    schedule: { kind: "daily", at: "03:40" },
+    lateAfterMinutes: 26 * 60,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

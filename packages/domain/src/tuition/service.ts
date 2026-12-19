@@ -50,6 +50,7 @@ import {
   spreadDiscount,
   vndInWords,
   withinStaffLimit,
+  type ChargeDiscountKindId,
   type ChargeState,
   type DiscountKindId,
   type ExtensionIssue,
@@ -681,7 +682,7 @@ export interface ApprovalView {
   studentName: string;
   studentCode: string;
   className: string;
-  discountKind: DiscountKindId | null;
+  discountKind: ChargeDiscountKindId | null;
   amountVnd: number | null;
   /** [VI] Tổng giảm sau khi duyệt, tính theo % giá gốc. / [EN] Total discount after approval, as % of list price. */
   percentAfter: number | null;
@@ -777,7 +778,7 @@ export async function approvalQueue(
 /** [VI] Một lần giảm giá để hiện. / [EN] A discount for display. */
 export interface DiscountView {
   id: string;
-  kind: DiscountKindId;
+  kind: ChargeDiscountKindId;
   amountVnd: number;
   note: string | null;
   appliedByName: string;
@@ -1053,7 +1054,7 @@ async function applyDiscountTx(
   tx: TxClient,
   charge: repo.ChargeRow,
   input: {
-    kind: DiscountKindId;
+    kind: ChargeDiscountKindId;
     amountVnd: number;
     note: string | null;
     byId: string;

@@ -9,13 +9,21 @@
  *      G2-15: with transfers enabled, unpaid installments get a "Transfer" button opening the QR page.
  * @req I.3, I.5, 7
  */
-import { myTuition, paymentOptions, tuitionRuntime, type ChargeView } from "@ttt/domain/tuition";
+import {
+  balanceLedger,
+  myTuition,
+  paymentOptions,
+  studentRefunds,
+  tuitionRuntime,
+  type ChargeView,
+} from "@ttt/domain/tuition";
 import { Badge, buttonClass, cx } from "@ttt/ui";
 import { CalendarClock, CircleCheck, QrCode, ReceiptText, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BalanceLedger } from "@/components/academic/balance-ledger";
 import { transferHref } from "@/lib/payment-messages";
 import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
@@ -61,7 +69,12 @@ async function MyTuitionScreen() {
   const deps = tuitionRuntime();
   const result = await myTuition(deps, session);
   if (!result.ok) notFound();
-  const canTransfer = (await paymentOptions(deps)).bank !== null;
+  const [options, ledger] = await Promise.all([
+    paymentOptions(deps),
+    balanceLedger(deps, session, {}),
+  ]);
+  const canTransfer = options.bank !== null;
+  const refunds = ledger.ok ? await studentRefunds(deps.db, ledger.view.studentId) : [];
   const { view } = result;
   const today = vnDay(new Date());
   const next = view.next;
@@ -134,6 +147,12 @@ async function MyTuitionScreen() {
             ))}
           </div>
         </section>
+      ) : null}
+
+      {ledger.ok ? (
+        <div className="mt-8">
+          <BalanceLedger ledger={ledger.view} refunds={refunds} staffView={false} />
+        </div>
       ) : null}
 
       <section aria-labelledby="paid-title" className="mt-8">

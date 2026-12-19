@@ -52,6 +52,12 @@ describe("ModuleDb", () => {
       | "tuitionPayment"
       | "receipt"
       | "bankAccount"
+      | "balanceEntry"
+      | "refund"
+    >();
+    // [VI] G2-20, G2-21: academic có quy định, học bù, chuyển lớp, bảo lưu. / [EN] G2-20/21 academic tables.
+    expectTypeOf<ModelsOf<"academic">>().toEqualTypeOf<
+      "academicPolicy" | "makeupBooking" | "classTransfer" | "reservation"
     >();
   });
 

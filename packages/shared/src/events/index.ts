@@ -7,6 +7,7 @@
  * @see ADR-0003
  */
 import type { z } from "zod";
+import { ReservationExpiredV1 } from "./academic";
 import { ProfilePhotoReviewedV1 } from "./accounts";
 import {
   ClassCancelledV1,
@@ -17,17 +18,21 @@ import {
   ClassTeacherUnassignedV1,
   EnrollmentAddedV1,
   EnrollmentRemovedV1,
+  EnrollmentReservedV1,
+  EnrollmentResumedV1,
+  EnrollmentTransferredV1,
 } from "./classes";
 import { HolidayConfirmedV1 } from "./holidays";
 import { PaymentMatchedV1, PaymentOverpaidV1 } from "./payments";
 import { SessionCancelledV1, SessionRescheduledV1 } from "./schedule";
-import { BankAccountChangedV1, TuitionPaymentRecordedV1 } from "./tuition";
+import { BankAccountChangedV1, RefundPaidV1, TuitionPaymentRecordedV1 } from "./tuition";
 
+export { RESERVATION_EXPIRY_OUTCOMES } from "./academic";
 export { PHOTO_DECISIONS } from "./accounts";
 export { ENROLLMENT_BILLINGS, ENROLLMENT_ORIGINS, ENROLLMENT_REMOVAL_REASONS } from "./classes";
 export { OVERPAYMENT_KINDS, PAYMENT_MATCHED_BY } from "./payments";
 export { SESSION_CHANGE_CAUSES } from "./schedule";
-export { INSTALLMENT_PAYMENT_STATUSES, TUITION_PAYMENT_METHODS } from "./tuition";
+export { INSTALLMENT_PAYMENT_STATUSES, REFUND_SOURCES, TUITION_PAYMENT_METHODS } from "./tuition";
 
 /**
  * [VI] Mọi hợp đồng đang dùng: tên sự kiện → version → schema Zod của payload.
@@ -42,9 +47,14 @@ export const EVENT_CONTRACTS = {
   "class.teacherUnassigned": { 1: ClassTeacherUnassignedV1 },
   "enrollment.added": { 1: EnrollmentAddedV1 },
   "enrollment.removed": { 1: EnrollmentRemovedV1 },
+  "enrollment.transferred": { 1: EnrollmentTransferredV1 },
+  "enrollment.reserved": { 1: EnrollmentReservedV1 },
+  "enrollment.resumed": { 1: EnrollmentResumedV1 },
+  "reservation.expired": { 1: ReservationExpiredV1 },
   "session.cancelled": { 1: SessionCancelledV1 },
   "session.rescheduled": { 1: SessionRescheduledV1 },
   "tuitionPayment.recorded": { 1: TuitionPaymentRecordedV1 },
+  "refund.paid": { 1: RefundPaidV1 },
   "bankAccount.changed": { 1: BankAccountChangedV1 },
   "payment.matched": { 1: PaymentMatchedV1 },
   "payment.overpaid": { 1: PaymentOverpaidV1 },
@@ -65,9 +75,14 @@ export const CURRENT_VERSION = {
   "class.teacherUnassigned": 1,
   "enrollment.added": 1,
   "enrollment.removed": 1,
+  "enrollment.transferred": 1,
+  "enrollment.reserved": 1,
+  "enrollment.resumed": 1,
+  "reservation.expired": 1,
   "session.cancelled": 1,
   "session.rescheduled": 1,
   "tuitionPayment.recorded": 1,
+  "refund.paid": 1,
   "bankAccount.changed": 1,
   "payment.matched": 1,
   "payment.overpaid": 1,

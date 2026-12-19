@@ -46,6 +46,7 @@ export {
 } from "./profile-rules";
 export {
   changeStudentStatus,
+  switchReservedStatus,
   listStudents,
   myStudentProfile,
   revealStudentContact,

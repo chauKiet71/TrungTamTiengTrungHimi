@@ -26,6 +26,10 @@ import {
   spreadDiscount,
   vndInWords,
   withinStaffLimit,
+  refundCode,
+  refundSuggestion,
+  sessionCounts,
+  settlementOf,
 } from "./rules";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -237,5 +241,127 @@ describe("bank account (G2-12)", () => {
 
   it("shows only the last 4 digits", () => {
     expect(accountTail("0123456789")).toBe("6789");
+  });
+});
+
+describe("tất toán khi rời lớp / settlement (G2-21)", () => {
+  it("đã đóng một nửa, đã học 8/24 buổi → dư 400.000đ vào số dư, khoản thu còn đúng số đã đóng", () => {
+    expect(
+      settlementOf({
+        amountVnd: 2_400_000,
+        paidVnd: 1_200_000,
+        plannedSessions: 24,
+        usedSessions: 8,
+      }),
+    ).toEqual({
+      sessionPriceVnd: 100_000,
+      consumedVnd: 800_000,
+      creditVnd: 400_000,
+      owedVnd: 0,
+      reduceVnd: 1_200_000,
+      sessionsRemaining: 16,
+    });
+  });
+
+  it("đóng ít hơn phần đã học → còn nợ, không có tiền dư", () => {
+    const result = settlementOf({
+      amountVnd: 2_400_000,
+      paidVnd: 500_000,
+      plannedSessions: 24,
+      usedSessions: 8,
+    });
+    expect(result.creditVnd).toBe(0);
+    expect(result.owedVnd).toBe(300_000);
+    expect(result.reduceVnd).toBe(1_600_000);
+  });
+
+  it("chưa học buổi nào, chưa đóng → giảm hết", () => {
+    const result = settlementOf({
+      amountVnd: 1_000_000,
+      paidVnd: 0,
+      plannedSessions: 10,
+      usedSessions: 0,
+    });
+    expect(result).toMatchObject({
+      consumedVnd: 0,
+      creditVnd: 0,
+      reduceVnd: 1_000_000,
+      sessionsRemaining: 10,
+    });
+  });
+
+  it("đã đóng đủ, học hết → không dư, không giảm", () => {
+    const result = settlementOf({
+      amountVnd: 900_000,
+      paidVnd: 900_000,
+      plannedSessions: 9,
+      usedSessions: 9,
+    });
+    expect(result).toMatchObject({ creditVnd: 0, owedVnd: 0, reduceVnd: 0, sessionsRemaining: 0 });
+  });
+
+  it("lớp chưa có buổi nào → đơn giá 0, mọi tiền đã đóng là chưa dùng", () => {
+    const result = settlementOf({
+      amountVnd: 600_000,
+      paidVnd: 200_000,
+      plannedSessions: 0,
+      usedSessions: 0,
+    });
+    expect(result).toMatchObject({ sessionPriceVnd: 0, creditVnd: 200_000, reduceVnd: 400_000 });
+  });
+
+  it("đơn giá làm tròn đồng và phần đã dùng không vượt số phải đóng", () => {
+    const result = settlementOf({
+      amountVnd: 1_000_000,
+      paidVnd: 1_000_000,
+      plannedSessions: 3,
+      usedSessions: 3,
+    });
+    expect(result.sessionPriceVnd).toBe(333_333);
+    expect(result.consumedVnd).toBe(999_999);
+    expect(result.creditVnd).toBe(1);
+  });
+});
+
+describe("gợi ý hoàn phí / refund suggestion (G2-21)", () => {
+  it("dư 400.000đ, phí 10% → hoàn 360.000đ", () => {
+    expect(refundSuggestion(400_000, 10)).toEqual({
+      baseVnd: 400_000,
+      feeVnd: 40_000,
+      suggestedVnd: 360_000,
+    });
+  });
+
+  it("phí 0% (mặc định) → hoàn đủ; số âm → 0", () => {
+    expect(refundSuggestion(250_000, 0).suggestedVnd).toBe(250_000);
+    expect(refundSuggestion(-5, 10)).toEqual({ baseVnd: 0, feeVnd: 0, suggestedVnd: 0 });
+  });
+
+  it("số phiếu hoàn", () => {
+    expect(refundCode(12)).toBe("HT-000012");
+  });
+});
+
+describe("đếm buổi của lượt học / session counts (G2-21)", () => {
+  const at = (iso: string) => new Date(iso);
+  const rows = [
+    { status: "SCHEDULED", startsAt: at("2026-12-01T11:00:00Z") },
+    { status: "SCHEDULED", startsAt: at("2026-12-05T11:00:00Z") },
+    { status: "CANCELLED", startsAt: at("2026-12-08T11:00:00Z") },
+    { status: "SCHEDULED", startsAt: at("2026-12-12T11:00:00Z") },
+    { status: "SCHEDULED", startsAt: at("2026-12-19T11:00:00Z") },
+  ];
+
+  it("chỉ đếm buổi còn diễn ra từ ngày bắt đầu tính phí; đã qua = bắt đầu trước lúc tính", () => {
+    expect(sessionCounts(rows, at("2026-12-05T00:00:00Z"), at("2026-12-12T12:00:00Z"))).toEqual({
+      planned: 3,
+      used: 2,
+    });
+  });
+
+  it("ngày bắt đầu theo giờ VN: buổi 18h ngày 05/12 (11h UTC) thuộc ngày 05/12", () => {
+    expect(
+      sessionCounts(rows, at("2026-12-05T00:00:00Z"), at("2026-12-01T00:00:00Z")).planned,
+    ).toBe(3);
   });
 });
