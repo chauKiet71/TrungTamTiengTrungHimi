@@ -121,3 +121,17 @@ export async function devSmsInbox(): Promise<FakeSms[]> {
   if (process.env.NODE_ENV === "production") return [];
   return readFakeSmsInbox(await getRedis());
 }
+
+// [VI] Nhập dữ liệu học viên từ file Excel (G2-22). / [EN] Student import helpers (G2-22).
+export {
+  deleteImportedStudent,
+  findStudentByContact,
+  insertImportedStudent,
+  parseStudentImport,
+  restoreImportedStudent,
+  updateImportedStudent,
+  type StudentFieldsSnapshot,
+  type StudentImportData,
+  type StudentImportInput,
+  type StudentImportIssue,
+} from "./import-service";

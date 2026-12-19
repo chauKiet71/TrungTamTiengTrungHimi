@@ -29,7 +29,9 @@ export {
 export {
   activeCourseBriefs,
   courseBriefs,
+  courseIdByCode,
   createCourse,
+  deleteImportedCourse,
   listCourses,
   setCourseArchived,
   setCoursePrice,

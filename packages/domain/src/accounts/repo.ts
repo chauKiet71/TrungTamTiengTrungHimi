@@ -940,3 +940,18 @@ export function pendingPhotos(db: AccountsDb, take: number): Promise<PendingPhot
 export function countPendingPhotos(db: AccountsDb): Promise<number> {
   return db.profilePhoto.count({ where: { status: "PENDING" } });
 }
+
+/**
+ * [VI] Xóa tài khoản nếu chưa từng đăng nhập (vai trò, phiên… xóa theo). / [EN] Deletes an account that never signed in.
+ * @req T
+ */
+export async function deleteNeverUsedAccount(db: AccountsDb, userId: string): Promise<boolean> {
+  const { count } = await db.user.deleteMany({ where: { id: userId, lastLoginAt: null } });
+  return count === 1;
+}
+
+/** [VI] Đã đăng nhập lần nào chưa. / [EN] Whether the account ever signed in. */
+export async function hasSignedIn(db: AccountsDb, userId: string): Promise<boolean> {
+  const row = await db.user.findUnique({ where: { id: userId }, select: { lastLoginAt: true } });
+  return row?.lastLoginAt != null;
+}

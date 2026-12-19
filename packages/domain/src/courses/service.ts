@@ -15,9 +15,10 @@ import { recordAudit } from "@ttt/audit";
 import { can, type Grant } from "@ttt/policy";
 import type { Role } from "@ttt/shared";
 import { z } from "zod";
-import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
+import { isUniqueViolation, type DbClient, type Transact, type TxClient } from "../kernel/runtime";
 import * as repo from "./repo";
 import {
+  normalizeCourseCode,
   parseCourse,
   parseCoursePrice,
   suggestedClassFee,
@@ -310,4 +311,26 @@ export async function courseBriefs(
 export async function activeCourseBriefs(db: repo.CoursesDb): Promise<CourseBrief[]> {
   const rows = await repo.listCourses(db, { includeArchived: false });
   return rows.map((row) => toBrief(toView(row)));
+}
+
+/**
+ * [VI] Mã khóa đã có chưa (G2-22: dòng khóa trùng mã thì bỏ qua). Mã so theo dạng chuẩn hóa.
+ * [EN] Whether a course code exists (G2-22: rows with an existing code are skipped). Codes compare normalised.
+ * @req T
+ */
+export async function courseIdByCode(
+  db: DbClient | TxClient,
+  code: string,
+): Promise<{ id: string; archived: boolean } | null> {
+  const row = await repo.findCourseByCode(db, normalizeCourseCode(code));
+  return row ? { id: row.id, archived: row.archivedAt !== null } : null;
+}
+
+/**
+ * [VI] Hủy lô nhập: xóa khóa đã tạo từ file. Người gọi kiểm trước là chưa có lớp nào dùng khóa.
+ * [EN] Import undo: deletes a course created from a file. Callers first check no class uses it.
+ * @req T
+ */
+export async function deleteImportedCourse(tx: TxClient, courseId: string): Promise<void> {
+  await repo.deleteCourse(tx, courseId);
 }

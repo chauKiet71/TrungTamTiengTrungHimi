@@ -23,6 +23,7 @@ import {
   CalendarOff,
   CalendarPlus,
   ClipboardCheck,
+  FileSpreadsheet,
   FileSignature,
   GraduationCap,
   History,
@@ -249,6 +250,16 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             href: "/quan-tri/hoc-vu",
             keywords:
               "hoc vu chuyen lop bao luu quay lai nghi hoc hoan phi hoan tien so du phieu hoan",
+          },
+          {
+            // [VI] G2-22: nhập dữ liệu cũ từ Excel. / [EN] G2-22: importing legacy data from Excel.
+            id: "action:imports",
+            label: "Nhập dữ liệu từ Excel",
+            group: "Thao tác",
+            icon: FileSpreadsheet,
+            href: "/quan-tri/nhap-du-lieu",
+            keywords:
+              "nhap du lieu excel xlsx file mau hoc vien giao vien khoa hoc lop ghi danh cong no dau ky",
           },
           {
             id: "action:academic-policy",

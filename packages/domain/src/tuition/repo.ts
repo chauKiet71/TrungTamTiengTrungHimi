@@ -728,3 +728,21 @@ export async function payRefundRow(
   });
   return count === 1;
 }
+
+// ───────────── G2-22: công nợ đầu kỳ / opening debt ─────────────
+
+/** [VI] Khoản thu của lượt học kèm số lần đóng. / [EN] An enrollment's charge with its payment count. */
+export function chargeWithPayments(db: TuitionDb, enrollmentId: string) {
+  return db.charge.findUnique({
+    where: { enrollmentId },
+    select: { id: true, paidVnd: true, _count: { select: { payments: true } } },
+  });
+}
+
+/**
+ * [VI] Xóa khoản thu chưa đóng (đợt, giảm giá, yêu cầu duyệt, mã chuyển khoản xóa theo). / [EN] Deletes an unpaid charge.
+ * @req T
+ */
+export async function deleteCharge(db: TuitionDb, chargeId: string): Promise<void> {
+  await db.charge.delete({ where: { id: chargeId } });
+}

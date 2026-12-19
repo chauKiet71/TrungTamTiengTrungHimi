@@ -17,8 +17,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
-  // [VI] Thư viện native/driver chạy thẳng trong Node, không đóng gói. / [EN] Native libs and drivers run in Node unbundled.
-  serverExternalPackages: ["@node-rs/argon2", "pg", "redis"],
+  // [VI] Thư viện native/driver chạy thẳng trong Node, không đóng gói; ExcelJS (G2-22) cũng vậy vì nặng và dùng require động.
+  // [EN] Native libs and drivers run in Node unbundled; so does ExcelJS (G2-22), which is heavy and uses dynamic requires.
+  serverExternalPackages: ["@node-rs/argon2", "pg", "redis", "exceljs"],
   experimental: {
     // [VI] Scan giấy tờ tối đa 10 MB (G1-10), tài liệu học tập tối đa 20 MB (G2-08), cộng phần đầu form. Máy chủ vẫn
     //      kiểm lại giới hạn của từng loại.

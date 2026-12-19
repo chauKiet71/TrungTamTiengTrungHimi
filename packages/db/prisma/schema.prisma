@@ -1539,3 +1539,80 @@ model Reservation {
   @@index([status, expiresOn])
   @@index([studentId])
 }
+
+// ───────────── imports: nhập dữ liệu từ Excel (G2-22) ─────────────
+
+/// [VI] Loại dữ liệu nhập. / [EN] What an import batch loads.
+enum ImportKind {
+  STUDENTS
+  TEACHERS
+  COURSES
+  CLASSES
+  ENROLLMENTS
+}
+
+/// [VI] Trạng thái lô nhập: xem trước, đã nhập, đã hủy. / [EN] Import batch state: preview, committed, undone.
+enum ImportBatchStatus {
+  PREVIEW
+  COMMITTED
+  UNDONE
+}
+
+/// [VI] Gặp dòng trùng (cùng SĐT/email) thì bỏ qua hay cập nhật. / [EN] Skip or update rows that match an existing record.
+enum ImportDuplicateMode {
+  SKIP
+  UPDATE
+}
+
+/// [VI] Một dòng của lô đã tạo mới hay cập nhật bản ghi. / [EN] Whether a batch row created or updated a record.
+enum ImportItemAction {
+  CREATED
+  UPDATED
+}
+
+/// [VI] Một lô nhập từ file Excel (mục I.2, G2-22): file gốc nằm ở kho file (`fileKey`, xóa sau 30 ngày), xem trước
+///      trước khi nhập, nhập thì ghi từng dòng vào ImportItem để hủy lô trong 7 ngày. Mã lô hiển thị NL-000012.
+/// [EN] One Excel import batch (section I.2, G2-22): the original file lives in the file store (`fileKey`, removed after
+///      30 days), is previewed before committing, and each committed row is an ImportItem so the batch can be undone
+///      within 7 days. Shown as NL-000012.
+model ImportBatch {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  number        Int                 @unique @default(autoincrement())
+  kind          ImportKind
+  status        ImportBatchStatus   @default(PREVIEW)
+  duplicateMode ImportDuplicateMode @default(SKIP)
+  fileName      String              @db.VarChar(200)
+  fileKey       String?             @db.VarChar(200)
+  rowCount      Int                 @default(0)
+  createdCount  Int                 @default(0)
+  updatedCount  Int                 @default(0)
+  skippedCount  Int                 @default(0)
+  createdById   String              @db.Uuid
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  committedAt   DateTime?           @db.Timestamptz(3)
+  undoneAt      DateTime?           @db.Timestamptz(3)
+  undoneById    String?             @db.Uuid
+
+  items ImportItem[]
+
+  @@index([status, createdAt])
+  @@index([createdById])
+}
+
+/// [VI] Một bản ghi mà lô nhập đã tạo hoặc cập nhật; `before` giữ giá trị cũ để hủy lô (xóa sau 7 ngày).
+/// [EN] One record a batch created or updated; `before` keeps the old values for undo (cleared after 7 days).
+model ImportItem {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  batchId    String           @db.Uuid
+  rowNo      Int
+  action     ImportItemAction
+  entityType String           @db.VarChar(30)
+  entityId   String           @db.Uuid
+  before     Json?
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, rowNo])
+  @@index([entityType, entityId])
+}

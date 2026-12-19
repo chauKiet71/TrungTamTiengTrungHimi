@@ -7,6 +7,7 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
+import type { ChineseLevelId } from "./profile-rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
 export type StudentsDb = ModuleDb<"students">;
@@ -474,4 +475,60 @@ export function searchStudentBriefs(db: StudentsDb, search: string, take: number
     orderBy: [{ status: "asc" }, { fullName: "asc" }],
     take,
   });
+}
+
+// ───────────── G2-22: nhập Excel / Excel import ─────────────
+
+/**
+ * [VI] HV còn hồ sơ có cùng SĐT hoặc email. / [EN] A non-anonymised student with the same phone or email.
+ * @req T
+ */
+export function findStudentByContact(
+  db: StudentsDb,
+  contact: { phone: string | null; email: string | null },
+) {
+  const or = [
+    ...(contact.phone ? [{ phone: contact.phone }] : []),
+    ...(contact.email ? [{ email: contact.email }] : []),
+  ];
+  if (or.length === 0) return Promise.resolve(null);
+  return db.student.findFirst({
+    where: { anonymizedAt: null, OR: or },
+    select: { id: true, userId: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+/** [VI] Các ô nhập file có thể sửa, kèm tài khoản. / [EN] Import-editable fields plus the account. */
+export function importedFieldsOf(db: StudentsDb, studentId: string) {
+  return db.student.findUnique({
+    where: { id: studentId },
+    select: { userId: true, phone: true, email: true, address: true, level: true, note: true },
+  });
+}
+
+/** [VI] Ghi các ô liên lạc/hồ sơ từ file. / [EN] Writes the contact/profile fields from the file. */
+export async function setImportedFields(
+  db: StudentsDb,
+  studentId: string,
+  data: {
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    level: string | null;
+    note: string | null;
+  },
+): Promise<void> {
+  await db.student.update({
+    where: { id: studentId },
+    data: { ...data, level: data.level as ChineseLevelId | null },
+  });
+}
+
+/**
+ * [VI] Xóa hồ sơ HV (phụ huynh, lịch sử trạng thái, đồng ý xóa theo). / [EN] Deletes a student profile (cascades).
+ * @req T
+ */
+export async function deleteStudent(db: StudentsDb, studentId: string): Promise<void> {
+  await db.student.delete({ where: { id: studentId } });
 }

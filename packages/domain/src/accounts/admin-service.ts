@@ -214,7 +214,19 @@ const NAME_MAX = 80;
 export async function prepareAccount(
   deps: Pick<AccountsDeps, "db" | "now">,
   session: SessionView,
-  input: { role: Role; displayName: string; username: string; branchId?: string | null },
+  input: {
+    role: Role;
+    displayName: string;
+    username: string;
+    branchId?: string | null;
+    /**
+     * [VI] G2-22: nhập Excel truyền sẵn một mã băm dùng chung cho cả lô (mật khẩu ngẫu nhiên không ai biết), không băm
+     *      từng dòng và không có mật khẩu tạm; admin cấp mật khẩu lần đầu bằng "Đặt lại mật khẩu" (3A).
+     * [EN] G2-22: Excel imports pass one shared hash for the whole batch (a random password nobody knows), skipping
+     *      per-row hashing and the temporary password; admins issue the first password with "Reset password" (3A).
+     */
+    passwordHash?: string;
+  },
 ): Promise<{ ok: true; draft: AccountDraft } | PrepareAccountFailure> {
   const scope = scopeOf(deps, session);
   if (!mayManage(scope, [input.role])) return { ok: false, reason: "forbidden" };
@@ -243,7 +255,7 @@ export async function prepareAccount(
     branchId = chosen.id;
   }
 
-  const temporaryPassword = generateTemporaryPassword();
+  const temporaryPassword = input.passwordHash ? "" : generateTemporaryPassword();
   return {
     ok: true,
     draft: {
@@ -251,11 +263,41 @@ export async function prepareAccount(
       displayName,
       username,
       branchId,
-      passwordHash: await hashPassword(temporaryPassword),
+      passwordHash: input.passwordHash ?? (await hashPassword(temporaryPassword)),
       temporaryPassword,
       createdBy: session,
     },
   };
+}
+
+/**
+ * [VI] Mã băm của một mật khẩu ngẫu nhiên không ai giữ: tài khoản dùng mã này không đăng nhập được cho tới khi admin
+ *      đặt lại mật khẩu (G2-22, tài khoản nhập từ Excel ở trạng thái chưa kích hoạt).
+ * [EN] The hash of a random password nobody keeps: accounts using it cannot sign in until an admin resets the
+ *      password (G2-22, accounts imported from Excel start unactivated).
+ * @req T, 3A
+ */
+export async function unusablePasswordHash(): Promise<string> {
+  return hashPassword(generateTemporaryPassword() + generateTemporaryPassword());
+}
+
+/**
+ * [VI] Xóa một tài khoản chưa từng đăng nhập (hủy lô nhập, G2-22), trong transaction của người gọi. Đã đăng nhập thì
+ *      không xóa, trả false. Hồ sơ HV/GV phải được xóa trước (khóa ngoại Restrict).
+ * [EN] Deletes an account that never signed in (undoing an import batch, G2-22), inside the caller's transaction.
+ *      Signed-in accounts are kept and false is returned. Student/teacher profiles must go first (Restrict keys).
+ * @req T
+ */
+export async function deleteNeverUsedAccount(tx: TxClient, userId: string): Promise<boolean> {
+  return repo.deleteNeverUsedAccount(tx, userId);
+}
+
+/**
+ * [VI] Tài khoản đã đăng nhập lần nào chưa (hủy lô nhập chỉ khi chưa). / [EN] Whether an account ever signed in.
+ * @req T
+ */
+export async function hasSignedIn(db: DbClient | TxClient, userId: string): Promise<boolean> {
+  return repo.hasSignedIn(db, userId);
 }
 
 /**
@@ -800,6 +842,22 @@ export async function suggestUsername(
   if (!scopeOf(deps, session).manage) return null;
   const base = suggestUsernameBase(input.fullName, input.role);
   return firstFreeUsername(base, await repo.takenUsernames(deps.db, base));
+}
+
+/**
+ * [VI] Tên đăng nhập còn trống cho một họ tên, đọc trong transaction của người gọi nên thấy cả tài khoản vừa tạo trong
+ *      cùng lô nhập (G2-22). Người gọi tự kiểm quyền.
+ * [EN] A free username for a full name, read inside the caller's transaction so accounts created earlier in the same
+ *      import batch count (G2-22). Callers check permissions.
+ * @req T, 3A
+ */
+export async function freeUsernameFor(
+  db: DbClient | TxClient,
+  fullName: string,
+  role: Role,
+): Promise<string> {
+  const base = suggestUsernameBase(fullName, role);
+  return firstFreeUsername(base, await repo.takenUsernames(db, base));
 }
 
 /**

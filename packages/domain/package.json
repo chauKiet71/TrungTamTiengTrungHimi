@@ -28,7 +28,9 @@
     "./academic": "./src/academic/index.ts",
     "./courses/client": "./src/courses/client.ts",
     "./classes": "./src/classes/index.ts",
-    "./classes/client": "./src/classes/client.ts"
+    "./classes/client": "./src/classes/client.ts",
+    "./imports": "./src/imports/index.ts",
+    "./imports/client": "./src/imports/client.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -56,6 +58,7 @@
     "@ttt/db": "workspace:*",
     "@ttt/policy": "workspace:*",
     "@ttt/shared": "workspace:*",
+    "exceljs": "catalog:",
     "redis": "catalog:",
     "zod": "catalog:"
   }

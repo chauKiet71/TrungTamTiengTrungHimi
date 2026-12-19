@@ -97,6 +97,8 @@ export const modelOwner = {
   Refund: "tuition",
   ClassTransfer: "academic",
   Reservation: "academic",
+  ImportBatch: "imports",
+  ImportItem: "imports",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

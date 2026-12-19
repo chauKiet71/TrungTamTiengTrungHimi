@@ -373,3 +373,55 @@ export function listActiveTeacherBriefs(db: TeachersDb) {
     take: 200,
   });
 }
+
+// ───────────── G2-22: nhập Excel / Excel import ─────────────
+
+/**
+ * [VI] GV còn hồ sơ có cùng SĐT hoặc email. / [EN] A non-anonymised teacher with the same phone or email.
+ * @req T
+ */
+export function findTeacherByContact(
+  db: TeachersDb,
+  contact: { phone: string | null; email: string | null },
+) {
+  const or = [
+    ...(contact.phone ? [{ phone: contact.phone }] : []),
+    ...(contact.email ? [{ email: contact.email }] : []),
+  ];
+  if (or.length === 0) return Promise.resolve(null);
+  return db.teacher.findFirst({
+    where: { anonymizedAt: null, OR: or },
+    select: { id: true, userId: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+/** [VI] Các ô nhập file có thể sửa, kèm tài khoản. / [EN] Import-editable fields plus the account. */
+export function teacherImportFields(db: TeachersDb, teacherId: string) {
+  return db.teacher.findUnique({
+    where: { id: teacherId },
+    select: { userId: true, phone: true, email: true, specialization: true, startedOn: true },
+  });
+}
+
+/** [VI] Ghi các ô từ file. / [EN] Writes the fields from the file. */
+export async function setTeacherImportFields(
+  db: TeachersDb,
+  teacherId: string,
+  data: {
+    phone: string | null;
+    email: string | null;
+    specialization: string | null;
+    startedOn: Date | null;
+  },
+): Promise<void> {
+  await db.teacher.update({ where: { id: teacherId }, data });
+}
+
+/**
+ * [VI] Xóa hồ sơ GV (bằng cấp, hợp đồng, mức lương xóa theo). / [EN] Deletes a teacher profile (cascades).
+ * @req T
+ */
+export async function deleteTeacher(db: TeachersDb, teacherId: string): Promise<void> {
+  await db.teacher.delete({ where: { id: teacherId } });
+}
