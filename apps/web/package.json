@@ -21,7 +21,8 @@
     "qrcode": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "server-only": "catalog:"
+    "server-only": "catalog:",
+    "socket.io-client": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "catalog:",

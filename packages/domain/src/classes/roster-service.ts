@@ -86,7 +86,7 @@ export interface ClassAccessFacts {
  * @req 3H, 5
  */
 export async function classAccessFacts(
-  db: DbClient,
+  db: DbClient | TxClient,
   ids: readonly string[],
 ): Promise<Map<string, ClassAccessFacts>> {
   const rows = await repo.classAccessRows(db, [...new Set(ids)]);

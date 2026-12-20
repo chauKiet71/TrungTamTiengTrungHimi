@@ -469,6 +469,15 @@ export async function createStudentAccount(
     branchId?: string | null;
     guardian?: GuardianInput | null;
     ipAddress?: string;
+    /**
+     * [VI] G2B-05: SĐT, email, trình độ đã có sẵn (chuyển từ lead), ghi thẳng vào hồ sơ không phải gõ lại.
+     * [EN] G2B-05: phone, email and level already known (from a lead), written straight into the profile.
+     */
+    profile?: {
+      phone: string | null;
+      email: string | null;
+      level: "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6" | "CONVERSATION" | null;
+    };
   },
 ): Promise<CreateStudentAccountResult> {
   // [VI] Kiểm quyền trước mọi kiểm tra dữ liệu. / [EN] Permission before any input check.
@@ -528,6 +537,7 @@ export async function createStudentAccount(
           createdById: session.user.id,
           now,
           guardian,
+          profile: input.profile,
         });
         await recordAudit(tx, {
           actor: { kind: "user", userId: session.user.id, role: primaryRole(session) },

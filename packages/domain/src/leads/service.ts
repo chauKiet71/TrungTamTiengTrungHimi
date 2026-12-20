@@ -193,14 +193,17 @@ export async function leadDetail(
   const row = await repo.findLead(deps.db, leadId);
   if (!row) return { ok: false, reason: "not_found" };
   const names = await userDisplayNames(deps.db, [row.assigneeId, row.createdById]);
+  // [VI] SĐT/email chỉ cho người có `lead.viewContact` (G2B-04); GV dạy học thử không đi qua hàm này.
+  // [EN] Phone/email only for `lead.viewContact` holders (G2B-04); trial teachers never reach this function.
+  const contact = can(toActor(session, deps.now()), "lead.viewContact").allowed;
   return {
     ok: true,
     lead: {
       id: row.id,
       code: leadCode(row.number),
       fullName: row.fullName,
-      phone: row.phone,
-      email: row.email,
+      phone: contact ? row.phone : null,
+      email: contact ? row.email : null,
       birthYear: row.birthYear,
       source: row.source,
       need: row.need,

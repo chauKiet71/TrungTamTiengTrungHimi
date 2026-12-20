@@ -10,6 +10,7 @@
  * @req 6.5, 9
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 const VERSION = "v1";
 
@@ -26,6 +27,28 @@ export function parseEncryptionKey(raw: string): Buffer {
     );
   }
   return key;
+}
+
+/**
+ * [VI] Đọc khóa từ biến môi trường hoặc từ file secret trên máy chủ (G3-04, mục 6.5). Có đường dẫn file thì đọc file
+ *      (ví dụ /run/secrets/chat_key), không thì đọc giá trị. Thiếu cả hai hoặc sai dạng thì ném lỗi: không bao giờ chạy
+ *      với khóa rỗng hay khóa mặc định.
+ * [EN] Loads a key from an environment value or a secret file on the server (G3-04, section 6.5). A file path wins
+ *      (e.g. /run/secrets/chat_key), otherwise the value is used. Missing both or malformed throws: it never runs with
+ *      an empty or default key.
+ * @req 6, 9
+ */
+export function loadEncryptionKey(
+  source: { value?: string; file?: string },
+  name: string,
+  readFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): Buffer {
+  const file = source.file?.trim();
+  const raw = file ? readFile(file) : source.value;
+  if (raw === undefined || raw.trim() === "") {
+    throw new Error(`[crypto] thiếu khóa ${name} / missing key ${name}`);
+  }
+  return parseEncryptionKey(raw);
 }
 
 /**

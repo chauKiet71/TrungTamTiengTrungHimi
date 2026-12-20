@@ -139,16 +139,30 @@ model User {
   createdAt          DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
-  roleGrants        RoleGrant[]
-  authSessions      AuthSession[]
-  termsAcceptances  TermsAcceptance[]
-  totpSecret        TotpSecret?
-  recoveryCodes     TotpRecoveryCode[]
-  profilePhotos     ProfilePhoto[]
-  notifications     Notification[]
-  pushSubscriptions PushSubscription[]
-  student           Student?
-  teacher           Teacher?
+  roleGrants             RoleGrant[]
+  authSessions           AuthSession[]
+  termsAcceptances       TermsAcceptance[]
+  totpSecret             TotpSecret?
+  recoveryCodes          TotpRecoveryCode[]
+  profilePhotos          ProfilePhoto[]
+  notifications          Notification[]
+  pushSubscriptions      PushSubscription[]
+  student                Student?
+  teacher                Teacher?
+  friendRequestsSent     FriendRequest[]      @relation("FriendRequestFrom")
+  friendRequestsReceived FriendRequest[]      @relation("FriendRequestTo")
+  friendshipsLow         Friendship[]         @relation("FriendshipLow")
+  friendshipsHigh        Friendship[]         @relation("FriendshipHigh")
+  blocksMade             UserBlock[]          @relation("BlockBy")
+  blocksReceived         UserBlock[]          @relation("BlockOf")
+  conversationsLow       Conversation[]       @relation("ConversationLow")
+  conversationsHigh      Conversation[]       @relation("ConversationHigh")
+  centerThread           Conversation?        @relation("ConversationOwner")
+  conversationMembers    ConversationMember[]
+  messagesSent           Message[]            @relation("MessageSender")
+  chatViolations         ChatViolation[]
+  chatSuspensions        ChatSuspension[]     @relation("ChatSuspensionOf")
+  chatSuspensionsMade    ChatSuspension[]     @relation("ChatSuspensionBy")
 }
 
 /// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
@@ -311,7 +325,11 @@ model Student {
   sessionGuests  SessionGuest[]
   makeupBookings MakeupBooking[]
   balanceEntries BalanceEntry[]
+  waitlist       WaitlistEntry[]
+  grades         Grade[]
   refunds        Refund[]
+  invoices       Invoice[]
+  invoiceBuyer   InvoiceBuyer?
 
   @@index([status])
   @@index([searchName])
@@ -401,6 +419,7 @@ model Teacher {
   qualifications TeacherQualification[]
   contracts      TeacherContract[]
   payRates       TeacherPayRate[]
+  payrollLines   PayrollLine[]
   classes        ClassTeacher[]
   sessions       ClassSession[]
 
@@ -606,14 +625,17 @@ model Class {
   createdAt     DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
 
-  branch      Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  course      Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  slots       ClassSlot[]
-  teachers    ClassTeacher[]
-  enrollments Enrollment[]
-  sessions    ClassSession[]
-  charges     Charge[]
-  materials   Material[]
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  course       Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  slots        ClassSlot[]
+  teachers     ClassTeacher[]
+  enrollments  Enrollment[]
+  waitlist     WaitlistEntry[]
+  sessions     ClassSession[]
+  charges      Charge[]
+  materials    Material[]
+  assessments  Assessment[]
+  conversation Conversation?
 
   @@index([status])
   @@index([courseId])
@@ -733,6 +755,7 @@ model ClassSession {
   attendance  AttendanceRecord[]
   sheet       AttendanceSheet?
   guests      SessionGuest[]
+  trials      TrialLesson[]
   makeupsFrom MakeupBooking[]    @relation("MakeupAbsent")
   makeupsInto MakeupBooking[]    @relation("MakeupTarget")
 
@@ -822,6 +845,89 @@ model Material {
   class Class @relation(fields: [classId], references: [id], onDelete: Restrict)
 
   @@index([classId, createdAt])
+}
+
+// ───────────── grades: điểm số và nhận xét (3G, G6-01) ─────────────
+
+/// [VI] Loại bài đánh giá. / [EN] Assessment kind.
+enum AssessmentKind {
+  MIDTERM
+  FINAL
+  HSK_MOCK
+  QUIZ
+}
+
+/// [VI] Một bài đánh giá của lớp (giữa kỳ, cuối kỳ, thi thử HSK, kiểm tra), thang điểm riêng (10, 100, 200, 300).
+/// [EN] One class assessment (midterm, final, HSK mock, quiz) with its own scale (10, 100, 200, 300).
+model Assessment {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  classId     String         @db.Uuid
+  kind        AssessmentKind
+  title       String         @db.VarChar(120)
+  takenOn     DateTime       @db.Date
+  maxScore    Decimal        @db.Decimal(6, 2)
+  createdById String         @db.Uuid
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+
+  class  Class   @relation(fields: [classId], references: [id], onDelete: Restrict)
+  grades Grade[]
+
+  @@index([classId, takenOn])
+}
+
+/// [VI] Điểm và nhận xét của GV cho một HV trong một bài. Nhận xét đã qua bộ che liên lạc.
+/// [EN] A student's score and teacher comment for one assessment. The comment has passed the contact masker.
+model Grade {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  assessmentId String   @db.Uuid
+  studentId    String   @db.Uuid
+  score        Decimal? @db.Decimal(6, 2)
+  comment      String?  @db.VarChar(500)
+  recordedById String   @db.Uuid
+  recordedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
+}
+
+// ───────────── payroll ─────────────
+
+/// [VI] Bảng lương đã chốt của một tháng (G6-02, 3J): Chủ TT chốt thì số buổi, giờ, đơn giá, số tiền từng GV được đóng
+///      băng trong PayrollLine; mở lại (có audit) thì xóa bản chốt để tính lại. Giữ 10 năm (mục 8.1), job dọn dữ liệu
+///      không đụng.
+/// [EN] A month's closed payroll (G6-02, 3J): when the owner closes it, each teacher's sessions, hours, rate and amount
+///      are frozen in PayrollLine; reopening (audited) deletes the close so it can be recomputed. Kept 10 years
+///      (section 8.1); retention jobs never touch it.
+model PayrollRun {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// [VI] Ngày đầu tháng (giờ VN). / [EN] First day of the month (Vietnam calendar).
+  month      DateTime @unique @db.Date
+  totalVnd   BigInt
+  closedAt   DateTime @default(now()) @db.Timestamptz(3)
+  closedById String   @db.Uuid
+
+  lines PayrollLine[]
+}
+
+/// [VI] Một dòng lương đã chốt của một GV. / [EN] One teacher's frozen payroll line.
+model PayrollLine {
+  id        String @id @default(uuid(7)) @db.Uuid
+  runId     String @db.Uuid
+  teacherId String @db.Uuid
+  sessions  Int
+  minutes   Int
+  /// [VI] Số buổi chưa có đơn giá (không tính tiền). / [EN] Sessions without a pay rate (not paid).
+  unpriced  Int
+  amountVnd BigInt
+
+  run     PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  teacher Teacher    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, teacherId])
+  @@index([teacherId])
 }
 
 // ───────────── notifications ─────────────
@@ -1169,6 +1275,7 @@ model TuitionPayment {
   charge      Charge      @relation(fields: [chargeId], references: [id], onDelete: Restrict)
   installment Installment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
   receipt     Receipt?
+  invoice     Invoice?
 
   @@index([chargeId])
   @@index([studentId, receivedAt])
@@ -1586,7 +1693,8 @@ model Refund {
   paidById        String?      @db.Uuid
   paidAt          DateTime?    @db.Timestamptz(3)
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  student Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  invoice Invoice?
 
   @@index([status, proposedAt])
   @@index([studentId])
@@ -1803,6 +1911,9 @@ model Lead {
   createdAt     DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
   appointments  LeadAppointment[]
+  placements    PlacementTest[]
+  trials        TrialLesson[]
+  waitlist      WaitlistEntry[]
 
   @@index([status, lastContactAt])
   @@index([assigneeId, status])
@@ -1845,4 +1956,429 @@ model LeadAppointment {
   @@index([status, at])
   @@index([assigneeId, status, at])
   @@index([leadId, at])
+}
+
+/// [VI] Kết quả test xếp lớp của một lead (mục Q, G2B-03): điểm từng kỹ năng 0–100 (bỏ trống kỹ năng không test, cần ít
+///      nhất một), trình độ đề xuất do người test chốt (hệ thống gợi ý theo điểm). Xóa theo lead.
+/// [EN] A lead's placement test result (section Q, G2B-03): per-skill scores 0–100 (untested skills left empty, at least
+///      one required) and the recommended level the tester settles on (the system suggests one from the scores).
+///      Deleted with its lead.
+model PlacementTest {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  leadId           String       @db.Uuid
+  lead             Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  listening        Int?         @db.SmallInt
+  speaking         Int?         @db.SmallInt
+  reading          Int?         @db.SmallInt
+  writing          Int?         @db.SmallInt
+  recommendedLevel ChineseLevel
+  note             String?      @db.VarChar(500)
+  testedAt         DateTime     @db.Timestamptz(3)
+  testerId         String       @db.Uuid
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([leadId, testedAt])
+}
+
+/// [VI] Kết quả học thử (mục Q, G2B-04): đã hẹn, có đến, không đến. / [EN] Trial lesson outcome (section Q, G2B-04).
+enum TrialLessonStatus {
+  BOOKED
+  ATTENDED
+  ABSENT
+}
+
+/// [VI] Một buổi học thử (mục Q, G2B-04): lead ngồi học một buổi có sẵn trong lịch. GV của buổi chỉ thấy tên, ghi có
+///      đến hay không và nhận xét. Lead không có tài khoản. Xóa theo lead hoặc theo buổi.
+/// [EN] One trial lesson (section Q, G2B-04): a lead sits in on an existing scheduled session. The session's teacher
+///      sees only the name and records attendance and a comment. Leads have no account. Deleted with the lead or the
+///      session.
+model TrialLesson {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  leadId       String            @db.Uuid
+  lead         Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  sessionId    String            @db.Uuid
+  session      ClassSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  status       TrialLessonStatus @default(BOOKED)
+  comment      String?           @db.VarChar(1000)
+  reviewedById String?           @db.Uuid
+  reviewedAt   DateTime?         @db.Timestamptz(3)
+  createdById  String            @db.Uuid
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@unique([leadId, sessionId])
+  @@index([sessionId])
+}
+
+/// [VI] Danh sách chờ của một lớp đã đủ sĩ số (mục Q, G2B-05): mỗi dòng là một lead HOẶC một HV. Lớp có chỗ trống thì
+///      Giáo vụ được báo. Xóa theo lớp, lead hoặc HV.
+/// [EN] The waiting list of a full class (section Q, G2B-05): each row is a lead OR a student. Staff are told when a seat
+///      frees up. Deleted with the class, the lead or the student.
+model WaitlistEntry {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  classId     String   @db.Uuid
+  class       Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  leadId      String?  @db.Uuid
+  lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  studentId   String?  @db.Uuid
+  student     Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([classId, leadId])
+  @@unique([classId, studentId])
+  @@index([classId, createdAt])
+}
+
+// ───────────── invoicing: hóa đơn điện tử (G2B-07) ─────────────
+
+/// [VI] Nhà cung cấp hóa đơn điện tử. NONE = chưa kết nối; SANDBOX = môi trường thử nội bộ (không có giá trị pháp lý,
+///      chỉ bật ngoài production); MISA/VIETTEL/VNPT chờ kế toán chốt và tài khoản thử của nhà cung cấp.
+/// [EN] E-invoice providers. NONE = not connected; SANDBOX = the built-in test environment (no legal value, only outside
+///      production); MISA/VIETTEL/VNPT await the accountant's choice and a provider test account.
+enum InvoiceProvider {
+  NONE
+  SANDBOX
+  MISA
+  VIETTEL
+  VNPT
+}
+
+/// [VI] Thuế suất GTGT; KCT = không chịu thuế. / [EN] VAT rate; KCT = not subject to VAT.
+enum InvoiceVatRate {
+  KCT
+  VAT0
+  VAT5
+  VAT8
+  VAT10
+}
+
+/// [VI] Hóa đơn gốc (một khoản đóng) hoặc điều chỉnh giảm (một lần hoàn phí). / [EN] Original or downward adjustment.
+enum InvoiceKind {
+  ORIGINAL
+  ADJUSTMENT
+}
+
+/// [VI] Nháp → đang phát hành → đã phát hành, hoặc lỗi phát hành (phát hành lại được).
+/// [EN] Draft → issuing → issued, or failed (can be retried).
+enum InvoiceStatus {
+  DRAFT
+  ISSUING
+  ISSUED
+  FAILED
+}
+
+/// [VI] Người mua trên hóa đơn: chính HV, phụ huynh, hoặc công ty. / [EN] The buyer: student, guardian or company.
+enum InvoiceBuyerKind {
+  STUDENT
+  GUARDIAN
+  COMPANY
+}
+
+/// [VI] Lý do phát hành lỗi (mã, không chép lời nhà cung cấp). / [EN] Failure reason codes (no provider wording).
+enum InvoiceError {
+  NOT_CONFIGURED
+  NETWORK
+  REJECTED
+  AUTH
+  NO_ORIGINAL
+}
+
+/// [VI] Cài đặt hóa đơn điện tử, một dòng duy nhất (id = 1). Thông tin đăng nhập nhà cung cấp mã hóa AES-256-GCM.
+/// [EN] E-invoice settings, a single row (id = 1). Provider credentials are AES-256-GCM encrypted.
+model InvoiceSettings {
+  id              Int             @id @default(1)
+  provider        InvoiceProvider @default(NONE)
+  sellerTaxCode   String?         @db.VarChar(14)
+  templateCode    String          @default("1") @db.VarChar(20)
+  series          String          @default("C26TAA") @db.VarChar(20)
+  vatRate         InvoiceVatRate  @default(KCT)
+  autoIssue       Boolean         @default(false)
+  staffMayIssue   Boolean         @default(false)
+  credentialsBox  String?
+  credentialsHint String?         @db.VarChar(60)
+  updatedById     String?         @db.Uuid
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Thông tin xuất hóa đơn HV chọn cho các khoản đóng sau. / [EN] The buyer details a student picks for future payments.
+model InvoiceBuyer {
+  studentId   String           @id @db.Uuid
+  kind        InvoiceBuyerKind
+  companyName String?          @db.VarChar(200)
+  taxCode     String?          @db.VarChar(14)
+  address     String?          @db.VarChar(300)
+  email       String?          @db.VarChar(120)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+/// [VI] Hóa đơn điện tử. Mỗi khoản đóng có tối đa một hóa đơn gốc, mỗi lần hoàn phí tối đa một hóa đơn điều chỉnh (khóa
+///      duy nhất chặn trùng). Người mua chép lại lúc lập để không đổi theo hồ sơ. Lưu 10 năm: không có tác vụ xóa,
+///      khóa ngoại Restrict.
+/// [EN] E-invoices. Each payment has at most one original, each refund at most one adjustment (unique keys block
+///      duplicates). The buyer is copied at creation so it does not follow profile edits. Kept 10 years: no purge job,
+///      Restrict foreign keys.
+model Invoice {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  number         Int              @unique @default(autoincrement())
+  kind           InvoiceKind
+  status         InvoiceStatus    @default(DRAFT)
+  studentId      String           @db.Uuid
+  paymentId      String?          @unique @db.Uuid
+  refundId       String?          @unique @db.Uuid
+  originalId     String?          @db.Uuid
+  amountVnd      Int
+  description    String           @db.VarChar(300)
+  vatRate        InvoiceVatRate
+  buyerKind      InvoiceBuyerKind
+  buyerName      String           @db.VarChar(200)
+  buyerTaxCode   String?          @db.VarChar(14)
+  buyerAddress   String?          @db.VarChar(300)
+  buyerEmail     String?          @db.VarChar(120)
+  provider       InvoiceProvider?
+  templateCode   String?          @db.VarChar(20)
+  series         String?          @db.VarChar(20)
+  providerRef    String?          @db.VarChar(100)
+  providerNumber String?          @db.VarChar(20)
+  issuedAt       DateTime?        @db.Timestamptz(3)
+  issuedById     String?          @db.Uuid
+  attempts       Int              @default(0)
+  lastError      InvoiceError?
+  failedSince    DateTime?        @db.Timestamptz(3)
+  claimedAt      DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  student     Student         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  payment     TuitionPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  refund      Refund?         @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  original    Invoice?        @relation("InvoiceAdjustments", fields: [originalId], references: [id], onDelete: Restrict)
+  adjustments Invoice[]       @relation("InvoiceAdjustments")
+
+  @@index([status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([status, failedSince])
+}
+
+// ───────────── friendships: kết bạn (G3-05) ─────────────
+
+/// [VI] Trạng thái lời mời kết bạn. / [EN] Friend request status.
+enum FriendRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+/// [VI] Vì sao quan hệ bạn bè kết thúc: tự hủy, chặn, Chủ TT hủy. / [EN] Why a friendship ended: unfriended, blocked, revoked by the owner.
+enum FriendshipEndReason {
+  UNFRIENDED
+  BLOCKED
+  REVOKED
+}
+
+/// [VI] Cài đặt kết bạn, một dòng (id = 1): ngưỡng tuổi HV mà GV không được kết bạn, chat 1-1 (mặc định 16).
+/// [EN] Friendship settings, a single row (id = 1): the student age below which teachers may not befriend or chat 1-1 (default 16).
+model FriendshipSettings {
+  id                Int      @id @default(1)
+  minorAgeThreshold Int      @default(16)
+  updatedById       String?  @db.Uuid
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Lời mời kết bạn. Mỗi cặp người chỉ có một lời mời đang chờ (index một phần trong migration).
+/// [EN] A friend request. Each pair has at most one pending request (partial index in the migration).
+model FriendRequest {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  fromUserId  String              @db.Uuid
+  toUserId    String              @db.Uuid
+  status      FriendRequestStatus @default(PENDING)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+  respondedAt DateTime?           @db.Timestamptz(3)
+
+  fromUser User @relation("FriendRequestFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("FriendRequestTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([toUserId, status])
+  @@index([fromUserId, status])
+}
+
+/// [VI] Quan hệ bạn bè của một cặp (userLowId < userHighId). Kết thúc thì giữ dòng (endedAt) để lịch sử chat 1-1 còn
+///      đọc được; kết bạn lại tạo dòng mới. Mỗi cặp chỉ một quan hệ đang có (index một phần trong migration).
+/// [EN] A pair's friendship (userLowId < userHighId). Ending keeps the row (endedAt) so the 1-1 history stays
+///      readable; befriending again adds a new row. One live friendship per pair (partial index in the migration).
+model Friendship {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  userLowId  String               @db.Uuid
+  userHighId String               @db.Uuid
+  createdAt  DateTime             @default(now()) @db.Timestamptz(3)
+  endedAt    DateTime?            @db.Timestamptz(3)
+  endedById  String?              @db.Uuid
+  endReason  FriendshipEndReason?
+
+  userLow  User @relation("FriendshipLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHigh User @relation("FriendshipHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+
+  @@index([userLowId, endedAt])
+  @@index([userHighId, endedAt])
+}
+
+/// [VI] Chặn: người chặn không nhận lời mời hay tin 1-1 của người bị chặn, và ngược lại. / [EN] A block: no requests or
+///      1-1 messages either way between the two.
+model UserBlock {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  blocker User @relation("BlockBy", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockOf", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+// ───────────── chat: trò chuyện (G3-06) ─────────────
+
+/// [VI] Loại cuộc trò chuyện: 1-1 giữa bạn bè, nhóm lớp, hộp thư Trung tâm của một GV/HV. / [EN] Conversation kind:
+///      1-1 between friends, class group, a teacher's/student's centre inbox thread.
+enum ConversationKind {
+  DIRECT
+  CLASS
+  CENTER
+}
+
+/// [VI] Loại tin: văn bản, ảnh, file (không có tin thoại). / [EN] Message kind: text, image, file (no voice notes).
+enum MessageKind {
+  TEXT
+  IMAGE
+  FILE
+}
+
+/// [VI] Cờ của tin (mục 6.5). / [EN] Message flags (section 6.5).
+enum MessageFlag {
+  PHONE_MASKED
+  CONTACT_MASKED
+  SUSPICIOUS
+  OCR_HIT
+  RECALLED
+}
+
+/// [VI] Một cuộc trò chuyện. DIRECT có cặp người (userLowId < userHighId), CLASS có lớp, CENTER có chủ hộp thư (GV/HV);
+///      mọi admin cùng đọc và trả lời hộp thư Trung tâm. Nhóm lớp chỉ đọc khi lớp kết thúc (readOnlyAt).
+/// [EN] A conversation. DIRECT has a pair (userLowId < userHighId), CLASS a class, CENTER an inbox owner (teacher or
+///      student); every admin reads and answers centre threads. A class group turns read-only when the class ends.
+model Conversation {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  kind          ConversationKind
+  userLowId     String?          @db.Uuid
+  userHighId    String?          @db.Uuid
+  classId       String?          @unique @db.Uuid
+  ownerUserId   String?          @unique @db.Uuid
+  /// [VI] Tên nhóm lớp (chép tên lớp lúc tạo, cập nhật khi đổi). / [EN] Class group name (copied from the class).
+  title         String?          @db.VarChar(120)
+  readOnlyAt    DateTime?        @db.Timestamptz(3)
+  lastMessageAt DateTime?        @db.Timestamptz(3)
+  /// [VI] Lần admin xem hộp thư Trung tâm gần nhất (đếm tin chưa đọc phía admin). / [EN] Last staff read of a centre thread.
+  staffReadAt   DateTime?        @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+
+  userLow  User?                @relation("ConversationLow", fields: [userLowId], references: [id], onDelete: Restrict)
+  userHigh User?                @relation("ConversationHigh", fields: [userHighId], references: [id], onDelete: Restrict)
+  class    Class?               @relation(fields: [classId], references: [id], onDelete: Restrict)
+  owner    User?                @relation("ConversationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  members  ConversationMember[]
+  messages Message[]
+
+  @@unique([userLowId, userHighId])
+  @@index([kind, lastMessageAt])
+}
+
+/// [VI] Thành viên cuộc trò chuyện. Rời nhóm lớp thì đặt leftAt (vào lại tạo dòng mới). lastReadAt là "đã xem".
+/// [EN] Conversation member. Leaving a class group sets leftAt (rejoining adds a row). lastReadAt drives "seen".
+model ConversationMember {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  joinedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  leftAt         DateTime? @db.Timestamptz(3)
+  lastReadAt     DateTime? @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, leftAt])
+  @@index([conversationId, leftAt])
+}
+
+/// [VI] Một tin nhắn. `body` là bản đã che gửi cho người nhận; `originalBox` là bản gốc mã hóa AES-256-GCM (khóa chat,
+///      aad là id tin), chỉ Chủ TT mở được và mỗi lần mở ghi audit. Thu hồi giữ bản gốc kèm cờ RECALLED.
+/// [EN] A message. `body` is the masked text recipients get; `originalBox` is the AES-256-GCM sealed original (chat key,
+///      aad = message id), opened only by the owner with an audit entry each time. Recalling keeps the original with
+///      the RECALLED flag.
+model Message {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  conversationId String        @db.Uuid
+  senderId       String        @db.Uuid
+  kind           MessageKind   @default(TEXT)
+  body           String        @db.VarChar(4000)
+  originalBox    String?
+  flags          MessageFlag[] @default([])
+  /// [VI] Tệp đính kèm (G3-13): khóa S3, tên đã che, loại, cỡ. / [EN] Attachment (G3-13): S3 key, masked name, type, size.
+  fileKey        String?       @db.VarChar(200)
+  fileName       String?       @db.VarChar(200)
+  fileMime       String?       @db.VarChar(100)
+  fileSize       Int?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  /// [VI] Lần bị che lại do ghép nhiều tin (G3-08). / [EN] When re-masked by a multi-message join (G3-08).
+  remaskedAt     DateTime?     @db.Timestamptz(3)
+  recalledAt     DateTime?     @db.Timestamptz(3)
+  recalledById   String?       @db.Uuid
+  recallReason   String?       @db.VarChar(300)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+// ───────────── moderation: vi phạm chat, tạm khóa chat (G3-12) ─────────────
+
+/// [VI] Một lần vi phạm chat (tin bị che SĐT/liên lạc hoặc OCR trúng), ghi từ sự kiện `message.flagged`. Đủ 3 lần trong
+///      7 ngày thì báo Chủ TT một lần (alertedAt). Không khóa ngoại tới Message để dọn tin cũ (mục 13) không bị chặn.
+/// [EN] One chat violation (a message masked for a phone/contact, or an OCR hit), recorded from `message.flagged`. Three
+///      within 7 days alert the owner once (alertedAt). No foreign key to Message so purging old messages is never blocked.
+model ChatViolation {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @db.Uuid
+  messageId  String    @unique @db.Uuid
+  occurredAt DateTime  @db.Timestamptz(3)
+  alertedAt  DateTime? @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, occurredAt])
+}
+
+/// [VI] Tạm khóa chat của một người (Chủ TT, mục 6.5). endsAt rỗng = đến khi mở lại. Mỗi người chỉ một lần khóa còn
+///      hiệu lực (liftedAt rỗng).
+/// [EN] A chat suspension (owner, section 6.5). Null endsAt = until lifted. One unlifted suspension per person.
+model ChatSuspension {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  startsAt    DateTime  @db.Timestamptz(3)
+  endsAt      DateTime? @db.Timestamptz(3)
+  reason      String    @db.VarChar(300)
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  liftedAt    DateTime? @db.Timestamptz(3)
+  liftedById  String?   @db.Uuid
+
+  user      User @relation("ChatSuspensionOf", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy User @relation("ChatSuspensionBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([userId, liftedAt])
 }

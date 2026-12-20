@@ -159,6 +159,12 @@ export function insertStudent(
     createdById: string;
     now: Date;
     guardian: { fullName: string; relationship: string; phone: string } | null;
+    /** [VI] G2B-05: liên lạc và trình độ lấy từ lead. / [EN] G2B-05: contacts and level taken from a lead. */
+    profile?: {
+      phone: string | null;
+      email: string | null;
+      level: "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6" | "CONVERSATION" | null;
+    };
   },
 ) {
   return db.student.create({
@@ -167,6 +173,7 @@ export function insertStudent(
       code: data.code,
       fullName: data.fullName,
       dateOfBirth: data.dateOfBirth,
+      ...(data.profile ?? {}),
       statusChangedAt: data.now,
       createdAt: data.now,
       statusChanges: {
@@ -446,6 +453,18 @@ const BRIEF_SELECT = {
 } as const;
 
 /**
+ * [VI] Phụ huynh đầu tiên của HV (G2B-07: người mua trên hóa đơn). / [EN] The student's first guardian (G2B-07).
+ * @req U
+ */
+export function findFirstGuardian(db: StudentsDb, studentId: string) {
+  return db.guardian.findFirst({
+    where: { studentId, student: { anonymizedAt: null } },
+    orderBy: { createdAt: "asc" },
+    select: { fullName: true },
+  });
+}
+
+/**
  * [VI] Thông tin tối thiểu của nhiều HV (G2-03: module classes hiện danh sách lớp). Không có liên lạc.
  * [EN] Minimal data for several students (G2-03: the classes module shows class rosters). No contacts.
  * @req 3B, 3D
@@ -454,6 +473,17 @@ export function findStudentBriefs(db: StudentsDb, ids: readonly string[]) {
   return db.student.findMany({
     where: { id: { in: [...ids] }, anonymizedAt: null },
     select: BRIEF_SELECT,
+  });
+}
+
+/**
+ * [VI] Ngày sinh của HV theo tài khoản (G3-05, ngưỡng tuổi GV ↔ HV). / [EN] Students' birth dates by account (G3-05).
+ * @req 4N
+ */
+export function findBirthDatesByUsers(db: StudentsDb, userIds: readonly string[]) {
+  return db.student.findMany({
+    where: { userId: { in: [...userIds] }, anonymizedAt: null },
+    select: { userId: true, dateOfBirth: true },
   });
 }
 

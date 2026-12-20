@@ -9,6 +9,10 @@ import {
   nextHourSlot,
   noticeForAppointment,
   noticeForAppointmentClose,
+  noticeForPlacement,
+  percentText,
+  placementFieldError,
+  seatsText,
   leadDay,
   leadFieldError,
   leadHref,
@@ -79,5 +83,23 @@ describe("lead messages", () => {
       day: "2026-12-21",
       time: "00:00",
     });
+  });
+
+  it("explains placement errors and seats (G2B-03)", () => {
+    expect(placementFieldError("listening", "no_score")).toBe("Nhập điểm ít nhất một kỹ năng.");
+    expect(placementFieldError("speaking", "invalid")).toBe("Điểm là số nguyên từ 0 đến 100.");
+    expect(placementFieldError("level", "required")).toBe("Chọn trình độ đề xuất.");
+    expect(noticeForPlacement("locked").tone).toBe("info");
+    expect(seatsText(1)).toBe("Còn 1 chỗ cuối");
+    expect(seatsText(4)).toBe("Còn 4 chỗ");
+  });
+});
+
+describe("báo cáo tuyển sinh / enrolment report (G2B-06)", () => {
+  it("formats rates as rounded percents, a dash when there are none", () => {
+    expect(percentText(null)).toBe("—");
+    expect(percentText(0)).toBe("0%");
+    expect(percentText(2 / 3)).toBe("67%");
+    expect(percentText(1)).toBe("100%");
   });
 });

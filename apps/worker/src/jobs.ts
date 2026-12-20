@@ -61,6 +61,10 @@ export interface EventJobs {
   sweepLeads: () => Promise<{ deleted: number }>;
   /** [VI] G2B-02: một lượt nhắc lịch hẹn tuyển sinh. / [EN] G2B-02: one enrolment appointment reminder pass. */
   remindLeadAppointments: () => Promise<{ reminded: number; checked: number }>;
+  /** [VI] G2B-07: một lượt tự phát hành hóa đơn điện tử. / [EN] G2B-07: one e-invoice auto-issue pass. */
+  issueInvoices: () => Promise<{ issued: number; failed: number; skipped: boolean }>;
+  /** [VI] G3-09: một lượt đồng bộ nhóm chat lớp. / [EN] G3-09: one class chat group sync pass. */
+  syncChatGroups: () => Promise<{ created: number; closed: number }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -129,5 +133,7 @@ export function createJobWork(
     "imports-sweep": async () => ({ ...(await events.sweepImports()) }),
     "leads-sweep": async () => ({ ...(await events.sweepLeads()) }),
     "lead-reminders": async () => ({ ...(await events.remindLeadAppointments()) }),
+    "chat-sync": async () => ({ ...(await events.syncChatGroups()) }),
+    "invoice-issue": async () => ({ ...(await events.issueInvoices()) }),
   };
 }

@@ -68,6 +68,8 @@ export {
   type UpdateStudentResult,
 } from "./profile-service";
 export {
+  birthDatesOfUsers,
+  firstGuardianName,
   searchStudentBriefs,
   studentBriefs,
   studentIdOfUser,

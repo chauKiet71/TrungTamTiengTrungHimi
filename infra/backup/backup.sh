@@ -5,12 +5,13 @@
 #      3. restic đẩy lên kho S3 ở nhà cung cấp khác: mã hóa AES-256 phía máy chủ này trước khi gửi, chỉ gửi phần đổi.
 #      4. Giữ BACKUP_KEEP_DAILY bản hằng ngày (mặc định 30), xóa bản cũ, kiểm tra tính toàn vẹn kho.
 #      5. Ghi kết quả vào /var/lib/ttt-backup/last-run.json để ô "Tình trạng hệ thống" (G1-15) đọc.
-#      KHÔNG sao lưu khóa 2FA (TWO_FACTOR_ENCRYPTION_KEY) và mật khẩu kho sao lưu: chủ TT giữ bản offline.
+#      KHÔNG sao lưu khóa 2FA (TWO_FACTOR_ENCRYPTION_KEY), khóa chat (CHAT_ENCRYPTION_KEY, G3-04) và mật khẩu kho
+#      sao lưu: chủ TT giữ bản offline.
 # [EN] Nightly backup (section 9, G1-13): dump the whole DB plus the role list (no passwords), copy the whole file
 #      bucket, push with restic to an S3 store at another provider (AES-256 encrypted on this server before sending,
 #      only changes are sent), keep BACKUP_KEEP_DAILY daily snapshots (default 30), prune and check the repository,
 #      then record the outcome in /var/lib/ttt-backup/last-run.json for the system status tile (G1-15).
-#      The 2FA key and the backup password are NOT backed up: the owner keeps offline copies.
+#      The 2FA key, the chat key (G3-04) and the backup password are NOT backed up: the owner keeps offline copies.
 # @req 9, 12
 set -eu
 

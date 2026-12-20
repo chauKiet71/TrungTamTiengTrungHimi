@@ -35,6 +35,7 @@ import {
   PAY_UNIT,
   QUALIFICATION_KIND,
 } from "@/lib/teacher-messages";
+import { MY_PAY_PAGE, PAYROLL_PAGE } from "@/lib/payroll-messages";
 import {
   AddContractDialog,
   AddQualificationDialog,
@@ -473,6 +474,13 @@ function PayCard({ profile, today }: { profile: TeacherProfileView; today: strin
           <strong>{formatPayRate(pay.next)}</strong>
         </p>
       ) : null}
+      {/* [VI] G6-02: lối vào bảng lương tháng. / [EN] G6-02: a link to the monthly payroll. */}
+      <Link
+        href={profile.can.canSetPay ? PAYROLL_PAGE : MY_PAY_PAGE}
+        className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:underline"
+      >
+        {profile.can.canSetPay ? "Xem bảng lương theo tháng" : "Xem lương theo tháng"}
+      </Link>
       {pay.history.length > 1 ? (
         <details className="mt-4">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand">

@@ -7,7 +7,9 @@
  *      time until staff confirm; the class's teachers, owners and staff can view it. Staff and owners confirm ended
  *      sessions with attendance, or unconfirm. Students and others get a 404 (students see their own mark on the
  *      session page). Sessions with an online room also show hints from room joins and leaves for staff (G4-04).
- * @req 3F, 4P, 7, 10
+ *      G2B-04: thêm khối "Người học thử" (chỉ tên, GV ghi có đến và nhận xét).
+ *      G2B-04: adds the "Trial guests" block (names only; the teacher records attendance and a comment).
+ * @req 3F, 4P, 7, 10, Q
  */
 import {
   attendanceRuntime,
@@ -15,6 +17,7 @@ import {
   type AttendanceSheetView,
 } from "@ttt/domain/attendance";
 import { callAttendanceHints, callsRuntime } from "@ttt/domain/calls";
+import { leadsRuntime, sessionTrials, type SessionTrialsView } from "@ttt/domain/leads";
 import { Avatar, Badge, NoticeBox } from "@ttt/ui";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
@@ -24,6 +27,7 @@ import { Suspense } from "react";
 import { AttendanceForm } from "@/components/attendance/attendance-form";
 import { ConfirmSheetButton, UnconfirmButton } from "@/components/attendance/confirm-controls";
 import { CallHintsCard } from "@/components/calls/call-hints-card";
+import { TrialReview } from "@/components/leads/trial-review";
 import {
   ATTENDANCE_DONE,
   breakdownLine,
@@ -33,6 +37,7 @@ import {
   presentLine,
 } from "@/lib/attendance-messages";
 import { callHintRows } from "@/lib/call-hints";
+import { TRIAL_REVIEW_DONE } from "@/lib/lead-messages";
 import { longWhen, sessionHref, shortWhen, timeRange, vnClock } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 
@@ -70,18 +75,20 @@ const at = (when: Date) => `${vnClock(when)} ${shortWhen(when)}`;
 async function AttendanceScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]/diem-danh">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [result, hints] = await Promise.all([
+  const [result, hints, trials] = await Promise.all([
     attendanceSheet(attendanceRuntime(), session, id),
     // [VI] Gợi ý từ phòng học trực tuyến (G4-04); video chưa cấu hình thì bỏ qua.
     // [EN] Hints from the online room (G4-04); skipped when video is not configured.
     Promise.resolve()
       .then(() => callAttendanceHints(callsRuntime(), session, id))
       .catch(() => null),
+    sessionTrials(leadsRuntime(), session, id),
   ]);
   if (!result.ok) notFound();
   const { sheet } = result;
   const info = sheet.session;
-  const done = ATTENDANCE_DONE[first(query.xong) ?? ""];
+  const done =
+    ATTENDANCE_DONE[first(query.xong) ?? ""] ?? TRIAL_REVIEW_DONE[first(query.xong) ?? ""];
   const admin = sheet.staffView;
   const place = info.online ? "Trực tuyến" : `Phòng ${info.room ?? "?"}`;
 
@@ -140,6 +147,8 @@ async function AttendanceScreen({ params, searchParams }: PageProps<"/lich-hoc/[
         <ReadOnlySheet sheet={sheet} />
       ) : null}
 
+      {trials && trials.guests.length > 0 ? <TrialGuests trials={trials} /> : null}
+
       {admin ? (
         <Link
           href={CONFIRM_PAGE}
@@ -149,6 +158,28 @@ async function AttendanceScreen({ params, searchParams }: PageProps<"/lich-hoc/[
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * [VI] Người học thử của buổi (G2B-04): chỉ tên, GV ghi có đến và nhận xét. / [EN] Trial guests (G2B-04): names only.
+ */
+function TrialGuests({ trials }: { trials: SessionTrialsView }) {
+  return (
+    <section
+      id="hoc-thu"
+      aria-labelledby="dd-trials"
+      className="scroll-mt-20 rounded-card border border-line bg-surface p-4 shadow-card sm:p-5"
+    >
+      <h2 id="dd-trials" className="font-heading text-lg">
+        Người học thử ({trials.guests.length})
+      </h2>
+      <p className="mt-1 mb-3 text-sm text-muted">
+        Không điểm danh người học thử. Ghi có đến hay không và vài dòng nhận xét để Giáo vụ tư vấn
+        tiếp.
+      </p>
+      <TrialReview guests={trials.guests} blocker={trials.blocker} />
+    </section>
   );
 }
 

@@ -10,6 +10,7 @@ import type { z } from "zod";
 import { ReservationExpiredV1 } from "./academic";
 import { ProfilePhotoReviewedV1 } from "./accounts";
 import { CallEndedV1 } from "./calls";
+import { MessageFlaggedV1 } from "./chat";
 import {
   ClassCancelledV1,
   ClassCreatedV1,
@@ -63,6 +64,7 @@ export const EVENT_CONTRACTS = {
   "profilePhoto.reviewed": { 1: ProfilePhotoReviewedV1 },
   "holiday.confirmed": { 1: HolidayConfirmedV1 },
   "call.ended": { 1: CallEndedV1 },
+  "message.flagged": { 1: MessageFlaggedV1 },
 } as const;
 
 /** [VI] Tên một sự kiện. / [EN] An event name. */
@@ -92,6 +94,7 @@ export const CURRENT_VERSION = {
   "profilePhoto.reviewed": 1,
   "holiday.confirmed": 1,
   "call.ended": 1,
+  "message.flagged": 1,
 } as const satisfies { [T in EventType]: keyof (typeof EVENT_CONTRACTS)[T] };
 
 /** [VI] Payload của version đang phát. / [EN] The payload of the emitted version. */

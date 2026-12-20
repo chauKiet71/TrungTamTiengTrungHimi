@@ -22,9 +22,11 @@ import {
 } from "@ttt/domain/ops";
 import { academicRuntime, sweepReservations } from "@ttt/domain/academic";
 import { callsRuntime, closeExpiredCalls } from "@ttt/domain/calls";
+import { syncClassGroups } from "@ttt/domain/chat";
 import { consumerRoutes, dispatchPending, eventsRuntime, purgeOldEvents } from "@ttt/domain/events";
 import { pushRuntime, sendPendingPushes } from "@ttt/domain/notifications";
 import { importsRuntime, sweepImports } from "@ttt/domain/imports";
+import { invoicingRuntime, issuePendingInvoices } from "@ttt/domain/invoicing";
 import { leadsRuntime, remindDueAppointments, sweepLeads } from "@ttt/domain/leads";
 import { paymentsRuntime, reconcileSepay, sepayApiFromEnv } from "@ttt/domain/payments";
 import { runTuitionReminders, tuitionRuntime } from "@ttt/domain/tuition";
@@ -70,6 +72,8 @@ const work = createJobWork(deps, readConfig(), {
   sweepImports: () => sweepImports(importsRuntime()),
   sweepLeads: () => sweepLeads(leadsRuntime()),
   remindLeadAppointments: () => remindDueAppointments(leadsRuntime()),
+  issueInvoices: () => issuePendingInvoices(invoicingRuntime()),
+  syncChatGroups: () => syncClassGroups(deps.db, deps.now()),
 });
 const states = new Map<JobName, JobState>(
   JOB_NAMES.map((job) => [job, { lastStartedAt: null, lastSuccessAt: null }]),

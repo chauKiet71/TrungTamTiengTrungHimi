@@ -26,6 +26,60 @@ export {
   type BookAppointmentResult,
   type CloseAppointmentResult,
 } from "./appointment-service";
+export { parsePlacementInput, statusAfterTest } from "./placement-rules";
+export {
+  placementOverview,
+  recordPlacementTest,
+  type PlacementOverview,
+  type PlacementView,
+  type RecordPlacementResult,
+} from "./placement-service";
+export { classTakesEnrolment, leadConvertible, placementFor, seatFreedText } from "./enrol-rules";
+export {
+  convertLead,
+  enrolOverview,
+  type ConvertAccountFailure,
+  type ConvertLeadInput,
+  type ConvertLeadResult,
+  type EnrolClassOption,
+  type EnrolDeps,
+  type EnrolOverview,
+} from "./enrol-service";
+export {
+  admitFromWaitlist,
+  classWaitlist,
+  LEADS_CONSUMERS,
+  leaveWaitlist,
+  waitlistLead,
+  waitlistStudentForClass,
+  type AdmitWaitlistResult,
+  type ClassWaitlistView,
+  type JoinWaitlistResult,
+  type LeaveWaitlistResult,
+  type WaitlistItem,
+} from "./waitlist-service";
+export {
+  parseTrialReview,
+  sessionOpenForTrial,
+  statusAfterTrialBooking,
+  statusAfterTrialReview,
+} from "./trial-rules";
+export {
+  bookTrial,
+  cancelTrial,
+  reviewTrial,
+  sessionTrials,
+  trialOverview,
+  type BookTrialResult,
+  type CancelTrialResult,
+  type ReviewTrialResult,
+  type SessionTrialsView,
+  type TrialGuestView,
+  type TrialOption,
+  type TrialOverview,
+  type TrialSessionBrief,
+  type TrialView,
+} from "./trial-service";
 export {
   foldText,
   matchChoice,
@@ -72,3 +126,16 @@ export function leadsRuntime(): LeadsDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), now: () => new Date() };
 }
+export {
+  buildEnrolmentReport,
+  DEFAULT_REPORT_PERIOD,
+  parseReportPeriod,
+  REPORT_PERIOD_LABEL,
+  REPORT_PERIODS,
+  reportSince,
+  type EnrolmentReport,
+  type FunnelFigures,
+  type ReportCountRow,
+  type ReportPeriod,
+} from "./report-rules";
+export { enrolmentReport, type EnrolmentReportView } from "./report-service";

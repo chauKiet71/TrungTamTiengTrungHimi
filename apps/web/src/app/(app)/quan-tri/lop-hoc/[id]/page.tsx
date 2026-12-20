@@ -19,6 +19,7 @@ import {
   type ClassScheduleSummary,
 } from "@ttt/domain/classes";
 import { attendanceRuntime, classAttendanceRates } from "@ttt/domain/attendance";
+import { classWaitlist, leadsRuntime, type ClassWaitlistView } from "@ttt/domain/leads";
 import { classMaterials, materialsRuntime, type MaterialView } from "@ttt/domain/materials";
 import { formatCalendarDate } from "@ttt/shared";
 import { Avatar, Badge, buttonClass, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
@@ -29,6 +30,7 @@ import {
   CircleCheck,
   CircleDashed,
   ClipboardList,
+  Clock,
   FolderOpen,
   History,
   Info,
@@ -41,6 +43,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { ClassStatusBadge, SeatMeter } from "@/components/class/class-bits";
+import { ClassWaitlist } from "@/components/leads/class-waitlist";
 import {
   AddStudentsButton,
   ClassStatusButton,
@@ -66,6 +69,7 @@ import {
 } from "@/lib/schedule-messages";
 import { moveHref } from "@/lib/academic-messages";
 import { rateTone } from "@/lib/attendance-messages";
+import { gradebookHref } from "@/lib/grade-messages";
 import { classMaterialsHref, KIND_LOOK } from "@/lib/material-messages";
 import { requireSession } from "@/lib/session";
 import { STUDENT_STATUS } from "@/lib/student-messages";
@@ -103,12 +107,13 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
   const options = open ? await classFormOptions(deps, session) : null;
   const teachers = options?.ok ? options.teachers : [];
   const done = CLASS_DONE[first(query.xong) ?? ""];
-  const [schedule, rates, materials] = await Promise.all([
+  const [schedule, rates, materials, waitlist] = await Promise.all([
     detail.course
       ? classScheduleSummary(deps, session, { classId: detail.id, courseId: detail.course.id })
       : Promise.resolve(null),
     classAttendanceRates(attendanceRuntime(), session, detail.id),
     classMaterials(materialsRuntime(), session, detail.id),
+    open ? classWaitlist(leadsRuntime(), session, detail.id) : Promise.resolve(null),
   ]);
 
   return (
@@ -181,16 +186,43 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
         <div className="space-y-5">
           {detail.status === "RECRUITING" ? <ReadinessCard detail={detail} /> : null}
           <StudentsCard detail={detail} open={open} rates={rates} />
+          {waitlist && (waitlist.items.length > 0 || waitlist.seatsLeft === 0) ? (
+            <WaitlistCard waitlist={waitlist} />
+          ) : null}
           {detail.formerStudents.length > 0 ? <FormerCard detail={detail} /> : null}
         </div>
         <div className="space-y-5">
           {schedule ? <ScheduleCard detail={detail} schedule={schedule} /> : null}
           <TeacherCard detail={detail} open={open} teachers={teachers} />
           {materials.ok ? <MaterialsCard classId={detail.id} items={materials.view.items} /> : null}
+          <GradesCard classId={detail.id} />
           <InfoCard detail={detail} />
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * [VI] Thẻ "Danh sách chờ" (G2B-05): hiện khi lớp đầy hoặc có người chờ. / [EN] The "Waiting list" card (G2B-05).
+ * @req Q
+ */
+function WaitlistCard({ waitlist }: { waitlist: ClassWaitlistView }) {
+  return (
+    <Card
+      id="danh-sach-cho"
+      title={
+        <>
+          Danh sách chờ
+          <span className="text-base font-normal text-muted tabular-nums">
+            ({waitlist.items.length})
+          </span>
+        </>
+      }
+      icon={<Clock className="size-5 text-muted" aria-hidden />}
+    >
+      <ClassWaitlist items={waitlist.items} seatsLeft={waitlist.seatsLeft} />
+    </Card>
   );
 }
 
@@ -272,6 +304,33 @@ function ScheduleCard({
       ) : (
         <p className="mt-4 text-sm text-muted">Không còn buổi nào sắp tới.</p>
       )}
+    </Card>
+  );
+}
+
+/**
+ * [VI] Thẻ "Điểm" (G6-01): lối vào bảng điểm của lớp (Chủ TT nhập được, Giáo vụ xem).
+ * [EN] The "Grades" card (G6-01): a link to the class gradebook (owners enter scores, staff view them).
+ * @req 3G
+ */
+function GradesCard({ classId }: { classId: string }) {
+  return (
+    <Card
+      id="diem"
+      title="Điểm"
+      icon={<ClipboardList className="size-5 text-muted" aria-hidden />}
+      action={
+        <Link
+          href={gradebookHref(classId)}
+          className="inline-flex min-h-11 items-center rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          Mở bảng điểm
+        </Link>
+      }
+    >
+      <p className="text-sm text-muted">
+        Bài kiểm tra, thi thử HSK, điểm và nhận xét của từng học viên.
+      </p>
     </Card>
   );
 }

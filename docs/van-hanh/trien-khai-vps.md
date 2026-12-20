@@ -25,6 +25,7 @@ Tài liệu cho người vận hành. Mọi lệnh chạy trên VPS, trong thư 
 3. Thay **mọi** mật khẩu bằng chuỗi ngẫu nhiên chỉ có chữ và số, dài 32 ký tự: `openssl rand -hex 16`.
    - Các mật khẩu cần thay: Postgres, `APP_DB_PASSWORD`, `RETENTION_DB_PASSWORD`, Redis, S3.
    - `TWO_FACTOR_ENCRYPTION_KEY` sinh bằng lệnh ghi trong `.env.example`.
+   - `CHAT_ENCRYPTION_KEY` (khóa mã hóa bản gốc tin chat) sinh bằng cùng lệnh, khác khóa 2FA. Nên ghi vào file secret chỉ root đọc được (`chmod 600`) rồi đặt `CHAT_ENCRYPTION_KEY_FILE` trỏ tới file đó và để trống `CHAT_ENCRYPTION_KEY`.
    - Ba chuỗi kết nối `*_DATABASE_URL` trong `.env` chỉ dùng trên máy dev. Trên VPS, compose tự ghép lại từ các mật khẩu ở trên.
 4. Điền các biến sau:
    - `SITE_ADDRESS`: chỉ tên miền, không có `https://` hay cổng, ví dụ `app.example.vn`. Worker dùng tên này để
@@ -35,7 +36,7 @@ Tài liệu cho người vận hành. Mọi lệnh chạy trên VPS, trong thư 
      `LIVEKIT_PUBLIC_URL=wss://<tên miền>`. Không cần đặt `LIVEKIT_URL`, compose tự trỏ vào LiveKit nội bộ.
    - Các biến `BACKUP_*`.
    - `BACKUP_PASSWORD`: chuỗi ngẫu nhiên dài.
-5. **Ghi ra giấy hoặc trình quản lý mật khẩu offline** hai thứ: `BACKUP_PASSWORD` và `TWO_FACTOR_ENCRYPTION_KEY`. Hai khóa này không nằm trong bản sao lưu. Mất `BACKUP_PASSWORD` là mất mọi bản sao lưu.
+5. **Ghi ra giấy hoặc trình quản lý mật khẩu offline** ba thứ: `BACKUP_PASSWORD`, `TWO_FACTOR_ENCRYPTION_KEY` và `CHAT_ENCRYPTION_KEY`. Ba khóa này không nằm trong bản sao lưu. Mất khóa chat thì tin đã che vẫn xem được nhưng không mở lại được bản gốc. Mất `BACKUP_PASSWORD` là mất mọi bản sao lưu.
 6. Khởi động:
    ```sh
    docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
@@ -80,7 +81,7 @@ Bước `migrate` tự áp migration mới trước khi app khởi động lại
 
 ## 5. Khôi phục (mục tiêu: trong 4 giờ, thử lại mỗi quý)
 
-1. Trên máy mới, làm bước 2.1 đến 2.5 với **cùng** `BACKUP_*` và `TWO_FACTOR_ENCRYPTION_KEY` như máy cũ.
+1. Trên máy mới, làm bước 2.1 đến 2.5 với **cùng** `BACKUP_*`, `TWO_FACTOR_ENCRYPTION_KEY` và `CHAT_ENCRYPTION_KEY` như máy cũ.
 2. Chỉ bật hạ tầng, chưa bật app:
    ```sh
    docker compose -f compose.yaml -f compose.prod.yaml up -d --wait postgres redis storage storage-init

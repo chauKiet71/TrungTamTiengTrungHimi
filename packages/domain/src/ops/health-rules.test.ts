@@ -70,7 +70,9 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     beat("academic-sweep", { lastSuccessAt: ago(7 * 60) }),
     beat("imports-sweep", { lastSuccessAt: ago(7 * 60) }),
     beat("leads-sweep", { lastSuccessAt: ago(7 * 60) }),
+    beat("chat-sync", { lastSuccessAt: ago(7 * 60) }),
     beat("lead-reminders", { lastSuccessAt: ago(1), details: { reminded: 0 } }),
+    beat("invoice-issue", { lastSuccessAt: ago(1), details: { issued: 0 } }),
     beat("tuition-reminders", { lastSuccessAt: ago(10), details: { reminded: 2 } }),
     beat("sepay-reconcile", {
       lastSuccessAt: ago(5),
@@ -85,6 +87,7 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     partitionLastDay: "2027-02-15",
     recentErrorGroups: 0,
     deadLetters: { unresolved: 0, oldestFailedAt: null },
+    invoices: { failedOverDay: 0, oldestFailedSince: null },
   };
 }
 
@@ -161,6 +164,22 @@ describe("evaluateHealth: SePay (G2-17)", () => {
     });
     expect(item(unset, "sepay").level).toBe("unknown");
     expect(item({ ...healthy(), heartbeats: [] }, "sepay").level).toBe("unknown");
+  });
+});
+
+describe("evaluateHealth: e-invoices (G2B-07)", () => {
+  it("is green with no invoice failed for over a day", () => {
+    expect(item(healthy(), "invoices").level).toBe("ok");
+  });
+
+  it("is red when an invoice failed for over a day", () => {
+    const failed = {
+      ...healthy(),
+      invoices: { failedOverDay: 2, oldestFailedSince: new Date(NOW.getTime() - 30 * 3_600_000) },
+    };
+    expect(item(failed, "invoices").level).toBe("critical");
+    expect(item(failed, "invoices").summary).toContain("2 hóa đơn");
+    expect(evaluateHealth(failed).critical).toContain("Hóa đơn điện tử");
   });
 });
 
@@ -398,7 +417,7 @@ describe("evaluateHealth: worker and daily jobs", () => {
     );
     expect(failed.level).toBe("warning");
     expect(failed.summary).toContain("lỗi ở lần chạy gần nhất");
-    expect(item(healthy(), "jobs").summary).toBe("Cả 7 tác vụ hằng ngày chạy đúng hẹn.");
+    expect(item(healthy(), "jobs").summary).toBe("Cả 8 tác vụ hằng ngày chạy đúng hẹn.");
   });
 });
 

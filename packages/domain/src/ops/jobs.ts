@@ -124,6 +124,18 @@ export const JOBS = {
     schedule: { kind: "interval", minutes: 1 },
     lateAfterMinutes: 30,
   },
+  // [VI] G3-09: tạo bù nhóm chat cho lớp còn chạy chưa có nhóm, khóa nhóm của lớp đã kết thúc (lưới an toàn cho sự kiện).
+  // [EN] G3-09: creates missing class chat groups and locks groups of ended classes (a safety net for events).
+  "chat-sync": {
+    label: "Đồng bộ nhóm chat lớp",
+    schedule: { kind: "daily", at: "04:10" },
+    lateAfterMinutes: 26 * 60,
+  },
+  "invoice-issue": {
+    label: "Phát hành hóa đơn điện tử",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */
