@@ -2,12 +2,13 @@
  * [VI] Test tích hợp gọi video (G4-02) với Postgres thật và LiveKit giả, đồng hồ đặt theo giờ buổi học: ngoài khung giờ
  *      không mở được; HV không mở được; GV mở, HV trong lớp và HV học bù đúng buổi vào được, HV bảo lưu và người ngoài
  *      lớp thì không; ngày nghỉ lễ chặn trừ buổi đã dời sang; tối đa 2 lớp gọi cùng lúc; kết thúc phát `call.ended` và
- *      ghi audit; tác vụ đóng phòng hết giờ không đóng trùng.
+ *      ghi audit; tác vụ đóng phòng hết giờ không đóng trùng. Trong phòng (G4-03) chỉ chủ phòng tắt mic HV, cho hoặc thu
+ *      quyền chia sẻ màn hình của HV.
  * [EN] Video call integration tests (G4-02) against a real Postgres and a fake LiveKit, with the clock set to the
  *      session: no opening outside the window; students cannot open; the teacher opens, class students and the
  *      session's make-up student join, reserved students and outsiders do not; days off block unless the session was
  *      moved onto them; at most 2 classes call at once; ending emits `call.ended` and is audited; the expiry job never
- *      closes twice.
+ *      closes twice. In the room (G4-03) only the host mutes students and grants or revokes their screen sharing.
  * @req 4P, S, R, 5, 7, 10, 13
  */
 import { hashPassword } from "@ttt/crypto";
@@ -30,7 +31,9 @@ import {
   createMemoryCallMedia,
   endCall,
   joinCall,
+  muteStudentMicrophone,
   openCall,
+  setStudentScreenShare,
   type CallsDeps,
   type MemoryCallMedia,
 } from "./index";
@@ -286,6 +289,73 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
       await db.classSession.update({ where: { id: sessionId }, data: { movedFrom: null } });
       await db.holiday.delete({ where: { id: holiday.id } });
     }
+  });
+
+  it("chủ phòng tắt mic, cho và thu quyền chia sẻ / the host mutes and grants sharing", async () => {
+    const target = { sessionId, userId: guest.user.id };
+    expect(await muteStudentMicrophone(deps, learner, target)).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(await muteStudentMicrophone(deps, outsider, target)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    for (const other of [staff, reserved, outsider]) {
+      expect(
+        await muteStudentMicrophone(deps, teacher, { sessionId, userId: other.user.id }),
+      ).toEqual({ ok: false, reason: "not_student" });
+    }
+    const muted = await muteStudentMicrophone(deps, teacher, {
+      sessionId,
+      userId: learner.user.id,
+      ipAddress: "127.0.0.1",
+    });
+    expect(muted).toEqual({ ok: true, muted: true });
+    expect(media.calls).toContainEqual({
+      op: "mute",
+      roomName: `buoi-${sessionId}`,
+      identity: learner.user.id,
+    });
+    const room = await db.callRoom.findUniqueOrThrow({ where: { sessionId } });
+    expect(
+      await db.auditLog.findFirst({ where: { action: "call.micMuted", resourceId: room.id } }),
+    ).toMatchObject({ actorId: teacher.user.id });
+
+    expect(await setStudentScreenShare(deps, learner, { ...target, allowed: true })).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    const granted = await setStudentScreenShare(deps, teacher, { ...target, allowed: true });
+    expect(granted).toEqual({ ok: true, screenShareUserIds: [guest.user.id] });
+    expect(media.calls).toContainEqual({
+      op: "sources",
+      roomName: `buoi-${sessionId}`,
+      identity: guest.user.id,
+      sources: ["camera", "microphone", "screen_share", "screen_share_audio"],
+    });
+    // [VI] Vào lại vẫn giữ quyền; HV khác thì không. / [EN] A rejoin keeps the grant; other students do not get it.
+    await joinCall(deps, guest, { sessionId });
+    await joinCall(deps, learner, { sessionId });
+    const tokens = media.calls.flatMap((call) => (call.op === "token" ? [call.request] : []));
+    expect(tokens.at(-2)?.sources).toContain("screen_share");
+    expect(tokens.at(-1)?.sources).toEqual(["camera", "microphone"]);
+    expect(await callPanel(deps, teacher, sessionId)).toMatchObject({
+      screenShareUserIds: [guest.user.id],
+    });
+    expect(await callPanel(deps, learner, sessionId)).toMatchObject({ screenShareUserIds: [] });
+
+    const revoked = await setStudentScreenShare(deps, staff, { ...target, allowed: false });
+    expect(revoked).toEqual({ ok: true, screenShareUserIds: [] });
+    expect(media.calls.at(-1)).toMatchObject({ op: "sources", sources: ["camera", "microphone"] });
+    expect(
+      await db.auditLog.count({
+        where: {
+          action: { in: ["call.screenShareGranted", "call.screenShareRevoked"] },
+          resourceId: room.id,
+        },
+      }),
+    ).toBe(2);
   });
 
   it("kết thúc phát call.ended và ghi audit / ending emits call.ended", async () => {

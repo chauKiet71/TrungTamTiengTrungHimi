@@ -65,6 +65,7 @@ async function RoomScreen({ params }: PageProps<"/lich-hoc/[id]/phong-hoc">) {
         sessionId={id}
         title={`${className} · Bài ${String(lessonNo)}`}
         role={panel.role}
+        screenShareUserIds={panel.screenShareUserIds}
       />
     </div>
   );

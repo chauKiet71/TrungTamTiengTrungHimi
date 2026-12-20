@@ -187,6 +187,16 @@ export function CallRoom({
     if (room && connected) applySubscriptions(room, withVideo);
   }, [room, connected, withVideo]);
 
+  // [VI] Bị thu quyền chia sẻ khi đang chia sẻ: tự dừng (máy chủ cũng chặn phát lại).
+  // [EN] Sharing revoked mid-share: stop it here too (the server refuses to republish anyway).
+  useEffect(() => {
+    if (!room || !connected) return;
+    const local = room.localParticipant;
+    if (local.isScreenShareEnabled && !canShareScreen(room)) {
+      void local.setScreenShareEnabled(false).then(bump, bump);
+    }
+  }, [room, connected, version, bump]);
+
   if (!connected) return <RoomState phase={phase} sessionId={sessionId} />;
 
   const local = room.localParticipant;

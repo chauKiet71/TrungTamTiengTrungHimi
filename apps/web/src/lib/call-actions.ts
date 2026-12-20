@@ -1,14 +1,23 @@
 /**
- * [VI] Server action cho gọi video lớp (4P, G4-02..05): mở phòng, xin vé vào phòng, kết thúc. Mọi kiểm tra thật (khung
+ * [VI] Server action cho gọi video lớp (4P, G4-02..05): mở phòng, xin vé vào phòng, kết thúc, chủ phòng tắt mic HV và
+ *      cho/thu quyền chia sẻ màn hình (G4-03). Mọi kiểm tra thật (khung
  *      giờ, thành viên lớp, ngày nghỉ, giới hạn 2 lớp) nằm trong module calls; ở đây chỉ gọi service và đổi kết quả cho
  *      trình duyệt. Token chỉ trả cho đúng người vừa được kiểm.
- * [EN] Server actions for class video calls (4P, G4-02..05): open the room, ask for a join ticket, end the call. Every
+ * [EN] Server actions for class video calls (4P, G4-02..05): open the room, ask for a join ticket, end the call, and
+ *      the host muting students or granting/revoking screen sharing (G4-03). Every
  *      real check (window, class membership, days off, the 2-class limit) lives in the calls module; this file calls the
  *      service and shapes the result for the browser. Tokens only go to the person just checked.
  * @req 4P, 7
  */
 "use server";
-import { callsRuntime, endCall, joinCall, openCall } from "@ttt/domain/calls";
+import {
+  callsRuntime,
+  endCall,
+  joinCall,
+  muteStudentMicrophone,
+  openCall,
+  setStudentScreenShare,
+} from "@ttt/domain/calls";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -105,4 +114,57 @@ export async function endCallAction(form: FormData): Promise<void> {
   }
   revalidatePath(sessionHref(sessionId));
   redirect(done ? sessionHref(sessionId, done) : sessionHref(sessionId));
+}
+
+/** [VI] Kết quả thao tác của chủ phòng. / [EN] Outcome of a host control. */
+export type HostControlReply =
+  | { ok: true; muted?: boolean; screenShareUserIds?: string[] }
+  | { ok: false; reason: CallFailureReason };
+
+/**
+ * [VI] Chủ phòng tắt mic của một HV trong phòng. / [EN] The host mutes a student in the room.
+ * @req 4P, 7
+ */
+export async function muteStudentAction(
+  sessionId: string,
+  userId: string,
+): Promise<HostControlReply> {
+  const session = await requireSession();
+  try {
+    const result = await muteStudentMicrophone(callsRuntime(), session, {
+      sessionId,
+      userId,
+      ipAddress: clientIp(await headers()),
+    });
+    return result.ok ? { ok: true, muted: result.muted } : { ok: false, reason: result.reason };
+  } catch (error) {
+    logFailure("mute", error);
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+/**
+ * [VI] Chủ phòng cho hoặc thu quyền chia sẻ màn hình của một HV. / [EN] The host grants or revokes a student's sharing.
+ * @req 4P, 7
+ */
+export async function screenShareAction(
+  sessionId: string,
+  userId: string,
+  allowed: boolean,
+): Promise<HostControlReply> {
+  const session = await requireSession();
+  try {
+    const result = await setStudentScreenShare(callsRuntime(), session, {
+      sessionId,
+      userId,
+      allowed,
+      ipAddress: clientIp(await headers()),
+    });
+    return result.ok
+      ? { ok: true, screenShareUserIds: result.screenShareUserIds }
+      : { ok: false, reason: result.reason };
+  } catch (error) {
+    logFailure("share", error);
+    return { ok: false, reason: "unavailable" };
+  }
 }

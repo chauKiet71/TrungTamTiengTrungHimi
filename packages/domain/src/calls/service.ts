@@ -6,7 +6,9 @@
  *      - Vào phòng: chỉ khi phòng đang mở và còn trong khung giờ. HV phải đang học lớp, hoặc là HV học bù của đúng buổi
  *        đó (mục 5); HV bảo lưu hay đã rời lớp không vào được. Token LiveKit chỉ cấp sau các bước trên.
  *      - Kết thúc: chủ phòng bấm, hoặc tác vụ worker đóng phòng đã hết khung giờ. Đóng phòng phát `call.ended`.
- *      Mở và kết thúc có ghi audit.
+ *      - Trong phòng (G4-03): chủ phòng tắt mic của HV, cho hoặc thu quyền chia sẻ màn hình của HV. Quyền chia sẻ lưu ở
+ *        phòng nên vào lại vẫn giữ; HV chỉ chia sẻ được khi policy `call.shareScreen` cho phép.
+ *      Mở, kết thúc, tắt mic, đổi quyền chia sẻ đều ghi audit.
  * [EN] Class video calls (4P, S, R, 5, G4-02):
  *      - Opening: owners, staff and the class's teacher (or the session's teacher), only within the session window
  *        ±15 minutes. Students never open. Cancelled sessions, classes no longer running and days off (unless the
@@ -15,7 +17,9 @@
  *        make-up student of that very session (section 5); reserved or departed students cannot join. LiveKit tokens
  *        are issued only after these checks.
  *      - Ending: the host ends it, or a worker job closes rooms past their window. Closing emits `call.ended`.
- *      Opening and ending are audited.
+ *      - In the room (G4-03): the host mutes a student's mic and grants or revokes a student's screen sharing. The grant
+ *        is stored on the room so it survives a rejoin; students share only when policy `call.shareScreen` allows.
+ *      Opening, ending, muting and sharing changes are audited.
  * @req 4P, S, R, 5, 7, 10
  * @see ADR-0002
  */
@@ -60,7 +64,8 @@ export interface CallsDeps {
 }
 
 /** [VI] Lý do thất bại. / [EN] Failure reasons. */
-export type CallFailureReason = "not_found" | "forbidden" | "busy" | "not_open" | CallBlock;
+export type CallFailureReason =
+  "not_found" | "forbidden" | "busy" | "not_open" | "not_student" | CallBlock;
 
 /** [VI] Một thất bại. / [EN] A failure. */
 export interface CallFailure {
@@ -126,17 +131,7 @@ async function seatOf(deps: CallsDeps, session: SessionView, row: ScheduleSessio
       row.teacherId === teacherId ||
       (await classIdsOfTeacher(deps.db, teacherId)).includes(row.classId);
   }
-  let attends = false;
-  if (studentId) {
-    const [classIds, guestSessions, briefs] = await Promise.all([
-      classIdsOfStudent(deps.db, studentId),
-      guestSessionIdsOf(deps.db, studentId),
-      studentBriefs(deps.db, [studentId]),
-    ]);
-    // [VI] Bảo lưu, nghỉ học: không vào cuộc gọi (mục 5). / [EN] Reserved or departed students stay out (section 5).
-    const studying = briefs.get(studentId)?.status === "STUDYING";
-    attends = studying && (classIds.includes(row.classId) || guestSessions.includes(row.id));
-  }
+  const attends = studentId ? await studentAttends(deps, studentId, row) : false;
   return {
     actor,
     userId: session.user.id,
@@ -146,6 +141,22 @@ async function seatOf(deps: CallsDeps, session: SessionView, row: ScheduleSessio
     teaches,
     attends,
   };
+}
+
+/** [VI] HV đang học lớp, hoặc học bù đúng buổi này. / [EN] A studying class member, or this session's make-up. */
+async function studentAttends(
+  deps: CallsDeps,
+  studentId: string,
+  row: ScheduleSession,
+): Promise<boolean> {
+  const [classIds, guestSessions, briefs] = await Promise.all([
+    classIdsOfStudent(deps.db, studentId),
+    guestSessionIdsOf(deps.db, studentId),
+    studentBriefs(deps.db, [studentId]),
+  ]);
+  // [VI] Bảo lưu, nghỉ học: không vào cuộc gọi (mục 5). / [EN] Reserved or departed students stay out (section 5).
+  const studying = briefs.get(studentId)?.status === "STUDYING";
+  return studying && (classIds.includes(row.classId) || guestSessions.includes(row.id));
 }
 
 const callRoleOf = (seat: Seat): CallRole | null =>
@@ -178,6 +189,8 @@ export interface CallPanel {
   canOpen: boolean;
   canJoin: boolean;
   canEnd: boolean;
+  /** [VI] HV đang được chia sẻ màn hình (chỉ chủ phòng thấy). / [EN] Students allowed to share (hosts only). */
+  screenShareUserIds: string[];
 }
 
 /**
@@ -207,6 +220,7 @@ export async function callPanel(
     canOpen: role === "host" && !roomOpen && can(seat.actor, "call.start", policy).allowed,
     canJoin: roomOpen && can(seat.actor, "call.join", policy).allowed,
     canEnd: role === "host" && roomOpen,
+    screenShareUserIds: role === "host" && room ? room.screenShareUserIds : [],
   };
 }
 
@@ -307,13 +321,15 @@ export async function joinCall(
   const now = deps.now();
   const room = await repo.findRoomBySession(deps.db, ctx.row.id);
   if (!room || !roomIsLive(room, now)) return fail("not_open");
-  const granted = room.screenShareUserIds.includes(seat.userId);
+  const share = can(seat.actor, "call.shareScreen", {
+    screenShareGranted: room.screenShareUserIds.includes(seat.userId),
+  }).allowed;
   const token = await deps.media.issueToken({
     roomName: room.roomName,
     identity: seat.userId,
     name: seat.name,
     metadata: JSON.stringify({ role }),
-    sources: publishSourcesFor(role, granted),
+    sources: publishSourcesFor(role, share),
     ttlSeconds: tokenTtlSeconds(now, room.closesAt),
   });
   return {
@@ -327,6 +343,105 @@ export async function joinCall(
       closesAt: room.closesAt,
     },
   };
+}
+
+// ───────────── Quyền chủ phòng / Host controls ─────────────
+
+/** [VI] Chủ phòng và phòng đang mở của buổi. / [EN] The host and the session's live room. */
+interface HostTarget {
+  seat: Seat;
+  room: repo.RoomRow;
+}
+
+async function hostTarget(
+  deps: CallsDeps,
+  session: SessionView,
+  input: { sessionId: string; userId: string },
+): Promise<HostTarget | CallFailure> {
+  const ctx = await contextOf(deps, input.sessionId);
+  if (!ctx) return fail("not_found");
+  const seat = await seatOf(deps, session, ctx.row);
+  const role = callRoleOf(seat);
+  if (!role) return fail("not_found");
+  if (role !== "host") return fail("forbidden");
+  if (ctx.block) return fail(ctx.block);
+  const room = await repo.findRoomBySession(deps.db, ctx.row.id);
+  if (!room || !roomIsLive(room, deps.now())) return fail("not_open");
+  // [VI] Chỉ điều khiển HV của buổi; GV, admin khác không bị tắt mic. / [EN] Only the session's students are controlled.
+  const studentId = await studentIdOfUser(deps.db, input.userId);
+  if (!studentId || !(await studentAttends(deps, studentId, ctx.row))) return fail("not_student");
+  return { seat, room };
+}
+
+/** [VI] Kết quả tắt mic. / [EN] Outcome of muting. */
+export type MuteResult = { ok: true; muted: boolean } | CallFailure;
+
+/**
+ * [VI] Chủ phòng tắt mic đang bật của một HV trong phòng. HV tự bật lại được (lớp học, không phải hình phạt). `muted`
+ *      false khi HV đang không phát mic; chỉ ghi audit khi tắt thật.
+ * [EN] The host mutes a student's live mic. The student may unmute (a classroom, not a penalty). `muted` is false when
+ *      the student publishes no mic; only real mutes are audited.
+ * @req 4P, 7
+ */
+export async function muteStudentMicrophone(
+  deps: CallsDeps,
+  session: SessionView,
+  input: { sessionId: string; userId: string; ipAddress?: string | null },
+): Promise<MuteResult> {
+  const target = await hostTarget(deps, session, input);
+  if ("ok" in target) return target;
+  const muted = await deps.media.muteMicrophone(target.room.roomName, input.userId);
+  if (muted) {
+    await deps.transact((tx) =>
+      recordAudit(tx, {
+        actor: auditActor(target.seat),
+        action: "call.micMuted",
+        resource: { type: "CallRoom", id: target.room.id },
+        ip: input.ipAddress ?? undefined,
+        metadata: { sessionId: target.room.sessionId, userId: input.userId },
+      }),
+    );
+  }
+  return { ok: true, muted };
+}
+
+/** [VI] Kết quả đổi quyền chia sẻ màn hình. / [EN] Outcome of a screen-share change. */
+export type ScreenShareResult = { ok: true; screenShareUserIds: string[] } | CallFailure;
+
+/**
+ * [VI] Chủ phòng cho hoặc thu quyền chia sẻ màn hình của một HV. Lưu ở phòng (vào lại vẫn giữ), đổi quyền LiveKit ngay
+ *      nếu HV đang trong phòng; thu quyền thì màn hình đang chia sẻ bị dừng. Có ghi audit.
+ * [EN] The host grants or revokes a student's screen sharing. Stored on the room (survives a rejoin) and applied to
+ *      LiveKit at once when the student is in the room; revoking stops an ongoing share. Audited.
+ * @req 4P, 7
+ */
+export async function setStudentScreenShare(
+  deps: CallsDeps,
+  session: SessionView,
+  input: { sessionId: string; userId: string; allowed: boolean; ipAddress?: string | null },
+): Promise<ScreenShareResult> {
+  const target = await hostTarget(deps, session, input);
+  if ("ok" in target) return target;
+  const room = await deps.transact(async (tx) => {
+    const current = await repo.findRoomBySession(tx, target.room.sessionId);
+    const others = (current?.screenShareUserIds ?? []).filter((id) => id !== input.userId);
+    const next = input.allowed ? [...others, input.userId] : others;
+    const updated = await repo.setScreenShareUsers(tx, target.room.id, next);
+    await recordAudit(tx, {
+      actor: auditActor(target.seat),
+      action: input.allowed ? "call.screenShareGranted" : "call.screenShareRevoked",
+      resource: { type: "CallRoom", id: target.room.id },
+      ip: input.ipAddress ?? undefined,
+      metadata: { sessionId: target.room.sessionId, userId: input.userId },
+    });
+    return updated;
+  });
+  await deps.media.setPublishSources(
+    room.roomName,
+    input.userId,
+    publishSourcesFor("student", input.allowed),
+  );
+  return { ok: true, screenShareUserIds: room.screenShareUserIds };
 }
 
 // ───────────── Đóng phòng / Close ─────────────

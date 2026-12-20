@@ -42,7 +42,9 @@ export {
   closeExpiredCalls,
   endCall,
   joinCall,
+  muteStudentMicrophone,
   openCall,
+  setStudentScreenShare,
   type CallFailure,
   type CallFailureReason,
   type CallPanel,
@@ -50,7 +52,9 @@ export {
   type CallsDeps,
   type EndCallResult,
   type JoinCallResult,
+  type MuteResult,
   type OpenCallResult,
+  type ScreenShareResult,
 } from "./service";
 
 let media: CallMedia | undefined;

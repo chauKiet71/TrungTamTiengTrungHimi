@@ -21,6 +21,10 @@ describe("Chữ gọi video / Video call copy", () => {
     expect(callBlockLine("holiday", window)).toContain("ngày nghỉ");
   });
 
+  it("explains host controls only reach the session's students", () => {
+    expect(callBlockLine("not_student", window)).toContain("học viên của buổi");
+  });
+
   it("warns for temporary problems and refuses the rest", () => {
     expect(noticeForCallFailure("busy", window).tone).toBe("warning");
     expect(noticeForCallFailure("forbidden", window).tone).toBe("danger");

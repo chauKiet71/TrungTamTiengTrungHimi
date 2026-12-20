@@ -7,18 +7,40 @@
  */
 "use client";
 import { CallRoom } from "./call-room";
+import { HostPanel } from "./host-panel";
 
 /**
- * [VI] Phòng học theo vai trò. / [EN] The classroom by role.
+ * [VI] Phòng học theo vai trò: chủ phòng có thêm bảng điều khiển HV. / [EN] The classroom by role: hosts also get the
+ *      student control panel.
  * @req 4P
  */
 export function CallScreen({
   sessionId,
   title,
+  role,
+  screenShareUserIds,
 }: {
   sessionId: string;
   title: string;
   role: "host" | "student";
+  screenShareUserIds: readonly string[];
 }) {
-  return <CallRoom sessionId={sessionId} title={title} />;
+  return (
+    <CallRoom
+      sessionId={sessionId}
+      title={title}
+      hostPanel={
+        role === "host"
+          ? (room, version) => (
+              <HostPanel
+                room={room}
+                version={version}
+                sessionId={sessionId}
+                initialShareUserIds={screenShareUserIds}
+              />
+            )
+          : undefined
+      }
+    />
+  );
 }

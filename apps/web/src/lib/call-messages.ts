@@ -14,6 +14,7 @@ export type CallFailureReason =
   | "forbidden"
   | "busy"
   | "not_open"
+  | "not_student"
   | "session_cancelled"
   | "class_closed"
   | "holiday"
@@ -53,6 +54,8 @@ export function callBlockLine(
       return "Đang có 2 lớp học trực tuyến cùng lúc, chưa mở thêm được. Thử lại sau ít phút.";
     case "not_open":
       return "Giáo viên chưa mở phòng học.";
+    case "not_student":
+      return "Chỉ điều khiển được học viên của buổi này.";
     case "forbidden":
     case "not_found":
       return "Bạn không vào được phòng học của buổi này.";
