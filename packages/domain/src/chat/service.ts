@@ -24,6 +24,7 @@ import { accountSummaries, toActor, userDisplayNames, type SessionView } from ".
 import { directPairState, orderedPair } from "../friendships";
 import { uuidv7 } from "../kernel/events";
 import type { DbClient, Transact, TxClient } from "../kernel/runtime";
+import { joinSplitContacts } from "./join-service";
 import * as repo from "./repo";
 import {
   CENTER_TITLE,
@@ -533,23 +534,6 @@ export type SendResult =
   | { ok: true; message: MessageView }
   | { ok: false; reason: SendBlocker | "notFound" | "empty" | "tooLong" };
 
-/** [VI] Bước thêm trong transaction gửi (ghép nhiều tin, gắn cờ). / [EN] Extra in-transaction send steps. */
-export type SendHook = (
-  tx: TxClient,
-  sent: { message: MessageRow; original: string; conversation: ConversationRow; masked: boolean },
-) => Promise<void>;
-
-const sendHooks: SendHook[] = [];
-
-/**
- * [VI] Đăng ký bước thêm khi gửi (G3-08 ghép tin, G3-12 gắn cờ), chạy cùng transaction theo thứ tự đăng ký.
- * [EN] Registers an extra send step (G3-08 join, G3-12 flagging), run in the same transaction in order.
- * @req 6.3, 6.5
- */
-export function registerSendHook(hook: SendHook): void {
-  if (!sendHooks.includes(hook)) sendHooks.push(hook);
-}
-
 /**
  * [VI] Gửi tin văn bản. Admin không bị che; GV/HV bị che theo mục 6.1 và lưu cờ. Bản gốc luôn được mã hóa.
  * [EN] Sends a text message. Admins are not masked; teachers/students are masked per 6.1 with flags stored. The
@@ -592,16 +576,22 @@ export async function sendMessage(
     await repo.touchConversation(tx, conversationId, now);
     if (role === "staff") await repo.markStaffRead(tx, conversationId, now);
     else await repo.markMemberRead(tx, conversationId, session.user.id, now);
-    for (const hook of sendHooks) {
-      await hook(tx, { message, original: body.text, conversation, masked: guarded.masked });
-    }
-    return message;
+    // [VI] Ghép nhiều tin (G3-08): admin không bị che nên bỏ qua. / [EN] Multi-message join; admins are skipped.
+    const remasked = admin
+      ? []
+      : await joinSplitContacts(tx, { conversationId, senderId: session.user.id, now });
+    const self = remasked.find((item) => item.id === id);
+    const current = self ? ((await repo.findMessage(tx, id)) ?? message) : message;
+    return { message: current, updated: remasked.filter((item) => item.id !== id) };
   });
   await signal(deps, { type: "message", conversationId, messageId: id });
+  for (const item of row.updated) {
+    await signal(deps, { type: "update", conversationId, messageId: item.id });
+  }
   const names = new Map([[session.user.id, session.user.displayName]]);
   return {
     ok: true,
-    message: toMessageView(row, session.user.id, names, {
+    message: toMessageView(row.message, session.user.id, names, {
       staffAlias: false,
       staffIds: new Set(),
       now,

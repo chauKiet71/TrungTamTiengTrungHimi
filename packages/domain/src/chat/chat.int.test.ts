@@ -247,6 +247,38 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     expect(signals.some((item) => item.type === "read" && item.userId === bob.user.id)).toBe(true);
   });
 
+  it("re-masks a phone split over several messages and pushes updates (G3-08)", async () => {
+    const harmless = await sendMessage(deps, alice, directId, "Mai học phòng 205 lúc 19h");
+    if (!harmless.ok) throw new Error(JSON.stringify(harmless));
+    expect(harmless.message.maskedWarning).toBe(false);
+
+    const parts: string[] = [];
+    for (const piece of ["số mình 0912", "345", "678 nha"]) {
+      const sent = await sendMessage(deps, alice, directId, piece);
+      if (!sent.ok) throw new Error(JSON.stringify(sent));
+      parts.push(sent.message.id);
+    }
+    const rows = await db.message.findMany({
+      where: { id: { in: parts } },
+      orderBy: { createdAt: "asc" },
+    });
+    const joined = rows.map((row) => row.body).join("");
+    expect(joined).not.toMatch(/0912\D*345\D*678/);
+    expect(rows.filter((row) => row.flags.includes("PHONE_MASKED")).length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(rows.some((row) => row.remaskedAt !== null)).toBe(true);
+    const updates = signals.filter((item) => item.type === "update").map((item) => item.messageId);
+    expect(updates.length).toBeGreaterThanOrEqual(1);
+    for (const messageId of updates) expect(parts).toContain(messageId);
+
+    const untouched = await db.message.findUniqueOrThrow({ where: { id: harmless.message.id } });
+    expect(untouched.body).toBe("Mai học phòng 205 lúc 19h");
+    expect(untouched.remaskedAt).toBeNull();
+    const view = await conversationView(deps, bob, directId);
+    expect(view?.messages.map((item) => item.text).join("")).not.toMatch(/0912\D*345\D*678/);
+  });
+
   it("keeps outsiders out of views, sending and rooms", async () => {
     expect(await conversationView(deps, stranger, directId)).toBeNull();
     expect(await mayJoinRoom(deps, stranger, directId)).toBe(false);
