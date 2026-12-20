@@ -453,6 +453,18 @@ const BRIEF_SELECT = {
 } as const;
 
 /**
+ * [VI] Phụ huynh đầu tiên của HV (G2B-07: người mua trên hóa đơn). / [EN] The student's first guardian (G2B-07).
+ * @req U
+ */
+export function findFirstGuardian(db: StudentsDb, studentId: string) {
+  return db.guardian.findFirst({
+    where: { studentId, student: { anonymizedAt: null } },
+    orderBy: { createdAt: "asc" },
+    select: { fullName: true },
+  });
+}
+
+/**
  * [VI] Thông tin tối thiểu của nhiều HV (G2-03: module classes hiện danh sách lớp). Không có liên lạc.
  * [EN] Minimal data for several students (G2-03: the classes module shows class rosters). No contacts.
  * @req 3B, 3D

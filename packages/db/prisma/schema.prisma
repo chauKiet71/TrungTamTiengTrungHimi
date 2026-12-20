@@ -312,6 +312,8 @@ model Student {
   balanceEntries BalanceEntry[]
   waitlist       WaitlistEntry[]
   refunds        Refund[]
+  invoices       Invoice[]
+  invoiceBuyer   InvoiceBuyer?
 
   @@index([status])
   @@index([searchName])
@@ -1065,6 +1067,7 @@ model TuitionPayment {
   charge      Charge      @relation(fields: [chargeId], references: [id], onDelete: Restrict)
   installment Installment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
   receipt     Receipt?
+  invoice     Invoice?
 
   @@index([chargeId])
   @@index([studentId, receivedAt])
@@ -1482,7 +1485,8 @@ model Refund {
   paidById        String?      @db.Uuid
   paidAt          DateTime?    @db.Timestamptz(3)
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  student Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  invoice Invoice?
 
   @@index([status, proposedAt])
   @@index([studentId])
@@ -1816,4 +1820,136 @@ model WaitlistEntry {
   @@unique([classId, leadId])
   @@unique([classId, studentId])
   @@index([classId, createdAt])
+}
+
+// ───────────── invoicing: hóa đơn điện tử (G2B-07) ─────────────
+
+/// [VI] Nhà cung cấp hóa đơn điện tử. NONE = chưa kết nối; SANDBOX = môi trường thử nội bộ (không có giá trị pháp lý,
+///      chỉ bật ngoài production); MISA/VIETTEL/VNPT chờ kế toán chốt và tài khoản thử của nhà cung cấp.
+/// [EN] E-invoice providers. NONE = not connected; SANDBOX = the built-in test environment (no legal value, only outside
+///      production); MISA/VIETTEL/VNPT await the accountant's choice and a provider test account.
+enum InvoiceProvider {
+  NONE
+  SANDBOX
+  MISA
+  VIETTEL
+  VNPT
+}
+
+/// [VI] Thuế suất GTGT; KCT = không chịu thuế. / [EN] VAT rate; KCT = not subject to VAT.
+enum InvoiceVatRate {
+  KCT
+  VAT0
+  VAT5
+  VAT8
+  VAT10
+}
+
+/// [VI] Hóa đơn gốc (một khoản đóng) hoặc điều chỉnh giảm (một lần hoàn phí). / [EN] Original or downward adjustment.
+enum InvoiceKind {
+  ORIGINAL
+  ADJUSTMENT
+}
+
+/// [VI] Nháp → đang phát hành → đã phát hành, hoặc lỗi phát hành (phát hành lại được).
+/// [EN] Draft → issuing → issued, or failed (can be retried).
+enum InvoiceStatus {
+  DRAFT
+  ISSUING
+  ISSUED
+  FAILED
+}
+
+/// [VI] Người mua trên hóa đơn: chính HV, phụ huynh, hoặc công ty. / [EN] The buyer: student, guardian or company.
+enum InvoiceBuyerKind {
+  STUDENT
+  GUARDIAN
+  COMPANY
+}
+
+/// [VI] Lý do phát hành lỗi (mã, không chép lời nhà cung cấp). / [EN] Failure reason codes (no provider wording).
+enum InvoiceError {
+  NOT_CONFIGURED
+  NETWORK
+  REJECTED
+  AUTH
+  NO_ORIGINAL
+}
+
+/// [VI] Cài đặt hóa đơn điện tử, một dòng duy nhất (id = 1). Thông tin đăng nhập nhà cung cấp mã hóa AES-256-GCM.
+/// [EN] E-invoice settings, a single row (id = 1). Provider credentials are AES-256-GCM encrypted.
+model InvoiceSettings {
+  id              Int             @id @default(1)
+  provider        InvoiceProvider @default(NONE)
+  sellerTaxCode   String?         @db.VarChar(14)
+  templateCode    String          @default("1") @db.VarChar(20)
+  series          String          @default("C26TAA") @db.VarChar(20)
+  vatRate         InvoiceVatRate  @default(KCT)
+  autoIssue       Boolean         @default(false)
+  staffMayIssue   Boolean         @default(false)
+  credentialsBox  String?
+  credentialsHint String?         @db.VarChar(60)
+  updatedById     String?         @db.Uuid
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Thông tin xuất hóa đơn HV chọn cho các khoản đóng sau. / [EN] The buyer details a student picks for future payments.
+model InvoiceBuyer {
+  studentId   String           @id @db.Uuid
+  kind        InvoiceBuyerKind
+  companyName String?          @db.VarChar(200)
+  taxCode     String?          @db.VarChar(14)
+  address     String?          @db.VarChar(300)
+  email       String?          @db.VarChar(120)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+/// [VI] Hóa đơn điện tử. Mỗi khoản đóng có tối đa một hóa đơn gốc, mỗi lần hoàn phí tối đa một hóa đơn điều chỉnh (khóa
+///      duy nhất chặn trùng). Người mua chép lại lúc lập để không đổi theo hồ sơ. Lưu 10 năm: không có tác vụ xóa,
+///      khóa ngoại Restrict.
+/// [EN] E-invoices. Each payment has at most one original, each refund at most one adjustment (unique keys block
+///      duplicates). The buyer is copied at creation so it does not follow profile edits. Kept 10 years: no purge job,
+///      Restrict foreign keys.
+model Invoice {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  number         Int              @unique @default(autoincrement())
+  kind           InvoiceKind
+  status         InvoiceStatus    @default(DRAFT)
+  studentId      String           @db.Uuid
+  paymentId      String?          @unique @db.Uuid
+  refundId       String?          @unique @db.Uuid
+  originalId     String?          @db.Uuid
+  amountVnd      Int
+  description    String           @db.VarChar(300)
+  vatRate        InvoiceVatRate
+  buyerKind      InvoiceBuyerKind
+  buyerName      String           @db.VarChar(200)
+  buyerTaxCode   String?          @db.VarChar(14)
+  buyerAddress   String?          @db.VarChar(300)
+  buyerEmail     String?          @db.VarChar(120)
+  provider       InvoiceProvider?
+  templateCode   String?          @db.VarChar(20)
+  series         String?          @db.VarChar(20)
+  providerRef    String?          @db.VarChar(100)
+  providerNumber String?          @db.VarChar(20)
+  issuedAt       DateTime?        @db.Timestamptz(3)
+  issuedById     String?          @db.Uuid
+  attempts       Int              @default(0)
+  lastError      InvoiceError?
+  failedSince    DateTime?        @db.Timestamptz(3)
+  claimedAt      DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  student     Student         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  payment     TuitionPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  refund      Refund?         @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  original    Invoice?        @relation("InvoiceAdjustments", fields: [originalId], references: [id], onDelete: Restrict)
+  adjustments Invoice[]       @relation("InvoiceAdjustments")
+
+  @@index([status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([status, failedSince])
 }

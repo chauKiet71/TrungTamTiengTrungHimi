@@ -285,6 +285,11 @@ export async function deleteTestData(): Promise<number> {
   //      bảo lưu không có khóa ngoại nên xóa theo HV.
   // [EN] G2-21: balances, refunds, reservations and transfers of e2e students (balances/refunds block student
   //      deletion). Transfers and reservations have no foreign keys, so delete them by student.
+  // [VI] Hóa đơn điện tử (G2B-07): điều chỉnh trước, gốc sau. / [EN] E-invoices (G2B-07): adjustments first.
+  await db.invoice.deleteMany({
+    where: { studentId: { in: studentIds }, originalId: { not: null } },
+  });
+  await db.invoice.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.balanceEntry.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.refund.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.reservation.deleteMany({ where: { studentId: { in: studentIds } } });

@@ -26,6 +26,7 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   FileSignature,
+  FileText,
   GraduationCap,
   History,
   Home,
@@ -310,6 +311,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
               "giao dich ngan hang chua khop can xu ly chuyen khoan thua hoan tien sepay sao ke",
           },
           {
+            // [VI] G2B-07: hóa đơn điện tử (nháp, lỗi, đã phát hành). / [EN] G2B-07: e-invoices.
+            id: "action:invoices",
+            label: "Hóa đơn điện tử",
+            group: "Thao tác",
+            icon: FileText,
+            href: "/quan-tri/hoa-don",
+            keywords: "hoa don dien tu xuat hoa don vat phat hanh lai loi misa viettel vnpt",
+          },
+          {
             id: "action:reminder-history",
             label: "Lịch sử nhắc học phí",
             group: "Thao tác",
@@ -346,6 +356,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: Settings,
             href: "/quan-tri/hoc-phi/cai-dat",
             keywords: "cai dat hoc phi bang gia tai khoan ngan hang nhac han chia dot giam gia",
+          },
+          {
+            id: "action:invoice-settings",
+            label: "Cài đặt hóa đơn điện tử",
+            group: "Thao tác",
+            icon: Settings,
+            href: "/quan-tri/hoa-don/cai-dat",
+            keywords:
+              "cai dat hoa don dien tu nha cung cap ma so thue ky hieu thue suat tu phat hanh",
           },
         ]
       : []),

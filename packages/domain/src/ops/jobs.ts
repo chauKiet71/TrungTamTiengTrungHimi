@@ -110,6 +110,11 @@ export const JOBS = {
     schedule: { kind: "interval", minutes: 1 },
     lateAfterMinutes: 30,
   },
+  "invoice-issue": {
+    label: "Phát hành hóa đơn điện tử",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

@@ -32,7 +32,9 @@
     "./imports": "./src/imports/index.ts",
     "./imports/client": "./src/imports/client.ts",
     "./leads": "./src/leads/index.ts",
-    "./leads/client": "./src/leads/client.ts"
+    "./leads/client": "./src/leads/client.ts",
+    "./invoicing": "./src/invoicing/index.ts",
+    "./invoicing/client": "./src/invoicing/client.ts"
   },
   "scripts": {
     "lint": "eslint .",
