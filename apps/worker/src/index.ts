@@ -28,6 +28,7 @@ import { createEventBus } from "./events/bus";
 import { createDispatcher } from "./events/dispatcher";
 import { CONSUMERS } from "./events/registry";
 import { createJobWork, readConfig } from "./jobs";
+import { startScanning, type Scanning } from "./scan/service";
 import { isDue, type JobState } from "./schedule";
 import { createShutdown } from "./shutdown";
 
@@ -120,12 +121,18 @@ async function start(): Promise<void> {
   loop();
   bus.startConsumers();
   await dispatcher.start();
+  // [VI] G5-01: hàng đợi quét ảnh/file riêng, tiến trình con hạ ưu tiên CPU. / [EN] G5-01: own scan queue, low-priority child.
+  const scanning: Scanning | null =
+    redisUrl === "" ? null : await startScanning({ redisUrl, callerUrl: import.meta.url });
+  if (!scanning)
+    console.error("[worker] thiếu REDIS_URL, chưa bật quét / REDIS_URL missing, scanning off");
   // [VI] Bộ tắt chạy ngược thứ tự: dừng xem lịch và chờ tác vụ đang chạy, dừng vòng phát, dừng consumer (chờ job đang
   //      chạy), rồi mới đóng DB. Sự kiện chưa phát vẫn ở outbox, lần khởi động sau phát tiếp.
   // [EN] Shutdown runs in reverse: stop ticking and await the running job, stop dispatching, stop consumers (awaiting
   //      running jobs), then close the DB. Undispatched events stay in the outbox for the next start.
   shutdown.add(() => deps.db.$disconnect());
   shutdown.add(() => bus.close());
+  shutdown.add(async () => scanning?.stop());
   shutdown.add(() => dispatcher.stop());
   shutdown.add(async () => {
     stopped = true;

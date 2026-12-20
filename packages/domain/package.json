@@ -26,6 +26,7 @@
     "./courses": "./src/courses/index.ts",
     "./holidays": "./src/holidays/index.ts",
     "./academic": "./src/academic/index.ts",
+    "./moderation": "./src/moderation/index.ts",
     "./courses/client": "./src/courses/client.ts",
     "./classes": "./src/classes/index.ts",
     "./classes/client": "./src/classes/client.ts"

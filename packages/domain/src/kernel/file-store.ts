@@ -9,6 +9,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  NoSuchKey,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -23,6 +24,11 @@ export interface FileStore {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** [VI] Xóa một file (dọn khi ghi DB thất bại). / [EN] Deletes one file (cleanup when the DB write fails). */
   delete(key: string): Promise<void>;
+  /**
+   * [VI] Đọc nội dung file (worker quét ảnh/file, G5-01); không có thì null. Đọc quá `maxBytes` thì báo lỗi.
+   * [EN] Reads a file's bytes (the worker's scanner, G5-01); null when missing. Fails past `maxBytes`.
+   */
+  get(key: string, maxBytes: number): Promise<Uint8Array | null>;
   /** [VI] Link tạm để xem file. / [EN] Temporary link for viewing the file. */
   signedUrl(key: string, options: { downloadName: string }): Promise<string>;
 }
@@ -58,6 +64,23 @@ export function createS3FileStore(config: S3Config): FileStore {
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
+    async get(key, maxBytes) {
+      try {
+        const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        if ((out.ContentLength ?? 0) > maxBytes) {
+          await out.Body?.transformToByteArray().catch(() => undefined);
+          throw new Error(`[files] file quá lớn / file too large: ${String(out.ContentLength)}`);
+        }
+        const bytes = (await out.Body?.transformToByteArray()) ?? null;
+        if (bytes && bytes.byteLength > maxBytes) {
+          throw new Error(`[files] file quá lớn / file too large: ${String(bytes.byteLength)}`);
+        }
+        return bytes;
+      } catch (error) {
+        if (error instanceof NoSuchKey) return null;
+        throw error;
+      }
+    },
     signedUrl(key, { downloadName }) {
       return getSignedUrl(
         client,
@@ -91,6 +114,13 @@ export function createMemoryFileStore(): MemoryFileStore {
     delete(key) {
       objects.delete(key);
       return Promise.resolve();
+    },
+    get(key, maxBytes) {
+      const body = objects.get(key)?.body ?? null;
+      if (body && body.byteLength > maxBytes) {
+        return Promise.reject(new Error("[files] file quá lớn / file too large"));
+      }
+      return Promise.resolve(body);
     },
     signedUrl(key) {
       return Promise.resolve(`memory://${key}`);

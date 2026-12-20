@@ -104,6 +104,7 @@ export const modelOwner = {
   DeadLetter: "kernel",
   JobHeartbeat: "ops",
   ErrorEvent: "ops",
+  ScanRequest: "moderation",
 } as const satisfies Record<Prisma.ModelName, ModelOwner>;
 
 type OwnerMap = typeof modelOwner;
