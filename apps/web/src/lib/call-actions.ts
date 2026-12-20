@@ -1,0 +1,108 @@
+/**
+ * [VI] Server action cho gọi video lớp (4P, G4-02..05): mở phòng, xin vé vào phòng, kết thúc. Mọi kiểm tra thật (khung
+ *      giờ, thành viên lớp, ngày nghỉ, giới hạn 2 lớp) nằm trong module calls; ở đây chỉ gọi service và đổi kết quả cho
+ *      trình duyệt. Token chỉ trả cho đúng người vừa được kiểm.
+ * [EN] Server actions for class video calls (4P, G4-02..05): open the room, ask for a join ticket, end the call. Every
+ *      real check (window, class membership, days off, the 2-class limit) lives in the calls module; this file calls the
+ *      service and shapes the result for the browser. Tokens only go to the person just checked.
+ * @req 4P, 7
+ */
+"use server";
+import { callsRuntime, endCall, joinCall, openCall } from "@ttt/domain/calls";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { callRoomHref, type CallFailureReason } from "./call-messages";
+import { clientIp } from "./request-info";
+import { sessionHref } from "./schedule-messages";
+import { requireSession } from "./session";
+
+/** [VI] Trạng thái form mở phòng. / [EN] Open-room form state. */
+export interface OpenCallState {
+  attempt: number;
+  failure?: CallFailureReason;
+}
+
+const field = (form: FormData, name: string) => {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+};
+
+/** [VI] Ghi lỗi hệ thống mà không lộ dữ liệu. / [EN] Logs a system error without user data. */
+function logFailure(label: string, error: unknown) {
+  console.error(`[web] call ${label} failed`, error instanceof Error ? error.message : "unknown");
+}
+
+/**
+ * [VI] Mở phòng học của buổi rồi chuyển vào phòng. / [EN] Opens the session's room, then enters it.
+ * @req 4P, 7, 10
+ */
+export async function openCallAction(
+  previous: OpenCallState,
+  form: FormData,
+): Promise<OpenCallState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const sessionId = field(form, "sessionId");
+  try {
+    const result = await openCall(callsRuntime(), session, {
+      sessionId,
+      ipAddress: clientIp(await headers()),
+    });
+    if (!result.ok) return { attempt, failure: result.reason };
+  } catch (error) {
+    logFailure("open", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(sessionHref(sessionId));
+  redirect(callRoomHref(sessionId));
+}
+
+/** [VI] Vé vào phòng gửi cho trình duyệt. / [EN] The join ticket sent to the browser. */
+export type JoinCallReply =
+  | { ok: true; url: string; token: string; role: "host" | "student"; closesAt: string }
+  | { ok: false; reason: CallFailureReason };
+
+/**
+ * [VI] Xin vé vào phòng (token LiveKit) cho người đang đăng nhập. / [EN] Asks for a room ticket for the signed-in user.
+ * @req 4P, 5, 7
+ */
+export async function joinCallAction(sessionId: string): Promise<JoinCallReply> {
+  const session = await requireSession();
+  try {
+    const result = await joinCall(callsRuntime(), session, { sessionId });
+    if (!result.ok) return { ok: false, reason: result.reason };
+    const { ticket } = result;
+    return {
+      ok: true,
+      url: ticket.url,
+      token: ticket.token,
+      role: ticket.role,
+      closesAt: ticket.closesAt.toISOString(),
+    };
+  } catch (error) {
+    logFailure("join", error);
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+/**
+ * [VI] Chủ phòng kết thúc buổi học trực tuyến rồi về trang buổi. / [EN] The host ends the call, back to the session.
+ * @req 4P, 7
+ */
+export async function endCallAction(form: FormData): Promise<void> {
+  const session = await requireSession();
+  const sessionId = field(form, "sessionId");
+  let done = "";
+  try {
+    const result = await endCall(callsRuntime(), session, {
+      sessionId,
+      ipAddress: clientIp(await headers()),
+    });
+    if (result.ok) done = "da-ket-thuc";
+  } catch (error) {
+    logFailure("end", error);
+  }
+  revalidatePath(sessionHref(sessionId));
+  redirect(done ? sessionHref(sessionId, done) : sessionHref(sessionId));
+}

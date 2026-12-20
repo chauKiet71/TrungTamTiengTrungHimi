@@ -28,7 +28,8 @@
     "./academic": "./src/academic/index.ts",
     "./courses/client": "./src/courses/client.ts",
     "./classes": "./src/classes/index.ts",
-    "./classes/client": "./src/classes/client.ts"
+    "./classes/client": "./src/classes/client.ts",
+    "./calls": "./src/calls/index.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -56,6 +57,7 @@
     "@ttt/db": "workspace:*",
     "@ttt/policy": "workspace:*",
     "@ttt/shared": "workspace:*",
+    "livekit-server-sdk": "catalog:",
     "redis": "catalog:",
     "zod": "catalog:"
   }

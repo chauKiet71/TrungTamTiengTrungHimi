@@ -7,13 +7,16 @@
  *      teach, students their classes'); anyone else gets a 404. Shows class, lesson, date and time, teacher, room,
  *      state (upcoming, cancelled, make-up, moved) and links between a cancelled session and its make-up. Owners and
  *      staff get Cancel, Move and Schedule make-up; only admins see the cancel reason.
- * @req 3E, 7, 10
+ * [VI] G4-02: thẻ "Học trực tuyến" mở/vào/kết thúc phòng gọi video của buổi.
+ * [EN] G4-02: the "Online class" card opens, joins and ends the session's video call.
+ * @req 3E, 4P, 7, 10
  */
 import {
   attendanceRuntime,
   sessionAttendanceSummary,
   type SessionAttendanceSummary,
 } from "@ttt/domain/attendance";
+import { callPanel, callsRuntime, type CallPanel } from "@ttt/domain/calls";
 import { classesRuntime, sessionDetail, type SessionDetail } from "@ttt/domain/classes";
 import { Badge, NoticeBox, buttonClass } from "@ttt/ui";
 import {
@@ -36,6 +39,8 @@ import {
   SessionTimeButton,
   type SessionTimeDefaults,
 } from "@/components/schedule/session-dialogs";
+import { CallCard } from "@/components/calls/call-card";
+import { CALL_DONE } from "@/lib/call-messages";
 import { attendanceHref, breakdownLine, MARK_LOOK, presentLine } from "@/lib/attendance-messages";
 import { CLASSES_PAGE, MY_CLASSES_PAGE, clock } from "@/lib/class-messages";
 import {
@@ -81,13 +86,15 @@ export default function SessionPage(props: PageProps<"/lich-hoc/[id]">) {
 async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [result, attendance] = await Promise.all([
+  const [result, attendance, call] = await Promise.all([
     sessionDetail(classesRuntime(), session, id),
     sessionAttendanceSummary(attendanceRuntime(), session, id),
+    loadCallPanel(session, id),
   ]);
   if (!result.ok) notFound();
   const detail = result.detail;
-  const done = SCHEDULE_DONE[first(query.xong) ?? ""];
+  const doneKey = first(query.xong) ?? "";
+  const done = SCHEDULE_DONE[doneKey] ?? CALL_DONE[doneKey];
   const now = new Date();
   const isTeacher = !detail.canManage && session.user.roles.includes("TEACHER");
   const backLabel = detail.canManage ? "Thời khóa biểu" : isTeacher ? "Lịch dạy" : "Lịch học";
@@ -140,6 +147,8 @@ async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]
 
       <Links detail={detail} />
 
+      {call ? <CallCard panel={call} /> : null}
+
       {attendance ? <AttendanceCard sessionId={detail.id} summary={attendance} /> : null}
 
       {detail.canManage ? <AdminActions detail={detail} label={label} now={now} /> : null}
@@ -153,6 +162,22 @@ async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]
       </Link>
     </div>
   );
+}
+
+/**
+ * [VI] Bảng gọi video của buổi; máy chủ video chưa cấu hình thì ẩn thẻ, không làm hỏng trang.
+ * [EN] The session's call panel; without a configured video server the card hides instead of breaking the page.
+ */
+async function loadCallPanel(
+  session: Awaited<ReturnType<typeof requireSession>>,
+  id: string,
+): Promise<CallPanel | null> {
+  try {
+    return await callPanel(callsRuntime(), session, id);
+  } catch (error) {
+    console.error("[web] call panel failed", error instanceof Error ? error.message : "unknown");
+    return null;
+  }
 }
 
 /**

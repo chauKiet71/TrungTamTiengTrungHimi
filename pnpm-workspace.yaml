@@ -30,6 +30,10 @@ catalog:
   # [VI] Luật hook React cho packages/ui (cùng bản eslint-config-next đang dùng). / [EN] React hooks rules for packages/ui (same version eslint-config-next uses).
   eslint-plugin-react-hooks: ^7.1.1
   globals: ^17.15.0
+  # [VI] Gọi video LiveKit (G4-01..05): ký token, gọi API phòng ở máy chủ; nối phòng ở trình duyệt.
+  # [EN] LiveKit video (G4-01..05): server-side tokens and room API; browser room client.
+  livekit-client: ^2.26.3
+  livekit-server-sdk: ^2.21.0
   lucide-react: ^1.94.0
   next: 16.5.3
   pg: ^8.23.1

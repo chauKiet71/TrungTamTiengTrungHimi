@@ -88,6 +88,13 @@ export const JOBS = {
     schedule: { kind: "daily", at: "03:40" },
     lateAfterMinutes: 26 * 60,
   },
+  // [VI] G4-02: mỗi phút đóng phòng gọi video đã quá 15 phút sau giờ học và đưa mọi người ra.
+  // [EN] G4-02: every minute, closes video call rooms more than 15 minutes past the session and removes everyone.
+  "call-close": {
+    label: "Đóng phòng gọi video hết giờ",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

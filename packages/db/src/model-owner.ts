@@ -98,6 +98,8 @@ export const modelOwner = {
   ClassTransfer: "academic",
   Reservation: "academic",
   Enrollment: "classes",
+  CallRoom: "calls",
+  CallParticipantLog: "calls",
   AuditLog: "audit",
   Outbox: "kernel",
   ConsumedEvent: "kernel",

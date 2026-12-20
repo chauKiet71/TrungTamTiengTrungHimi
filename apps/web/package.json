@@ -15,6 +15,7 @@
     "@ttt/domain": "workspace:*",
     "@ttt/shared": "workspace:*",
     "@ttt/ui": "workspace:*",
+    "livekit-client": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "qrcode": "catalog:",

@@ -861,6 +861,76 @@ model Notification {
   @@index([userId, createdAt])
 }
 
+// ───────────── calls ─────────────
+
+/// [VI] Phòng gọi đang mở hay đã đóng (4P). / [EN] Whether a call room is open or closed (4P).
+enum CallRoomStatus {
+  OPEN
+  ENDED
+}
+
+/// [VI] Vì sao phòng đóng: GV/admin bấm kết thúc, hết khung giờ, hoặc mọi người đã rời lâu (LiveKit đóng phòng trống).
+/// [EN] Why a room closed: a teacher/admin ended it, the window ran out, or everyone left (LiveKit closed the empty room).
+enum CallEndCause {
+  MANUAL
+  EXPIRED
+  EMPTY
+}
+
+/// [VI] Phòng gọi video của một buổi học (4P, G4-02). Mỗi buổi tối đa một phòng; GV/admin mở lại trong khung giờ thì
+///      dùng lại dòng này. Khung giờ (opensAt..closesAt) chép từ buổi lúc mở: 15 phút trước giờ học tới 15 phút sau giờ
+///      kết thúc. sessionId/classId không có khóa ngoại để `calls` không đụng bảng của `schedule`/`classes` (ADR-0002).
+///      screenShareUserIds: HV được GV cho chia sẻ màn hình (G4-03).
+/// [EN] The video call room of one session (4P, G4-02). At most one per session; reopening within the window reuses the
+///      row. The window (opensAt..closesAt) is copied from the session when opened: 15 minutes before the start to 15
+///      minutes after the end. sessionId/classId carry no foreign key so `calls` never touches schedule/classes tables
+///      (ADR-0002). screenShareUserIds: students the teacher allowed to share their screen (G4-03).
+model CallRoom {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  sessionId          String         @unique @db.Uuid
+  classId            String         @db.Uuid
+  roomName           String         @unique @db.VarChar(64)
+  status             CallRoomStatus @default(OPEN)
+  opensAt            DateTime       @db.Timestamptz(3)
+  closesAt           DateTime       @db.Timestamptz(3)
+  openedById         String         @db.Uuid
+  openedAt           DateTime       @default(now()) @db.Timestamptz(3)
+  endedAt            DateTime?      @db.Timestamptz(3)
+  endedById          String?        @db.Uuid
+  endCause           CallEndCause?
+  screenShareUserIds String[]       @default([]) @db.Uuid
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+
+  logs CallParticipantLog[]
+
+  @@index([status, closesAt])
+  @@index([classId])
+}
+
+/// [VI] Vào hay ra phòng. / [EN] Joined or left the room.
+enum CallLogEvent {
+  JOINED
+  LEFT
+}
+
+/// [VI] Nhật ký vào/ra phòng gọi (4P, 3F, G4-04), ghi từ webhook của LiveKit, chỉ thêm. `webhookId` là mã sự kiện của
+///      LiveKit nên webhook gửi lại không ghi trùng. Dùng để gợi ý điểm danh và đối chiếu lương; giữ như dữ liệu lương.
+/// [EN] Call join/leave log (4P, 3F, G4-04), written from LiveKit webhooks, insert-only. `webhookId` is LiveKit's event
+///      id so a re-sent webhook is not stored twice. Feeds attendance suggestions and payroll checks; kept like payroll.
+model CallParticipantLog {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  roomId    String       @db.Uuid
+  userId    String       @db.Uuid
+  event     CallLogEvent
+  at        DateTime     @db.Timestamptz(3)
+  webhookId String       @unique @db.VarChar(64)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+
+  room CallRoom @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@index([roomId, at])
+}
+
 // ───────────── tuition ─────────────
 
 /// [VI] Cài đặt học phí (I.1), một dòng duy nhất id = 1. G2-07 dùng giá trị mặc định; G2-12 làm trang cho Chủ TT sửa.

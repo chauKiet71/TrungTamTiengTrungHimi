@@ -1,0 +1,359 @@
+/**
+ * [VI] Test tích hợp gọi video (G4-02) với Postgres thật và LiveKit giả, đồng hồ đặt theo giờ buổi học: ngoài khung giờ
+ *      không mở được; HV không mở được; GV mở, HV trong lớp và HV học bù đúng buổi vào được, HV bảo lưu và người ngoài
+ *      lớp thì không; ngày nghỉ lễ chặn trừ buổi đã dời sang; tối đa 2 lớp gọi cùng lúc; kết thúc phát `call.ended` và
+ *      ghi audit; tác vụ đóng phòng hết giờ không đóng trùng.
+ * [EN] Video call integration tests (G4-02) against a real Postgres and a fake LiveKit, with the clock set to the
+ *      session: no opening outside the window; students cannot open; the teacher opens, class students and the
+ *      session's make-up student join, reserved students and outsiders do not; days off block unless the session was
+ *      moved onto them; at most 2 classes call at once; ending emits `call.ended` and is audited; the expiry job never
+ *      closes twice.
+ * @req 4P, S, R, 5, 7, 10, 13
+ */
+import { hashPassword } from "@ttt/crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  createMemoryLoginThrottle,
+  signIn,
+  type AccountsDeps,
+  type SessionView,
+} from "../accounts";
+import { addStudent, createClass, type ClassesDeps } from "../classes";
+import { createCourse } from "../courses";
+import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
+import {
+  callPanel,
+  closeExpiredCalls,
+  createMemoryCallMedia,
+  endCall,
+  joinCall,
+  openCall,
+  type CallsDeps,
+  type MemoryCallMedia,
+} from "./index";
+
+const envFile = fileURLToPath(new URL("../../../../.env", import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+const hasInfra = Boolean(process.env.DATABASE_URL);
+
+const PASSWORD = "Mật-khẩu-thử-2026";
+const run = randomBytes(4).toString("hex");
+const MINUTE = 60_000;
+
+describe.skipIf(!hasInfra)("calls (integration)", () => {
+  let db: DbClient;
+  let accounts: AccountsDeps;
+  let media: MemoryCallMedia;
+  let clock = new Date();
+  let deps: CallsDeps;
+  let staff: SessionView;
+  let teacher: SessionView;
+  let learner: SessionView;
+  let guest: SessionView;
+  let reserved: SessionView;
+  let outsider: SessionView;
+  let branchId: string;
+  let classId = "";
+  let sessionId = "";
+  let startsAt = new Date();
+  let endsAt = new Date();
+  const users: string[] = [];
+  const students: string[] = [];
+  const courses: string[] = [];
+  const extraRooms: string[] = [];
+  let seq = 0;
+
+  async function newUser(role: "STAFF" | "TEACHER" | "STUDENT"): Promise<SessionView> {
+    seq += 1;
+    const user = await db.user.create({
+      data: {
+        username: `gv${run}.${String(seq)}`,
+        displayName: `Người gọi ${String(seq)}`,
+        passwordHash: await hashPassword(PASSWORD),
+        roleGrants: { create: { role, branchId } },
+      },
+    });
+    users.push(user.id);
+    const result = await signIn(accounts, { username: user.username, password: PASSWORD });
+    if (!result.ok) throw new Error(`sign-in failed: ${result.reason}`);
+    return result.session;
+  }
+
+  async function newStudent(session: SessionView, status: "STUDYING" | "RESERVED") {
+    seq += 1;
+    const row = await db.student.create({
+      data: {
+        userId: session.user.id,
+        code: `G${run}${String(seq)}`,
+        fullName: `Học viên Gọi ${String(seq)}`,
+        dateOfBirth: new Date(Date.UTC(2000, 1, 1)),
+        status,
+      },
+    });
+    students.push(row.id);
+    return row.id;
+  }
+
+  beforeAll(async () => {
+    db = getDb();
+    branchId = (await db.branch.findFirstOrThrow({ select: { id: true } })).id;
+    accounts = {
+      db,
+      transact: transactionRunner(db),
+      throttle: createMemoryLoginThrottle(() => new Date()),
+      twoFactorKey: randomBytes(32),
+      now: () => new Date(),
+    };
+    const base = { db, transact: transactionRunner(db), now: () => new Date() };
+    const classDeps: ClassesDeps = base;
+    staff = await newUser("STAFF");
+    teacher = await newUser("TEACHER");
+    learner = await newUser("STUDENT");
+    guest = await newUser("STUDENT");
+    reserved = await newUser("STUDENT");
+    outsider = await newUser("STUDENT");
+    const teacherId = (
+      await db.teacher.create({ data: { userId: teacher.user.id, branchId, fullName: "Cô Gọi" } })
+    ).id;
+    const course = await createCourse(base, staff, {
+      code: `gv${run}`,
+      name: "Gọi video thử",
+      level: "HSK1",
+      sessionCount: "24",
+      sessionMinutes: "90",
+      tuition: "0",
+      description: "",
+    });
+    if (!course.ok) throw new Error(`course failed: ${course.reason}`);
+    courses.push(course.courseId);
+    const created = await createClass(classDeps, staff, {
+      courseId: course.courseId,
+      name: `Lớp Gọi ${run}`,
+      mode: "ONLINE",
+      room: "",
+      startsOn: "2027-03-01",
+      endsOn: "2027-06-30",
+      minStudents: "1",
+      maxStudents: "10",
+      tuition: "0",
+      note: "",
+      slots: [{ weekday: "3", start: "18:30", duration: "90" }],
+      teacherId,
+      acceptClashes: true,
+    });
+    if (!created.ok) throw new Error(JSON.stringify(created));
+    classId = created.classId;
+    for (const session of [learner, reserved]) {
+      const studentId = await newStudent(session, "STUDYING");
+      const added = await addStudent(classDeps, staff, { classId, studentId });
+      if (!added.ok) throw new Error(`add failed: ${added.reason}`);
+    }
+    // [VI] HV bảo lưu mà dòng ghi danh còn mở (dữ liệu lệch) vẫn không vào được.
+    // [EN] A reserved student whose enrollment is still open (inconsistent data) still cannot join.
+    await db.student.updateMany({
+      where: { userId: reserved.user.id },
+      data: { status: "RESERVED" },
+    });
+    await newStudent(outsider, "STUDYING");
+    await db.class.update({ where: { id: classId }, data: { status: "ACTIVE" } });
+    const first = await db.classSession.findFirstOrThrow({
+      where: { classId },
+      orderBy: { startsAt: "asc" },
+    });
+    sessionId = first.id;
+    startsAt = first.startsAt;
+    endsAt = first.endsAt;
+    const guestStudent = await newStudent(guest, "STUDYING");
+    await db.sessionGuest.create({
+      data: { sessionId, studentId: guestStudent, refId: randomUUID() },
+    });
+  });
+
+  beforeEach(() => {
+    media = createMemoryCallMedia();
+    clock = new Date(startsAt.getTime() - 5 * MINUTE);
+    deps = { db, transact: transactionRunner(db), now: () => clock, media };
+  });
+
+  afterAll(async () => {
+    if (!classId) return;
+    const rooms = await db.callRoom.findMany({
+      where: { OR: [{ classId }, { id: { in: extraRooms } }] },
+      select: { id: true },
+    });
+    const roomIds = rooms.map((row) => row.id);
+    await db.callParticipantLog.deleteMany({ where: { roomId: { in: roomIds } } });
+    await db.callRoom.deleteMany({ where: { id: { in: roomIds } } });
+    const enrollments = await db.enrollment.findMany({ where: { classId }, select: { id: true } });
+    await db.outbox.deleteMany({
+      where: { aggregateId: { in: [classId, ...roomIds, ...enrollments.map((row) => row.id)] } },
+    });
+    if (sessionId) await db.sessionGuest.deleteMany({ where: { sessionId } });
+    await db.enrollment.deleteMany({ where: { classId } });
+    await db.classSession.deleteMany({ where: { classId } });
+    await db.class.deleteMany({ where: { id: classId } });
+    await db.course.deleteMany({ where: { id: { in: courses } } });
+    await db.student.deleteMany({ where: { id: { in: students } } });
+    await db.teacher.deleteMany({ where: { userId: { in: users } } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+  });
+
+  it("ngoài khung giờ không mở được / refuses to open outside the window", async () => {
+    clock = new Date(startsAt.getTime() - 16 * MINUTE);
+    expect(await openCall(deps, teacher, { sessionId })).toEqual({
+      ok: false,
+      reason: "too_early",
+    });
+    clock = new Date(endsAt.getTime() + 15 * MINUTE);
+    expect(await openCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "too_late" });
+    const panel = await callPanel(deps, teacher, sessionId);
+    expect(panel).toMatchObject({ role: "host", canOpen: false, block: "too_late" });
+  });
+
+  it("HV không mở được, người ngoài lớp như không có buổi / students cannot open", async () => {
+    expect(await openCall(deps, learner, { sessionId })).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(await openCall(deps, outsider, { sessionId })).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(await callPanel(deps, outsider, sessionId)).toBeNull();
+    expect(await joinCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "not_open" });
+  });
+
+  it("GV mở, thành viên và HV học bù vào được / members and the make-up student join", async () => {
+    const opened = await openCall(deps, teacher, { sessionId, ipAddress: "127.0.0.1" });
+    expect(opened).toMatchObject({ ok: true, reopened: false });
+    if (!opened.ok) return;
+    const audit = await db.auditLog.findFirst({
+      where: { action: "call.opened", resourceId: opened.roomId },
+    });
+    expect(audit?.actorId).toBe(teacher.user.id);
+
+    const host = await joinCall(deps, teacher, { sessionId });
+    expect(host).toMatchObject({ ok: true, ticket: { role: "host", url: "ws://media.test" } });
+    const student = await joinCall(deps, learner, { sessionId });
+    expect(student).toMatchObject({
+      ok: true,
+      ticket: { role: "student", identity: learner.user.id },
+    });
+    const tokens = media.calls.flatMap((call) => (call.op === "token" ? [call.request] : []));
+    expect(tokens[1]?.sources).toEqual(["camera", "microphone"]);
+    expect(tokens[0]?.sources).toContain("screen_share");
+    expect(tokens[1]?.roomName).toBe(`buoi-${sessionId}`);
+
+    expect(await joinCall(deps, guest, { sessionId })).toMatchObject({ ok: true });
+    expect(await joinCall(deps, reserved, { sessionId })).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(await joinCall(deps, outsider, { sessionId })).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(await callPanel(deps, learner, sessionId)).toMatchObject({
+      role: "student",
+      canJoin: true,
+      canOpen: false,
+      canEnd: false,
+    });
+  });
+
+  it("ngày nghỉ chặn, trừ buổi đã dời sang / days off block unless moved onto", async () => {
+    const day = new Date(
+      Date.UTC(startsAt.getUTCFullYear(), startsAt.getUTCMonth(), startsAt.getUTCDate()),
+    );
+    const holiday = await db.holiday.create({
+      data: { day, name: `Nghỉ thử ${run}`, kind: "CUSTOM", createdById: staff.user.id },
+    });
+    try {
+      expect(await joinCall(deps, learner, { sessionId })).toEqual({
+        ok: false,
+        reason: "holiday",
+      });
+      expect(await callPanel(deps, teacher, sessionId)).toMatchObject({
+        block: "holiday",
+        canOpen: false,
+      });
+      await db.classSession.update({ where: { id: sessionId }, data: { movedFrom: startsAt } });
+      expect(await joinCall(deps, learner, { sessionId })).toMatchObject({ ok: true });
+    } finally {
+      await db.classSession.update({ where: { id: sessionId }, data: { movedFrom: null } });
+      await db.holiday.delete({ where: { id: holiday.id } });
+    }
+  });
+
+  it("kết thúc phát call.ended và ghi audit / ending emits call.ended", async () => {
+    expect(await endCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "forbidden" });
+    const room = await db.callRoom.findUniqueOrThrow({ where: { sessionId } });
+    await db.callParticipantLog.create({
+      data: {
+        roomId: room.id,
+        userId: learner.user.id,
+        event: "JOINED",
+        at: startsAt,
+        webhookId: `w-${run}-1`,
+      },
+    });
+    clock = new Date(startsAt.getTime() + 30 * MINUTE);
+    expect(await endCall(deps, teacher, { sessionId })).toEqual({ ok: true });
+    expect(media.calls).toContainEqual({ op: "end", roomName: room.roomName });
+    const event = await db.outbox.findFirstOrThrow({
+      where: { type: "call.ended", aggregateId: room.id },
+    });
+    expect(event.payload).toMatchObject({
+      sessionId,
+      classId,
+      cause: "MANUAL",
+      participantCount: 1,
+    });
+    expect(await joinCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "not_open" });
+    expect(await endCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "not_open" });
+    // [VI] Mở lại trong khung giờ dùng lại phòng cũ. / [EN] Reopening within the window reuses the room.
+    expect(await openCall(deps, staff, { sessionId })).toMatchObject({ ok: true, reopened: true });
+  });
+
+  it("tối đa 2 lớp gọi cùng lúc / at most 2 classes call at once", async () => {
+    await endCall(deps, teacher, { sessionId });
+    for (let i = 0; i < 2; i += 1) {
+      const other = randomUUID();
+      const row = await db.callRoom.create({
+        data: {
+          sessionId: other,
+          classId: randomUUID(),
+          roomName: `buoi-${other}`,
+          opensAt: startsAt,
+          closesAt: new Date(endsAt.getTime() + 15 * MINUTE),
+          openedById: staff.user.id,
+        },
+      });
+      extraRooms.push(row.id);
+    }
+    expect(await openCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "busy" });
+    await db.callRoom.updateMany({
+      where: { id: { in: extraRooms } },
+      data: { status: "ENDED", endedAt: clock, endCause: "MANUAL" },
+    });
+    expect(await openCall(deps, teacher, { sessionId })).toMatchObject({ ok: true });
+  });
+
+  it("tác vụ đóng phòng hết giờ không đóng trùng / the expiry job closes once", async () => {
+    clock = new Date(endsAt.getTime() + 16 * MINUTE);
+    const first = await closeExpiredCalls(deps);
+    expect(first.closed).toBeGreaterThanOrEqual(1);
+    expect(media.calls).toContainEqual({ op: "end", roomName: `buoi-${sessionId}` });
+    const room = await db.callRoom.findUniqueOrThrow({ where: { sessionId } });
+    expect(room).toMatchObject({ status: "ENDED", endCause: "EXPIRED" });
+    const again = await closeExpiredCalls(deps);
+    expect(again.closed).toBe(0);
+    const audit = await db.auditLog.findFirst({
+      where: { action: "call.ended", resourceId: room.id, actorKind: "system" },
+    });
+    expect(audit).not.toBeNull();
+  });
+});
