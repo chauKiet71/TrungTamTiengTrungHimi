@@ -1,8 +1,8 @@
 /**
- * [VI] Truy cập DB của module leads (mục Q, G2B-01..04): bảng Lead, LeadAppointment, PlacementTest, TrialLesson. Chỉ
- *      service của module gọi file này.
- * [EN] DB access of the leads module (section Q, G2B-01..04): the Lead, LeadAppointment, PlacementTest and TrialLesson
- *      tables. Only the module's services call it.
+ * [VI] Truy cập DB của module leads (mục Q, G2B-01..05): bảng Lead, LeadAppointment, PlacementTest, TrialLesson,
+ *      WaitlistEntry. Chỉ service của module gọi file này.
+ * [EN] DB access of the leads module (section Q, G2B-01..05): the Lead, LeadAppointment, PlacementTest, TrialLesson
+ *      and WaitlistEntry tables. Only the module's services call it.
  * @req Q, 8.1
  */
 import type { ModuleDb } from "../kernel/runtime";
@@ -569,4 +569,154 @@ export async function reviewTrialRow(
  */
 export async function deleteBookedTrial(db: LeadsDb, id: string): Promise<number> {
   return (await db.trialLesson.deleteMany({ where: { id, status: "BOOKED" } })).count;
+}
+
+// ───────────── G2B-05: đăng ký và danh sách chờ / enrolment and waiting list ─────────────
+
+/**
+ * [VI] Đánh dấu lead "Đã đăng ký" và gắn HV, chỉ khi lead chưa gắn HV và còn ở trạng thái cũ. Trả số dòng đổi.
+ * [EN] Marks a lead enrolled and links the student, only while unlinked and still in the expected status.
+ * @req Q
+ */
+export async function markLeadEnrolled(
+  db: LeadsDb,
+  id: string,
+  input: { from: LeadStatusId; studentId: string; at: Date },
+): Promise<number> {
+  const result = await db.lead.updateMany({
+    where: { id, status: input.from, studentId: null },
+    data: {
+      status: "ENROLLED",
+      studentId: input.studentId,
+      lostReason: null,
+      lastContactAt: input.at,
+    },
+  });
+  return result.count;
+}
+
+/** [VI] Một dòng danh sách chờ. / [EN] One waiting-list row. */
+export interface WaitlistRow {
+  id: string;
+  classId: string;
+  leadId: string | null;
+  studentId: string | null;
+  createdById: string;
+  createdAt: Date;
+  /** [VI] Họ tên lead (dòng của HV thì null). / [EN] The lead's name (null for student rows). */
+  leadName: string | null;
+}
+
+const WAITLIST_SELECT = {
+  id: true,
+  classId: true,
+  leadId: true,
+  studentId: true,
+  createdById: true,
+  createdAt: true,
+  lead: { select: { fullName: true } },
+} as const;
+
+type WaitlistRaw = {
+  id: string;
+  classId: string;
+  leadId: string | null;
+  studentId: string | null;
+  createdById: string;
+  createdAt: Date;
+  lead: { fullName: string } | null;
+};
+
+const waitlistRow = ({ lead, ...row }: WaitlistRaw): WaitlistRow => ({
+  ...row,
+  leadName: lead?.fullName ?? null,
+});
+
+/**
+ * [VI] Thêm một lead hoặc một HV vào danh sách chờ của lớp. Trùng thì DB báo lỗi unique.
+ * [EN] Adds a lead or a student to a class's waiting list. A duplicate raises a unique violation.
+ * @req Q
+ */
+export async function insertWaitlist(
+  db: LeadsDb,
+  data: { classId: string; leadId: string | null; studentId: string | null; createdById: string },
+): Promise<{ id: string }> {
+  return db.waitlistEntry.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Một dòng danh sách chờ theo mã. / [EN] One waiting-list row by id.
+ * @req Q
+ */
+export async function findWaitlist(db: LeadsDb, id: string): Promise<WaitlistRow | null> {
+  const row = await db.waitlistEntry.findUnique({ where: { id }, select: WAITLIST_SELECT });
+  return row ? waitlistRow(row) : null;
+}
+
+/**
+ * [VI] Danh sách chờ của một lớp, ai vào trước đứng trước. / [EN] A class's waiting list, first come first.
+ * @req Q
+ */
+export async function waitlistOfClass(db: LeadsDb, classId: string): Promise<WaitlistRow[]> {
+  const rows = await db.waitlistEntry.findMany({
+    where: { classId },
+    select: WAITLIST_SELECT,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  return rows.map(waitlistRow);
+}
+
+/**
+ * [VI] Các lớp lead đang chờ. / [EN] The classes a lead waits for.
+ * @req Q
+ */
+export async function waitlistOfLead(db: LeadsDb, leadId: string): Promise<WaitlistRow[]> {
+  const rows = await db.waitlistEntry.findMany({
+    where: { leadId },
+    select: WAITLIST_SELECT,
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(waitlistRow);
+}
+
+/**
+ * [VI] Xóa một dòng danh sách chờ. Trả số dòng xóa. / [EN] Deletes one waiting-list row. Returns rows deleted.
+ * @req Q
+ */
+export async function deleteWaitlist(db: LeadsDb, id: string): Promise<number> {
+  return (await db.waitlistEntry.deleteMany({ where: { id } })).count;
+}
+
+/**
+ * [VI] Bỏ HV khỏi danh sách chờ của lớp (sau khi đã xếp vào lớp). / [EN] Drops a student from a class's waiting list.
+ * @req Q
+ */
+export async function deleteStudentWaitlist(
+  db: LeadsDb,
+  classId: string,
+  studentId: string,
+): Promise<number> {
+  return (await db.waitlistEntry.deleteMany({ where: { classId, studentId } })).count;
+}
+
+/**
+ * [VI] Lead vừa thành HV: các dòng chờ của lead chuyển sang HV (lớp đã có dòng của HV thì bỏ dòng của lead).
+ * [EN] A lead just became a student: its waiting rows move to the student (dropped where the student already waits).
+ * @req Q
+ */
+export async function moveLeadWaitlist(
+  db: LeadsDb,
+  leadId: string,
+  studentId: string,
+): Promise<void> {
+  const rows = await db.waitlistEntry.findMany({
+    where: { leadId },
+    select: { id: true, classId: true },
+  });
+  for (const row of rows) {
+    const taken = await db.waitlistEntry.count({ where: { classId: row.classId, studentId } });
+    if (taken > 0) await db.waitlistEntry.delete({ where: { id: row.id } });
+    else
+      await db.waitlistEntry.update({ where: { id: row.id }, data: { leadId: null, studentId } });
+  }
 }

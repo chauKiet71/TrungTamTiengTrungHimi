@@ -64,7 +64,7 @@ describe("ModuleDb", () => {
     // [VI] G2B-01: leads giữ hồ sơ người đang tư vấn. / [EN] G2B-01: leads owns the counselling records.
     // [VI] G2B-02, G2B-03: thêm lịch hẹn và test xếp lớp. / [EN] G2B-02, G2B-03: adds appointments and placement tests.
     expectTypeOf<ModelsOf<"leads">>().toEqualTypeOf<
-      "lead" | "leadAppointment" | "placementTest" | "trialLesson"
+      "lead" | "leadAppointment" | "placementTest" | "trialLesson" | "waitlistEntry"
     >();
   });
 

@@ -310,6 +310,7 @@ model Student {
   sessionGuests  SessionGuest[]
   makeupBookings MakeupBooking[]
   balanceEntries BalanceEntry[]
+  waitlist       WaitlistEntry[]
   refunds        Refund[]
 
   @@index([status])
@@ -605,11 +606,12 @@ model Class {
   createdAt     DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
 
-  branch      Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  course      Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  branch      Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  course      Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
   slots       ClassSlot[]
   teachers    ClassTeacher[]
   enrollments Enrollment[]
+  waitlist    WaitlistEntry[]
   sessions    ClassSession[]
   charges     Charge[]
   materials   Material[]
@@ -1699,6 +1701,7 @@ model Lead {
   appointments  LeadAppointment[]
   placements    PlacementTest[]
   trials        TrialLesson[]
+  waitlist      WaitlistEntry[]
 
   @@index([status, lastContactAt])
   @@index([assigneeId, status])
@@ -1793,4 +1796,24 @@ model TrialLesson {
 
   @@unique([leadId, sessionId])
   @@index([sessionId])
+}
+
+/// [VI] Danh sách chờ của một lớp đã đủ sĩ số (mục Q, G2B-05): mỗi dòng là một lead HOẶC một HV. Lớp có chỗ trống thì
+///      Giáo vụ được báo. Xóa theo lớp, lead hoặc HV.
+/// [EN] The waiting list of a full class (section Q, G2B-05): each row is a lead OR a student. Staff are told when a seat
+///      frees up. Deleted with the class, the lead or the student.
+model WaitlistEntry {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  classId     String   @db.Uuid
+  class       Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  leadId      String?  @db.Uuid
+  lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  studentId   String?  @db.Uuid
+  student     Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([classId, leadId])
+  @@unique([classId, studentId])
+  @@index([classId, createdAt])
 }

@@ -159,6 +159,12 @@ export function insertStudent(
     createdById: string;
     now: Date;
     guardian: { fullName: string; relationship: string; phone: string } | null;
+    /** [VI] G2B-05: liên lạc và trình độ lấy từ lead. / [EN] G2B-05: contacts and level taken from a lead. */
+    profile?: {
+      phone: string | null;
+      email: string | null;
+      level: "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6" | "CONVERSATION" | null;
+    };
   },
 ) {
   return db.student.create({
@@ -167,6 +173,7 @@ export function insertStudent(
       code: data.code,
       fullName: data.fullName,
       dateOfBirth: data.dateOfBirth,
+      ...(data.profile ?? {}),
       statusChangedAt: data.now,
       createdAt: data.now,
       statusChanges: {

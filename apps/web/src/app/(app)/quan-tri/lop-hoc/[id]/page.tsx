@@ -19,6 +19,7 @@ import {
   type ClassScheduleSummary,
 } from "@ttt/domain/classes";
 import { attendanceRuntime, classAttendanceRates } from "@ttt/domain/attendance";
+import { classWaitlist, leadsRuntime, type ClassWaitlistView } from "@ttt/domain/leads";
 import { classMaterials, materialsRuntime, type MaterialView } from "@ttt/domain/materials";
 import { formatCalendarDate } from "@ttt/shared";
 import { Avatar, Badge, buttonClass, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
@@ -29,6 +30,7 @@ import {
   CircleCheck,
   CircleDashed,
   ClipboardList,
+  Clock,
   FolderOpen,
   History,
   Info,
@@ -41,6 +43,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { ClassStatusBadge, SeatMeter } from "@/components/class/class-bits";
+import { ClassWaitlist } from "@/components/leads/class-waitlist";
 import {
   AddStudentsButton,
   ClassStatusButton,
@@ -103,12 +106,13 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
   const options = open ? await classFormOptions(deps, session) : null;
   const teachers = options?.ok ? options.teachers : [];
   const done = CLASS_DONE[first(query.xong) ?? ""];
-  const [schedule, rates, materials] = await Promise.all([
+  const [schedule, rates, materials, waitlist] = await Promise.all([
     detail.course
       ? classScheduleSummary(deps, session, { classId: detail.id, courseId: detail.course.id })
       : Promise.resolve(null),
     classAttendanceRates(attendanceRuntime(), session, detail.id),
     classMaterials(materialsRuntime(), session, detail.id),
+    open ? classWaitlist(leadsRuntime(), session, detail.id) : Promise.resolve(null),
   ]);
 
   return (
@@ -181,6 +185,9 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
         <div className="space-y-5">
           {detail.status === "RECRUITING" ? <ReadinessCard detail={detail} /> : null}
           <StudentsCard detail={detail} open={open} rates={rates} />
+          {waitlist && (waitlist.items.length > 0 || waitlist.seatsLeft === 0) ? (
+            <WaitlistCard waitlist={waitlist} />
+          ) : null}
           {detail.formerStudents.length > 0 ? <FormerCard detail={detail} /> : null}
         </div>
         <div className="space-y-5">
@@ -191,6 +198,29 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * [VI] Thẻ "Danh sách chờ" (G2B-05): hiện khi lớp đầy hoặc có người chờ. / [EN] The "Waiting list" card (G2B-05).
+ * @req Q
+ */
+function WaitlistCard({ waitlist }: { waitlist: ClassWaitlistView }) {
+  return (
+    <Card
+      id="danh-sach-cho"
+      title={
+        <>
+          Danh sách chờ
+          <span className="text-base font-normal text-muted tabular-nums">
+            ({waitlist.items.length})
+          </span>
+        </>
+      }
+      icon={<Clock className="size-5 text-muted" aria-hidden />}
+    >
+      <ClassWaitlist items={waitlist.items} seatsLeft={waitlist.seatsLeft} />
+    </Card>
   );
 }
 

@@ -105,6 +105,8 @@ export const LEADS_DONE: Record<string, string> = {
   "hoc-thu-chuyen":
     "Đã gắn buổi học thử và chuyển lead sang “Hẹn test/học thử”. GV của buổi chỉ thấy tên người học thử.",
   "bo-hoc-thu": "Đã bỏ buổi học thử.",
+  "cho-lop": "Đã đưa lead vào danh sách chờ. Bạn được báo khi lớp có chỗ trống.",
+  "bo-cho": "Đã bỏ khỏi danh sách chờ.",
 };
 
 const FIELD_LABEL: Record<keyof LeadInput, string> = {
@@ -495,4 +497,141 @@ export function trialReviewError(field: keyof TrialReviewInput, issue: TrialRevi
   return issue === "too_long"
     ? `Nhận xét tối đa ${String(TRIAL_LIMITS.commentMax)} ký tự.`
     : "Viết vài dòng nhận xét để Giáo vụ tư vấn tiếp.";
+}
+
+/** [VI] Lý do đăng ký học thất bại (ngoài lỗi tài khoản). / [EN] Enrolment failure reasons (besides account ones). */
+export type ConvertFailureKey =
+  "forbidden" | "not_found" | "already_enrolled" | "class_unavailable" | "unavailable";
+
+/**
+ * [VI] Lời báo khi đăng ký học không được (G2B-05). / [EN] The notice for a failed enrolment (G2B-05).
+ * @req Q, 10
+ */
+export function noticeForConvert(reason: ConvertFailureKey): Notice {
+  switch (reason) {
+    case "already_enrolled":
+      return { tone: "info", title: "Lead này đã đăng ký học và có hồ sơ HV rồi." };
+    case "class_unavailable":
+      return {
+        tone: "warning",
+        title: "Lớp này không còn nhận đăng ký.",
+        body: "Lớp đã kết thúc hoặc đã hủy. Chọn lớp khác hoặc để trống để xếp lớp sau.",
+      };
+    case "forbidden":
+    case "not_found":
+      return { tone: "danger", title: "Không tìm thấy lead hoặc bạn không có quyền." };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa đăng ký được, bạn thử lại sau ít phút nhé." };
+  }
+}
+
+/** [VI] Lỗi bước xếp lớp sau khi đã tạo HV. / [EN] Class-step failures after the student exists. */
+const CLASS_STEP: Record<string, string> = {
+  class_closed: "lớp vừa kết thúc hoặc bị hủy",
+  student_not_studying: "HV chưa ở trạng thái đang học",
+  no_account: "HV chưa có tài khoản",
+  already_enrolled: "HV đã ở trong lớp",
+  forbidden: "bạn không có quyền xếp lớp",
+  not_found: "không tìm thấy lớp",
+};
+
+/**
+ * [VI] Câu nói kết quả xếp lớp sau khi đăng ký. / [EN] The placement sentence after enrolment.
+ * @req Q, 10
+ */
+export function enrolPlacementLine(created: {
+  placement: "enrolled" | "waitlisted" | "none";
+  className: string | null;
+  recruiting: boolean;
+  classFailure: string | null;
+}): { tone: "success" | "info" | "warning"; text: string } {
+  const name = created.className ?? "";
+  if (created.placement === "enrolled") {
+    return created.recruiting
+      ? {
+          tone: "success",
+          text: `Đã xếp vào lớp ${name}. Lớp đang tuyển nên học phí sinh khi lớp mở đủ sĩ số tối thiểu.`,
+        }
+      : { tone: "success", text: `Đã xếp vào lớp ${name} và sinh khoản học phí.` };
+  }
+  if (created.placement === "waitlisted") {
+    return {
+      tone: "info",
+      text: `Lớp ${name} đã đầy nên HV vào danh sách chờ. Bạn được báo khi lớp có chỗ trống.`,
+    };
+  }
+  if (created.classFailure) {
+    return {
+      tone: "warning",
+      text: `HV đã được tạo nhưng chưa xếp được vào lớp ${name}: ${CLASS_STEP[created.classFailure] ?? "lỗi không rõ"}. Xếp lại ở trang lớp.`,
+    };
+  }
+  return { tone: "info", text: "Chưa xếp lớp. Thêm HV vào lớp ở trang lớp khi đã chọn được." };
+}
+
+/**
+ * [VI] Nhãn một lớp khi chọn để đăng ký: tên, lịch tuần, chỗ còn lại hoặc "đã đầy". / [EN] A class option label.
+ * @req Q
+ */
+export function enrolClassLabel(choice: {
+  name: string;
+  seatsLeft: number;
+  status: string;
+  schedule: string;
+}): string {
+  const seats = choice.seatsLeft > 0 ? seatsText(choice.seatsLeft) : "Đã đầy, vào danh sách chờ";
+  const status = choice.status === "RECRUITING" ? "Đang tuyển" : "Đang học";
+  return `${choice.name} · ${choice.schedule} · ${status} · ${seats}`;
+}
+
+/** [VI] Lý do thao tác danh sách chờ thất bại. / [EN] Waiting-list failure reasons. */
+export type WaitlistFailureKey =
+  | "forbidden"
+  | "not_found"
+  | "locked"
+  | "class_unavailable"
+  | "has_seats"
+  | "duplicate"
+  | "is_lead"
+  | "class_full"
+  | "class_closed"
+  | "student_not_studying"
+  | "no_account"
+  | "already_enrolled"
+  | "invalid"
+  | "unavailable";
+
+/**
+ * [VI] Lời báo khi thao tác danh sách chờ không được (G2B-05). / [EN] The notice for a failed waiting-list action.
+ * @req Q, 10
+ */
+export function noticeForWaitlist(reason: WaitlistFailureKey): Notice {
+  switch (reason) {
+    case "has_seats":
+      return { tone: "info", title: "Lớp còn chỗ, đăng ký thẳng vào lớp thay vì chờ." };
+    case "duplicate":
+      return { tone: "info", title: "Người này đã có trong danh sách chờ của lớp." };
+    case "locked":
+      return { tone: "info", title: "Lead đã đăng ký học, không cần vào danh sách chờ." };
+    case "class_unavailable":
+    case "class_closed":
+      return { tone: "warning", title: "Lớp đã kết thúc hoặc đã hủy." };
+    case "class_full":
+      return { tone: "warning", title: "Lớp vẫn chưa có chỗ trống." };
+    case "is_lead":
+      return { tone: "info", title: "Người này còn là lead: mở hồ sơ tuyển sinh để đăng ký học." };
+    case "student_not_studying":
+      return { tone: "warning", title: "HV không ở trạng thái đang học (bảo lưu hoặc đã nghỉ)." };
+    case "no_account":
+      return { tone: "warning", title: "HV chưa có tài khoản." };
+    case "already_enrolled":
+      return { tone: "info", title: "HV đã ở trong lớp." };
+    case "invalid":
+      return { tone: "warning", title: "Bạn chọn một lớp trong danh sách nhé." };
+    case "forbidden":
+    case "not_found":
+      return { tone: "danger", title: "Không tìm thấy hoặc bạn không có quyền." };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa lưu được, bạn thử lại sau ít phút nhé." };
+  }
 }

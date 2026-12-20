@@ -13,17 +13,24 @@
  * @req Q
  */
 "use server";
+import { classesRuntime } from "@ttt/domain/classes";
 import {
+  admitFromWaitlist,
   bookAppointment,
   bookTrial,
   cancelTrial,
   changeLeadStatus,
   closeAppointment,
+  convertLead,
   createLead,
   leadsRuntime,
+  leaveWaitlist,
   recordPlacementTest,
   reviewTrial,
   updateLead,
+  waitlistLead,
+  waitlistStudentForClass,
+  type EnrolPlacement,
   type AppointmentFieldIssue,
   type AppointmentInput,
   type LeadFieldIssue,
@@ -43,9 +50,13 @@ import {
   type LeadSaveFailureKey,
   type LeadStatusFailureKey,
   type PlacementFailureKey,
+  type ConvertFailureKey,
   type TrialFailureKey,
   type TrialReviewFailureKey,
+  type WaitlistFailureKey,
 } from "./lead-messages";
+import type { CreateAccountFailure } from "./account-messages";
+import { studentsDeps } from "./runtime";
 import { requireSession } from "./session";
 
 /** [VI] Trạng thái form lead. / [EN] Lead form state. */
@@ -362,4 +373,188 @@ export async function reviewTrialAction(
   revalidatePath(`/lich-hoc/${sessionId}`, "layout");
   revalidatePath(LEADS_PAGE, "layout");
   redirect(`/lich-hoc/${sessionId}/diem-danh?xong=hoc-thu#hoc-thu`);
+}
+
+/** [VI] HV vừa tạo từ lead, hiện cho Giáo vụ một lần. / [EN] The student just created from a lead, shown once. */
+export interface EnrolledStudent {
+  studentId: string;
+  studentCode: string;
+  fullName: string;
+  username: string;
+  temporaryPassword: string;
+  pendingConsent: boolean;
+  placement: EnrolPlacement;
+  className: string | null;
+  recruiting: boolean;
+  classFailure: string | null;
+}
+
+/** [VI] Trạng thái form đăng ký học. / [EN] Enrolment form state. */
+export interface ConvertFormState {
+  attempt: number;
+  failure?: ConvertFailureKey;
+  account?: CreateAccountFailure;
+  created?: EnrolledStudent;
+}
+
+/**
+ * [VI] Đăng ký học cho lead trong một thao tác (G2B-05): tạo hồ sơ + tài khoản HV, xếp lớp hoặc vào danh sách chờ.
+ *      Trả về mật khẩu tạm để hiện một lần (không chuyển trang).
+ * [EN] Enrols a lead in one action (G2B-05): creates the student profile + account, enrols or waitlists. Returns the
+ *      temporary password to show once (no redirect).
+ * @req Q, 3A
+ */
+export async function convertLeadAction(
+  previous: ConvertFormState,
+  form: FormData,
+): Promise<ConvertFormState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const leadId = field(form, "leadId");
+  try {
+    const leads = leadsRuntime();
+    const result = await convertLead(
+      { leads, students: await studentsDeps(), classes: classesRuntime() },
+      session,
+      leadId,
+      {
+        dateOfBirth: field(form, "dateOfBirth"),
+        username: field(form, "username"),
+        classId: field(form, "classId"),
+        guardianName: field(form, "guardianName"),
+        guardianRelationship: field(form, "guardianRelationship"),
+        guardianPhone: field(form, "guardianPhone"),
+      },
+    );
+    if (!result.ok) {
+      if (result.reason === "account") return { attempt, account: result.failure };
+      return { attempt, failure: result.reason };
+    }
+    revalidatePath(LEADS_PAGE, "layout");
+    revalidatePath("/quan-tri/hoc-vien");
+    revalidatePath("/quan-tri/lop-hoc", "layout");
+    return {
+      attempt,
+      created: {
+        studentId: result.studentId,
+        studentCode: result.studentCode,
+        fullName: field(form, "fullName"),
+        username: result.username,
+        temporaryPassword: result.temporaryPassword,
+        pendingConsent: result.pendingConsent,
+        placement: result.placement,
+        className: result.className,
+        recruiting: result.recruiting,
+        classFailure: result.classFailure,
+      },
+    };
+  } catch (error) {
+    logFailure("convert", error);
+    return { attempt, failure: "unavailable" };
+  }
+}
+
+/** [VI] Trạng thái các nút danh sách chờ. / [EN] Waiting-list control state. */
+export interface WaitlistState {
+  attempt: number;
+  failure?: WaitlistFailureKey;
+  done?: string;
+}
+
+/**
+ * [VI] Đưa lead vào danh sách chờ của lớp đã đầy (G2B-05). / [EN] Waitlists a lead for a full class (G2B-05).
+ * @req Q
+ */
+export async function waitlistLeadAction(
+  previous: WaitlistState,
+  form: FormData,
+): Promise<WaitlistState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const leadId = field(form, "leadId");
+  const classId = field(form, "classId");
+  if (!classId) return { attempt, failure: "invalid" };
+  try {
+    const result = await waitlistLead(leadsRuntime(), session, leadId, classId);
+    if (!result.ok) return { attempt, failure: result.reason };
+  } catch (error) {
+    logFailure("waitlist", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(LEADS_PAGE, "layout");
+  revalidatePath(`/quan-tri/lop-hoc/${classId}`);
+  redirect(`${leadHref(leadId, "cho-lop")}#dang-ky`);
+}
+
+/**
+ * [VI] Bỏ một người khỏi danh sách chờ (trang lead hoặc trang lớp). / [EN] Drops someone from a waiting list.
+ * @req Q
+ */
+export async function leaveWaitlistAction(
+  previous: WaitlistState,
+  form: FormData,
+): Promise<WaitlistState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  try {
+    const result = await leaveWaitlist(leadsRuntime(), session, field(form, "entryId"));
+    if (!result.ok) return { attempt, failure: result.reason };
+    revalidatePath(`/quan-tri/lop-hoc/${result.classId}`);
+    revalidatePath(LEADS_PAGE, "layout");
+    return { attempt, done: "Đã bỏ khỏi danh sách chờ." };
+  } catch (error) {
+    logFailure("waitlist leave", error);
+    return { attempt, failure: "unavailable" };
+  }
+}
+
+/**
+ * [VI] Xếp HV đang chờ vào lớp khi có chỗ (trang lớp). / [EN] Admits a waiting student once a seat frees (class page).
+ * @req Q, 3D
+ */
+export async function admitWaitlistAction(
+  previous: WaitlistState,
+  form: FormData,
+): Promise<WaitlistState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  try {
+    const result = await admitFromWaitlist(
+      { leads: leadsRuntime(), classes: classesRuntime() },
+      session,
+      field(form, "entryId"),
+    );
+    if (!result.ok) return { attempt, failure: result.reason };
+    revalidatePath(`/quan-tri/lop-hoc/${result.classId}`);
+    revalidatePath("/quan-tri/lop-hoc");
+    return { attempt, done: "Đã xếp HV vào lớp." };
+  } catch (error) {
+    logFailure("waitlist admit", error);
+    return { attempt, failure: "unavailable" };
+  }
+}
+
+/** [VI] Kết quả đưa HV vào danh sách chờ từ hộp "Thêm HV". / [EN] Outcome of waitlisting from the add dialog. */
+export type WaitlistStudentResult = { ok: true } | { ok: false; failure: WaitlistFailureKey };
+
+/**
+ * [VI] Đưa HV vào danh sách chờ của lớp đã đầy (hộp "Thêm HV" ở trang lớp). / [EN] Waitlists a student (class page).
+ * @req Q
+ */
+export async function waitlistStudentAction(input: unknown): Promise<WaitlistStudentResult> {
+  if (typeof input !== "object" || input === null) return { ok: false, failure: "not_found" };
+  const { classId, studentId } = input as Record<string, unknown>;
+  if (typeof classId !== "string" || typeof studentId !== "string") {
+    return { ok: false, failure: "not_found" };
+  }
+  const session = await requireSession();
+  try {
+    const result = await waitlistStudentForClass(leadsRuntime(), session, classId, studentId);
+    if (!result.ok) return { ok: false, failure: result.reason };
+    revalidatePath(`/quan-tri/lop-hoc/${classId}`);
+    return { ok: true };
+  } catch (error) {
+    logFailure("waitlist student", error);
+    return { ok: false, failure: "unavailable" };
+  }
 }

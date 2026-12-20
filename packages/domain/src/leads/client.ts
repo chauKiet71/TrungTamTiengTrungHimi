@@ -31,6 +31,7 @@ export {
   type PlacementScores,
   type PlacementSkillId,
 } from "./placement-rules";
+export { ENROL_PLACEMENTS, type EnrolPlacement } from "./enrol-rules";
 export {
   TRIAL_LIMITS,
   TRIAL_STATUS_LABEL,

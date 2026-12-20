@@ -34,6 +34,30 @@ export {
   type PlacementView,
   type RecordPlacementResult,
 } from "./placement-service";
+export { classTakesEnrolment, leadConvertible, placementFor, seatFreedText } from "./enrol-rules";
+export {
+  convertLead,
+  enrolOverview,
+  type ConvertAccountFailure,
+  type ConvertLeadInput,
+  type ConvertLeadResult,
+  type EnrolClassOption,
+  type EnrolDeps,
+  type EnrolOverview,
+} from "./enrol-service";
+export {
+  admitFromWaitlist,
+  classWaitlist,
+  LEADS_CONSUMERS,
+  leaveWaitlist,
+  waitlistLead,
+  waitlistStudentForClass,
+  type AdmitWaitlistResult,
+  type ClassWaitlistView,
+  type JoinWaitlistResult,
+  type LeaveWaitlistResult,
+  type WaitlistItem,
+} from "./waitlist-service";
 export {
   parseTrialReview,
   sessionOpenForTrial,

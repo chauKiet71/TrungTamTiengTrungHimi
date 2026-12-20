@@ -482,6 +482,36 @@ export function openClassesForLevel(db: ClassesDb, level: CourseLevel, today: Da
   });
 }
 
+/**
+ * [VI] Lớp nhận đăng ký (G2B-05): đang tuyển/đang học, chưa kết thúc, kể cả lớp đã đầy (để vào danh sách chờ).
+ * [EN] Classes taking enrolments (G2B-05): recruiting/active, not over, full ones included (for the waiting list).
+ * @req Q
+ */
+export function enrolmentClasses(db: ClassesDb, today: Date) {
+  return db.class.findMany({
+    where: { status: { in: ["RECRUITING", "ACTIVE"] }, endsOn: { gte: today } },
+    select: {
+      ...MOVE_TARGET_SELECT,
+      minStudents: true,
+      course: { select: { name: true, level: true } },
+      slots: { select: SLOT_SELECT, orderBy: SLOT_ORDER },
+    },
+    orderBy: [{ status: "asc" }, { startsOn: "asc" }, { name: "asc" }],
+    take: 80,
+  });
+}
+
+/**
+ * [VI] Sĩ số của nhiều lớp (G2B-05: báo danh sách chờ khi có chỗ). / [EN] Seats of several classes (G2B-05).
+ * @req Q
+ */
+export function classSeats(db: ClassesDb, ids: readonly string[]) {
+  return db.class.findMany({
+    where: { id: { in: [...ids] } },
+    select: { id: true, name: true, status: true, maxStudents: true, enrolledCount: true },
+  });
+}
+
 /** [VI] Một lớp để kiểm trước khi chuyển vào. / [EN] One class to check before moving in. */
 export function classForMove(db: ClassesDb, id: string) {
   return db.class.findUnique({ where: { id }, select: MOVE_TARGET_SELECT });

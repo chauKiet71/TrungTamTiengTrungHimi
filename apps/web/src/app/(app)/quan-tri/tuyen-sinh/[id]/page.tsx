@@ -16,18 +16,20 @@ import {
   leadAppointments,
   leadAssignees,
   leadDetail,
+  enrolOverview,
   leadsRuntime,
   placementOverview,
   trialOverview,
   type LeadDetailView,
 } from "@ttt/domain/leads";
 import { Badge, NoticeBox } from "@ttt/ui";
-import { ArrowLeft, Clock, GraduationCap, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Clock, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { LeadAppointments } from "@/components/leads/lead-appointments";
+import { LeadEnrol } from "@/components/leads/lead-enrol";
 import { LeadForm } from "@/components/leads/lead-form";
 import { LeadPlacement } from "@/components/leads/lead-placement";
 import { LeadStatusForm } from "@/components/leads/lead-status-form";
@@ -42,6 +44,7 @@ import {
   purgeText,
   STATUS_TONE,
 } from "@/lib/lead-messages";
+import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Lead" };
@@ -77,14 +80,15 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const deps = leadsRuntime();
-  const [result, assignees, appointments, placement, trials] = await Promise.all([
+  const [result, assignees, appointments, placement, trials, enrol] = await Promise.all([
     leadDetail(deps, session, id),
     leadAssignees(deps, session),
     leadAppointments(deps, session, id),
     placementOverview(deps, session, id),
     trialOverview(deps, session, id),
+    enrolOverview(deps, session, id),
   ]);
-  if (!result.ok || !assignees || !appointments || !placement || !trials) notFound();
+  if (!result.ok || !assignees || !appointments || !placement || !trials || !enrol) notFound();
   const { lead } = result;
   const done = LEADS_DONE[first(query.xong) ?? ""];
 
@@ -218,14 +222,35 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
         />
       </section>
 
-      {lead.studentId ? (
-        <Link
-          href={`/quan-tri/hoc-vien/${lead.studentId}`}
-          className="mt-6 flex min-h-11 items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 font-semibold hover:bg-surface-2"
+      {/* [VI] G2B-05: chuyển lead thành HV trong một thao tác, danh sách chờ. / [EN] G2B-05: one-step enrolment, waitlist. */}
+      {/* [VI] Giữ khối này sau khi đăng ký để mật khẩu tạm (chỉ hiện một lần) không mất khi trang làm mới.
+           [EN] Keep this block after enrolling so the one-time temporary password survives the page refresh. */}
+      {enrol.convertible || lead.studentId ? (
+        <section
+          id="dang-ky"
+          aria-labelledby="lead-enrol"
+          className="mt-6 scroll-mt-20 rounded-card border border-line bg-surface p-5 shadow-card"
         >
-          <GraduationCap className="size-5 text-brand" aria-hidden />
-          Mở hồ sơ học viên
-        </Link>
+          <h2 id="lead-enrol" className="font-heading text-xl">
+            Đăng ký học
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted">
+            {lead.studentId
+              ? "Lead đã thành học viên. Lớp, học phí và tài khoản quản lý ở hồ sơ học viên."
+              : "Một lần bấm tạo hồ sơ học viên, tài khoản, xếp lớp và khoản học phí."}
+          </p>
+          <LeadEnrol
+            leadId={lead.id}
+            studentId={lead.studentId}
+            fullName={lead.fullName}
+            birthYear={lead.birthYear}
+            level={enrol.level}
+            suggestedUsername={enrol.suggestedUsername}
+            classes={enrol.classes}
+            waiting={enrol.waiting}
+            today={vnDay(new Date())}
+          />
+        </section>
       ) : null}
 
       {lead.editable ? (
