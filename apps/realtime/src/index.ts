@@ -1,13 +1,14 @@
 /**
  * [VI] Điểm khởi động tiến trình realtime (chat, đã xem, đang gõ). Chạy riêng khỏi web vì tải kết nối lâu dài khác hẳn
  *      trang web (ADR 0001). G3-07: máy chủ HTTP có /healthz, gắn Socket.IO với adapter Redis (nhiều tiến trình dùng
- *      chung phòng), nghe kênh tín hiệu chat từ domain, xác thực bằng cookie phiên của web.
+ *      chung phòng), nghe kênh tín hiệu chat từ domain, xác thực bằng cookie phiên của web. G4-08: tín hiệu học phí tới phòng
+ *      riêng của HV.
  *      Biến môi trường: PORT (mặc định 3001), DATABASE_URL, REDIS_URL, CHAT_ENCRYPTION_KEY(_FILE),
  *      TWO_FACTOR_ENCRYPTION_KEY, PUBLIC_APP_URL (origin được phép, thêm REALTIME_ALLOWED_ORIGINS nếu cần).
  * [EN] Entry point of the realtime process (chat, read receipts, typing). Runs apart from web because long-lived
  *      connections load the server very differently from pages (ADR 0001). G3-07: an HTTP server with /healthz,
  *      Socket.IO with the Redis adapter (rooms shared across processes), the chat signal channel from the domain and
- *      web session cookie authentication.
+ *      web session cookie authentication. G4-08: tuition payment signals go to the student's own room.
  *      Env: PORT (default 3001), DATABASE_URL, REDIS_URL, CHAT_ENCRYPTION_KEY(_FILE), TWO_FACTOR_ENCRYPTION_KEY,
  *      PUBLIC_APP_URL (allowed origin; REALTIME_ALLOWED_ORIGINS adds more).
  * @req 4O, 11
@@ -22,9 +23,16 @@ import {
   parseChatSignal,
   sendMessage,
 } from "@ttt/domain/chat";
+import { PAYMENT_CHANNEL, parsePaymentSignal } from "@ttt/domain/payments";
 import { createClient } from "redis";
 import { Server } from "socket.io";
-import { attachChat, readCookie, type ChatGateway, type RealtimeSession } from "./chat-server";
+import {
+  attachChat,
+  readCookie,
+  userRoomOf,
+  type ChatGateway,
+  type RealtimeSession,
+} from "./chat-server";
 import { createHealthServer } from "./health";
 
 // [VI] Cổng lấy từ biến môi trường, mặc định 3001. / [EN] Port from env, default 3001.
@@ -86,6 +94,14 @@ const emitSignal = attachChat(io, gateway);
 await signals.subscribe(CHAT_CHANNEL, (raw) => {
   const parsed = parseChatSignal(raw);
   if (parsed) emitSignal(parsed);
+});
+// [VI] G4-08: tiền học phí về thì báo trang chuyển khoản của đúng HV (chỉ mã đợt).
+// [EN] G4-08: a recorded tuition payment nudges that student's transfer page (installment id only).
+await signals.subscribe(PAYMENT_CHANNEL, (raw) => {
+  const parsed = parsePaymentSignal(raw);
+  if (parsed) {
+    io.local.to(userRoomOf(parsed.userId)).emit("tuition", { installmentId: parsed.installmentId });
+  }
 });
 
 server.listen(port, () => {

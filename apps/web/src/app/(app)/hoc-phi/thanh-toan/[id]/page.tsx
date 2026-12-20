@@ -132,6 +132,7 @@ async function TransferScreen({ params }: PageProps<"/hoc-phi/thanh-toan/[id]">)
       subtitle={`${installmentLabel(installment.seq, installment.count)} · ${installment.className} · ${dueText(installment.dueOn, today)}`}
     >
       <TransferStatus
+        installmentId={installment.id}
         statusUrl={transferStatusHref(installment.id)}
         remainingVnd={view.amountVnd}
       />

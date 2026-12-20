@@ -187,7 +187,7 @@ describe.skipIf(!hasInfra)("push (integration)", () => {
     sender.sent.length = 0;
     const result = await sendPendingPushes({
       ...deps,
-      chatSeen: async (_userId, conversationId) => conversationId === seenTalk,
+      chatSeen: (_userId, conversationId) => Promise.resolve(conversationId === seenTalk),
     });
     expect(result).toMatchObject({ sent: 1, skipped: 2 });
     expect(sender.sent).toEqual([

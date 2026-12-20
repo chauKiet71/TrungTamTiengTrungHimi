@@ -12,7 +12,13 @@ import type { AddressInfo } from "node:net";
 import { Server } from "socket.io";
 import { io as connect, type Socket as ClientSocket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { attachChat, readCookie, type ChatGateway, type RoomSignal } from "./chat-server";
+import {
+  attachChat,
+  readCookie,
+  userRoomOf,
+  type ChatGateway,
+  type RoomSignal,
+} from "./chat-server";
 
 const ROOM = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const OTHER_ROOM = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
@@ -132,6 +138,16 @@ describe("máy chủ chat / chat server", () => {
     emit({ type: "message", conversationId: OTHER_ROOM, messageId: "m-3" });
     expect(await toA).toEqual({ type: "message", conversationId: ROOM, messageId: "m-2" });
     expect(await toC).toBeNull();
+  });
+
+  it("mỗi người tự vào phòng riêng của mình (G4-08) / each user joins their own room", async () => {
+    const a = await client("tok-a");
+    const b = await client("tok-b");
+    const toA = next<{ installmentId: string }>(a, "tuition");
+    const toB = next(b, "tuition", 300);
+    io.to(userRoomOf("user-a")).emit("tuition", { installmentId: "i-1" });
+    expect(await toA).toEqual({ installmentId: "i-1" });
+    expect(await toB).toBeNull();
   });
 
   it("reads a cookie by exact name", () => {

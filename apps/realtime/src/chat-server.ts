@@ -47,6 +47,13 @@ export interface ChatGateway<S extends RealtimeSession = RealtimeSession> {
   send(session: S, conversationId: string, text: string): Promise<SendAck>;
 }
 
+/**
+ * [VI] Phòng riêng của một người dùng: mọi socket của người đó tự vào khi kết nối (G4-08, tín hiệu học phí).
+ * [EN] A user's private room: every socket of that user joins it on connect (G4-08, tuition signals).
+ * @req I.5
+ */
+export const userRoomOf = (userId: string) => `user:${userId}`;
+
 /** [VI] Tên phòng của một cuộc trò chuyện. / [EN] A conversation's room name. */
 export const roomOf = (conversationId: string) => `conv:${conversationId}`;
 
@@ -101,6 +108,8 @@ export function attachChat<S extends RealtimeSession>(
   io.on("connection", (socket) => {
     const cookie = socket.handshake.headers.cookie;
     let lastTyping = 0;
+    const owner = sessions.get(socket);
+    if (owner) void socket.join(userRoomOf(owner.userId));
 
     /** [VI] Kiểm lại phiên trước mỗi thao tác. / [EN] Re-checks the session before each action. */
     const fresh = async (): Promise<S | null> => {

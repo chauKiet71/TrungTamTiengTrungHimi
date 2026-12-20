@@ -10,6 +10,12 @@
 export const TRANSFER_POLL_MS = 3000;
 
 /**
+ * [VI] Khi đã nối realtime (G4-08) thì chỉ hỏi lại thưa để phòng tín hiệu bị lỡ.
+ * [EN] With realtime connected (G4-08) the page only polls rarely, in case a signal was missed.
+ */
+export const TRANSFER_SAFETY_POLL_MS = 30_000;
+
+/**
  * [VI] Trang chuyển khoản của một đợt. / [EN] The transfer page of one installment.
  * @req I.5
  */

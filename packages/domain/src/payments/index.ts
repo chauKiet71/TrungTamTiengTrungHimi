@@ -3,11 +3,13 @@
  *      thanh toán của HV. G2-16: adapter SePay (đọc webhook, kiểm khóa) và `ingestTransfer` đối chiếu giao dịch.
  *      G2-17: client API SePay và `reconcileSepay` đối soát 15 phút/lần, cảnh báo webhook im lặng 3 ngày.
  *      G2-18: Giáo vụ gán tay giao dịch chưa khớp, xử lý tiền thừa, bảng giao dịch theo ngày.
+ *      G4-08: consumer `payments.signalPaymentPage` báo trang chuyển khoản qua Redis (`PAYMENT_CHANNEL`).
  *      `paymentsRuntime()` nối sẵn DB cho app.
  * [EN] Public API of the payments module (ADR-0002, G2-15): per-installment transfer codes, VietQR, installment status
  *      for the student payment page. G2-16: the SePay adapter (webhook parsing, key check) and `ingestTransfer`
  *      matching. G2-17: the SePay API client and `reconcileSepay` every 15 minutes, alerting on 3 silent days.
  *      G2-18: staff assign unmatched transactions, handle excess, and see transactions per day.
+ *      G4-08: the `payments.signalPaymentPage` consumer nudges transfer pages over Redis (`PAYMENT_CHANNEL`).
  *      `paymentsRuntime()` wires the DB for apps.
  * @req I.5
  * @see ADR-0002
@@ -26,6 +28,15 @@ export {
 } from "./ingest-service";
 
 export { reconcileSepay, type ReconcileReport } from "./reconcile-service";
+export { PAYMENTS_CONSUMERS, signalPaymentPageConsumer } from "./consumers";
+export {
+  PAYMENT_CHANNEL,
+  parsePaymentSignal,
+  setPaymentPublisher,
+  signalPaymentPage,
+  type PaymentPublisher,
+  type PaymentSignal,
+} from "./signal";
 export {
   applyBankExcess,
   assignBankTransaction,
