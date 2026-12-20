@@ -75,6 +75,7 @@ export {
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
 // [VI] G3-05/G3-09: thành viên lớp theo tài khoản cho kết bạn và nhóm chat. / [EN] Account-based membership for friendships and chat.
 export {
+  allLiveClassRefs,
   classMemberRefs,
   liveClassesOfUser,
   type ClassMemberRef,

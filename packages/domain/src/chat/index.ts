@@ -40,6 +40,16 @@ export {
   type ViewerRole,
 } from "./service";
 
+// [VI] G3-09: nhóm chat lớp đồng bộ theo sự kiện lớp. / [EN] G3-09: class groups synced from class events.
+export {
+  CHAT_CONSUMERS,
+  closeClassGroup,
+  ensureClassGroup,
+  joinClassGroup,
+  leaveClassGroup,
+  syncClassGroups,
+} from "./group-service";
+
 /** [VI] Kênh Redis báo app realtime. / [EN] Redis channel nudging the realtime app. */
 export const CHAT_CHANNEL = "ttt:chat";
 

@@ -614,3 +614,15 @@ export function liveClassIds(db: ClassesDb, classIds: readonly string[]) {
     select: { id: true, name: true, status: true },
   });
 }
+
+/**
+ * [VI] Mọi lớp còn chạy (đang tuyển, đang học) để đồng bộ nhóm chat (G3-09). / [EN] Every live (recruiting, active)
+ *      class, for class-group sync (G3-09).
+ * @req 5
+ */
+export function allLiveClasses(db: ClassesDb) {
+  return db.class.findMany({
+    where: { status: { in: ["RECRUITING", "ACTIVE"] } },
+    select: { id: true, name: true },
+  });
+}

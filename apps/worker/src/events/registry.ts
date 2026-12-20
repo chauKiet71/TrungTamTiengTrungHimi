@@ -11,6 +11,7 @@
  * @see ADR-0003
  */
 import { ACADEMIC_CONSUMERS } from "@ttt/domain/academic";
+import { CHAT_CONSUMERS } from "@ttt/domain/chat";
 import type { EventConsumer } from "@ttt/domain/events";
 import { INVOICING_CONSUMERS } from "@ttt/domain/invoicing";
 import { LEADS_CONSUMERS } from "@ttt/domain/leads";
@@ -22,12 +23,14 @@ import { TUITION_CONSUMERS } from "@ttt/domain/tuition";
  *      `notifications.notifyOwners`, `notifications.photoReviewed` từ G2-13; `tuition.shiftDueDates`,
  *      `notifications.notifyClass`, `notifications.holidayAdded` từ G2-19; `academic.recheckMakeups`,
  *      `academic.reviewMovedMakeups` từ G2-20; `leads.waitlistSeatFreed*` (báo danh sách chờ khi lớp có chỗ) từ G2B-05;
- *      `invoicing.draftForPayment`, `invoicing.adjustmentForRefund` (nháp hóa đơn điện tử) từ G2B-07.
+ *      `invoicing.draftForPayment`, `invoicing.adjustmentForRefund` (nháp hóa đơn điện tử) từ G2B-07;
+ *      `chat.groupOn*` (nhóm chat lớp theo sự kiện lớp) từ G3-09.
  * [EN] Every live consumer. `tuition.createCharge` and `tuition.billOpenedClass` arrived with G2-07;
  *      `notifications.notifyOwners` and `notifications.photoReviewed` with G2-13; `tuition.shiftDueDates`,
  *      `notifications.notifyClass` and `notifications.holidayAdded` with G2-19; `academic.recheckMakeups` and
  *      `academic.reviewMovedMakeups` with G2-20; `leads.waitlistSeatFreed*` (waiting-list seat notices) with G2B-05;
- *      `invoicing.draftForPayment` and `invoicing.adjustmentForRefund` (e-invoice drafts) with G2B-07.
+ *      `invoicing.draftForPayment` and `invoicing.adjustmentForRefund` (e-invoice drafts) with G2B-07;
+ *      `chat.groupOn*` (class chat groups from class events) with G3-09.
  */
 export const CONSUMERS: readonly EventConsumer[] = [
   ...TUITION_CONSUMERS,
@@ -35,4 +38,5 @@ export const CONSUMERS: readonly EventConsumer[] = [
   ...ACADEMIC_CONSUMERS,
   ...LEADS_CONSUMERS,
   ...INVOICING_CONSUMERS,
+  ...CHAT_CONSUMERS,
 ];

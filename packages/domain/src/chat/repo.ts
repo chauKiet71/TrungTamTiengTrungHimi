@@ -365,3 +365,24 @@ export function flaggedMessages(db: ChatDb, take: number, skip: number) {
     db.message.count({ where }),
   ]);
 }
+
+/** [VI] Các nhóm lớp chưa chỉ đọc (đồng bộ hằng ngày). / [EN] Class groups not yet read-only (daily sync). */
+export function openClassGroups(db: ChatDb) {
+  return db.conversation.findMany({
+    where: { kind: "CLASS", readOnlyAt: null },
+    select: { id: true, classId: true },
+  });
+}
+
+/** [VI] Mã lớp đã có nhóm chat trong số cho trước. / [EN] Class ids that already have a group, among the given ones. */
+export async function classIdsWithGroup(
+  db: ChatDb,
+  classIds: readonly string[],
+): Promise<Set<string>> {
+  if (classIds.length === 0) return new Set();
+  const rows = await db.conversation.findMany({
+    where: { classId: { in: [...classIds] } },
+    select: { classId: true },
+  });
+  return new Set(rows.flatMap((row) => (row.classId ? [row.classId] : [])));
+}

@@ -88,3 +88,12 @@ export async function classMemberRefs(
   }
   return out;
 }
+
+/**
+ * [VI] Mọi lớp còn chạy (đang tuyển, đang học), để chat tạo bù nhóm lớp còn thiếu (G3-09).
+ * [EN] Every live (recruiting, active) class, so chat can create missing class groups (G3-09).
+ * @req 5
+ */
+export async function allLiveClassRefs(db: DbClient | TxClient): Promise<LiveClassRef[]> {
+  return (await repo.allLiveClasses(db)).map((row) => ({ id: row.id, name: row.name }));
+}
