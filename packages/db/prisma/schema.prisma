@@ -250,9 +250,11 @@ enum PhotoStatus {
   REPLACED
 }
 
-/// [VI] Ảnh đại diện người dùng gửi lên (6.1, G2-09). Trước khi có OCR, ảnh mới chờ Chủ TT/Giáo vụ duyệt; mỗi người tối
+/// [VI] Ảnh đại diện người dùng gửi lên (6.1, G2-09). Từ G5-04 ảnh mới được quét OCR/QR: sạch thì tự duyệt, có phát
+///      hiện hoặc quét lỗi thì chờ Chủ TT/Giáo vụ duyệt (trước G5-04: mọi ảnh mới chờ duyệt tay); mỗi người tối
 ///      đa một ảnh chờ (index riêng trong migration). Duyệt thì ghi vào User.avatarPhotoId; từ chối hoặc bị thay thì xóa file.
-/// [EN] Avatars users submit (6.1, G2-09). Until OCR exists, new photos wait for owner/staff review; at most one pending
+/// [EN] Avatars users submit (6.1, G2-09). Since G5-04 new photos are OCR/QR scanned: clean ones are auto-approved, hits
+///      or failed scans wait for owner/staff review (before G5-04 every new photo waited); at most one pending
 ///      photo per user (partial index in the migration). Approval sets User.avatarPhotoId; rejected or replaced photos
 ///      lose their file.
 model ProfilePhoto {
@@ -266,6 +268,13 @@ model ProfilePhoto {
   reviewedAt   DateTime?   @db.Timestamptz(3)
   reviewedById String?     @db.Uuid
   rejectReason String?     @db.VarChar(200)
+  /// [VI] G5-04: kết quả quét OCR/QR. PENDING = đang quét (chưa ai thấy, chưa vào hàng duyệt); CLEAN = tự duyệt; HIT,
+  ///      FAILED = vào hàng duyệt. Null với ảnh tự duyệt của admin. `scanFindings` chỉ ghi loại phát hiện.
+  /// [EN] G5-04: the OCR/QR scan outcome. PENDING = scanning (nobody sees it, not in the review queue yet); CLEAN =
+  ///      auto-approved; HIT, FAILED = in the review queue. Null for admins' auto-approved photos. `scanFindings` holds
+  ///      finding kinds only.
+  scanStatus   ScanStatus?
+  scanFindings String[]    @default([])
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

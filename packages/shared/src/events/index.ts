@@ -8,7 +8,7 @@
  */
 import type { z } from "zod";
 import { ReservationExpiredV1 } from "./academic";
-import { ProfilePhotoReviewedV1 } from "./accounts";
+import { ProfilePhotoReviewedV1, ProfilePhotoSubmittedV1 } from "./accounts";
 import {
   ClassCancelledV1,
   ClassCreatedV1,
@@ -61,6 +61,7 @@ export const EVENT_CONTRACTS = {
   "payment.matched": { 1: PaymentMatchedV1 },
   "payment.overpaid": { 1: PaymentOverpaidV1 },
   "profilePhoto.reviewed": { 1: ProfilePhotoReviewedV1 },
+  "profilePhoto.submitted": { 1: ProfilePhotoSubmittedV1 },
   "holiday.confirmed": { 1: HolidayConfirmedV1 },
   "scan.completed": { 1: ScanCompletedV1 },
 } as const;
@@ -90,6 +91,7 @@ export const CURRENT_VERSION = {
   "payment.matched": 1,
   "payment.overpaid": 1,
   "profilePhoto.reviewed": 1,
+  "profilePhoto.submitted": 1,
   "holiday.confirmed": 1,
   "scan.completed": 1,
 } as const satisfies { [T in EventType]: keyof (typeof EVENT_CONTRACTS)[T] };

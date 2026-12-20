@@ -101,8 +101,8 @@ describe.skipIf(!hasInfra)("moderation scan gate (integration)", () => {
       recordScanOutcome(deps, id, outcome),
       recordScanOutcome(deps, id, outcome),
     ]);
-    expect([first, second].filter(Boolean)).toHaveLength(1);
-    expect(await recordScanFailure(deps, id, { attempts: 3 })).toBe(false);
+    expect([first, second].filter((r) => r.recorded)).toHaveLength(1);
+    expect((await recordScanFailure(deps, id, { attempts: 3 })).recorded).toBe(false);
     const row = await db.scanRequest.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ status: "HIT", findings: ["phone", "qr"], durationMs: 812 });
     expect(row.scannedAt).not.toBeNull();
@@ -121,7 +121,7 @@ describe.skipIf(!hasInfra)("moderation scan gate (integration)", () => {
 
   it("records a failure as FAILED for human review", async () => {
     const { id } = await newRequest();
-    expect(await recordScanFailure(deps, id, { attempts: 3 })).toBe(true);
+    expect((await recordScanFailure(deps, id, { attempts: 3 })).recorded).toBe(true);
     const row = await db.scanRequest.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ status: "FAILED", attempts: 3, findings: [] });
     const event = await db.outbox.findFirstOrThrow({ where: { aggregateId: id } });

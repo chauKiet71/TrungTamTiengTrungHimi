@@ -1,12 +1,16 @@
 /**
- * [VI] E2E ảnh đại diện (6.1, G2-09): HV gửi ảnh PNG thì thấy "đang chờ duyệt", HV khác mở thẳng link ảnh chờ duyệt gặp
- *      404; Giáo vụ duyệt ở trang Duyệt ảnh, ảnh thành ảnh đại diện và HV khác mở được (chuyển tới link tạm); HV gửi ảnh
- *      khác, Giáo vụ từ chối kèm lý do, HV thấy lý do và ảnh cũ vẫn giữ.
- * [EN] Avatar E2E (6.1, G2-09): a student submits a PNG and sees "awaiting review"; another student opening the pending
- *      photo link directly gets a 404; staff approve it on the review page, it becomes the avatar and others can open
- *      it (redirect to a temporary link); the student submits another, staff reject it with a reason, the student sees
- *      the reason and the old photo stays.
- * @req 6.1
+ * [VI] E2E ảnh đại diện (6.1, G2-09, G5-04): HV gửi ảnh PNG thì thấy "đang được kiểm tra tự động", ảnh chưa vào trang
+ *      Duyệt ảnh; HV khác mở thẳng link ảnh chờ gặp 404. Bộ quét gắn cờ (test ghi thẳng kết quả quét vào DB, vì e2e không
+ *      chạy worker; đường quét thật có test tích hợp) thì HV thấy "cần Giáo vụ xem lại", Giáo vụ thấy ảnh kèm loại phát
+ *      hiện và duyệt, ảnh thành ảnh đại diện và HV khác mở được (chuyển tới link tạm); HV gửi ảnh khác, bị gắn cờ, Giáo
+ *      vụ từ chối kèm lý do, HV thấy lý do và ảnh cũ vẫn giữ.
+ * [EN] Avatar E2E (6.1, G2-09, G5-04): a student submits a PNG and sees "being checked automatically", and it is not on
+ *      the review page yet; another student opening the pending link directly gets a 404. When the scanner flags it (the
+ *      test writes the scan result straight to the DB since e2e runs no worker; the real scan path has integration
+ *      tests) the student sees "needs a staff look", staff see it with its finding kinds and approve it, it becomes the
+ *      avatar and others can open it (redirect to a temporary link); the student submits another, it is flagged, staff
+ *      reject it with a reason, the student sees the reason and the old photo stays.
+ * @req 6.1, 6.3.6
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -41,6 +45,16 @@ async function sendPhoto(page: Page, name: string): Promise<void> {
 }
 
 /**
+ * [VI] Giả kết quả bộ quét: thấy số điện thoại. / [EN] Fakes the scanner's outcome: a phone number was found.
+ */
+async function flagByScanner(photoId: string): Promise<void> {
+  await testDb().profilePhoto.update({
+    where: { id: photoId },
+    data: { scanStatus: "HIT", scanFindings: ["phone"] },
+  });
+}
+
+/**
  * [VI] Thẻ của đúng một ảnh trong hàng chờ (máy tính và điện thoại chạy song song, tên HV trùng nhau).
  * [EN] The queue card for one photo (desktop and phone run in parallel with the same student names).
  */
@@ -65,25 +79,21 @@ test.describe("ảnh đại diện / profile photos", () => {
     other = await createTestAccount({ project, name: "ad-hv2", role: "STUDENT", onboarded: true });
   });
 
-  test("HV gửi ảnh thì chờ duyệt; HV khác không mở được ảnh chờ duyệt", async ({
-    page,
-    browser,
-  }) => {
+  test("HV gửi ảnh thì chờ kiểm tra; HV khác không mở được ảnh chờ", async ({ page, browser }) => {
     await signInFully(page, learner);
     await sendPhoto(page, "anh-the.png");
     await expect(
-      page
-        .getByText("Đã gửi ảnh. Giáo vụ duyệt xong thì mọi người mới thấy ảnh mới.")
-        .filter({ visible: true }),
+      page.getByText(/^Đã gửi ảnh\. Hệ thống kiểm tra tự động xong/).filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(/Ảnh mới đang chờ Giáo vụ duyệt/).filter({ visible: true }),
+      page.getByText(/Ảnh mới đang được kiểm tra tự động/).filter({ visible: true }),
     ).toBeVisible();
 
     const stored = await testDb().profilePhoto.findFirstOrThrow({
       where: { userId: learner.userId },
     });
     expect(stored.status).toBe("PENDING");
+    expect(stored.scanStatus).toBe("PENDING");
     expect(stored.contentType).toBe("image/png");
     photoId = stored.id;
 
@@ -99,13 +109,24 @@ test.describe("ảnh đại diện / profile photos", () => {
     await otherContext.close();
   });
 
-  test("Giáo vụ duyệt ảnh; sau đó HV khác mở được", async ({ page, browser }) => {
+  test("bộ quét gắn cờ thì Giáo vụ thấy loại phát hiện và duyệt; sau đó HV khác mở được", async ({
+    page,
+    browser,
+  }) => {
     await signInFully(page, staff);
     await page.goto("/quan-tri/duyet-anh");
     await expect(page.getByRole("heading", { level: 1, name: "Duyệt ảnh đại diện" })).toBeVisible();
+    // [VI] Đang quét thì chưa vào hàng duyệt. / [EN] Not in the queue while being scanned.
+    await expect(cardOf(page, photoId)).toHaveCount(0);
+    await flagByScanner(photoId);
+    await page.reload();
     const card = cardOf(page, photoId);
     await expect(
       card.getByRole("img", { name: `Ảnh mới của ${learner.displayName}` }),
+    ).toBeVisible();
+    await expect(card.getByText("Bộ quét thấy thông tin liên lạc")).toBeVisible();
+    await expect(
+      card.getByRole("list", { name: "Bộ quét thấy" }).getByText("Số điện thoại"),
     ).toBeVisible();
     await submitAndSettle(page, () =>
       card.getByRole("button", { name: `Duyệt ảnh của ${learner.displayName}` }).click(),
@@ -131,15 +152,16 @@ test.describe("ảnh đại diện / profile photos", () => {
   }) => {
     await signInFully(page, learner);
     await sendPhoto(page, "anh-moi.png");
-    await expect(
-      page.getByText(/Ảnh mới đang chờ Giáo vụ duyệt/).filter({ visible: true }),
-    ).toBeVisible();
-
     const pendingId = (
       await testDb().profilePhoto.findFirstOrThrow({
         where: { userId: learner.userId, status: "PENDING" },
       })
     ).id;
+    await flagByScanner(pendingId);
+    await page.reload();
+    await expect(
+      page.getByText(/Ảnh mới cần Giáo vụ xem lại/).filter({ visible: true }),
+    ).toBeVisible();
 
     const staffContext = await browser.newContext();
     const staffPage = await staffContext.newPage();

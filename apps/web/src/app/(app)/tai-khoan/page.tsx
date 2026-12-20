@@ -9,8 +9,8 @@
  *      bottom bar has no room for one). G2-01: students see their own "Student profile" card (code, birth date, level,
  *      status, contacts, guardians with masked numbers). G2-02: teachers see a "Teacher profile" card (specialisation,
  *      contract, their own pay) linking to the full profile. A later task adds "Notifications" here.
- * [VI] G2-09: thẻ "Ảnh đại diện" (đổi ảnh, gỡ ảnh, báo đang chờ duyệt hoặc lý do bị từ chối).
- * [EN] G2-09: an "Avatar" card (change, remove, pending notice or the reject reason).
+ * [VI] G2-09: thẻ "Ảnh đại diện" (đổi ảnh, gỡ ảnh, báo đang kiểm tra tự động (G5-04), chờ duyệt hoặc lý do bị từ chối).
+ * [EN] G2-09: an "Avatar" card (change, remove, a being-scanned (G5-04) or pending notice, or the reject reason).
  * @req 3A, 3B, 3C, 6.1, 10
  */
 import { myPhotoState, photoRuntime, type MyPhotoState } from "@ttt/domain/accounts";
@@ -164,7 +164,9 @@ function PhotoCard({
             <Avatar name={name} size="lg" src={avatarSrc(photo.pending.id)} />
             <p className="flex items-start gap-1.5">
               <Hourglass className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-              Ảnh mới đang chờ Giáo vụ duyệt. Trong lúc chờ, mọi người vẫn thấy ảnh cũ.
+              {photo.pending.checking
+                ? "Ảnh mới đang được kiểm tra tự động, thường mất vài phút. Trong lúc chờ, mọi người vẫn thấy ảnh cũ."
+                : "Ảnh mới cần Giáo vụ xem lại trước khi dùng. Trong lúc chờ, mọi người vẫn thấy ảnh cũ."}
             </p>
           </div>
         ) : null}

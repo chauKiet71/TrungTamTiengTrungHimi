@@ -124,7 +124,7 @@ export async function startScanning(options: StartScanningOptions): Promise<Scan
         free.push(runner);
       }
     },
-    onExhausted: createScanExhausted(moderation),
+    onExhausted: createScanExhausted(moderation, files),
     ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
     ...(options.retryDelaysMs === undefined ? {} : { retryDelaysMs: options.retryDelaysMs }),
   });

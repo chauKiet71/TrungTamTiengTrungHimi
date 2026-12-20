@@ -17,6 +17,7 @@
  * @see ADR-0002, ADR-0003
  */
 import type { SCAN_SUBJECTS } from "@ttt/shared/events";
+import { applyPhotoScan } from "../accounts";
 import { emitEvent } from "../kernel/events";
 import type { DbClient, Transact, TxClient } from "../kernel/runtime";
 import type { ScanFinding } from "./judge";
@@ -121,16 +122,48 @@ export async function scanJob(deps: ModerationDeps, id: string): Promise<ScanJob
   };
 }
 
+/**
+ * [VI] Kết quả ghi một lần quét: `recorded` false khi đã có kết quả từ trước; `releasedFileKeys` là file nơi gọi xóa
+ *      sau khi commit (ảnh cũ bị thay khi ảnh mới tự duyệt).
+ * [EN] The result of recording a scan: `recorded` is false when an outcome already existed; `releasedFileKeys` are
+ *      files the caller deletes after commit (old photos replaced by an auto-approved one).
+ */
+export interface ScanRecordResult {
+  recorded: boolean;
+  releasedFileKeys: string[];
+}
+
+const NOT_RECORDED: ScanRecordResult = { recorded: false, releasedFileKeys: [] };
+
+/**
+ * [VI] Áp kết quả vào đối tượng trong cùng transaction. Ảnh đại diện: gọi xuống accounts (tầng thấp hơn) để tự duyệt
+ *      hoặc đưa vào hàng duyệt, để ảnh sạch hiện ngay mà không chờ thêm một vòng outbox.
+ * [EN] Applies the outcome to the subject in the same transaction. Avatars: calls down into accounts (a lower tier) to
+ *      auto-approve or queue for review, so a clean photo shows at once without another outbox round.
+ */
+async function applyToSubject(
+  tx: TxClient,
+  subjectType: string,
+  subjectId: string,
+  verdict: "clean" | "hit" | "failed",
+  findings: ScanFinding[],
+  at: Date,
+): Promise<string[]> {
+  if (subjectType !== "profilePhoto") return [];
+  const result = await applyPhotoScan(tx, { photoId: subjectId, verdict, findings, at });
+  return result.releasedFileKeys;
+}
+
 async function finish(
   deps: ModerationDeps,
   id: string,
   verdict: "clean" | "hit" | "failed",
   data: { findings: ScanFinding[]; attempts: number; durationMs: number | null },
-): Promise<boolean> {
+): Promise<ScanRecordResult> {
   const now = deps.now();
   return deps.transact(async (tx) => {
     const row = await repo.findScan(tx, id);
-    if (!row) return false;
+    if (!row) return NOT_RECORDED;
     const changed = await repo.finishScan(tx, id, {
       status: verdict === "clean" ? "CLEAN" : verdict === "hit" ? "HIT" : "FAILED",
       findings: data.findings,
@@ -138,7 +171,15 @@ async function finish(
       durationMs: data.durationMs === null ? null : Math.max(0, Math.round(data.durationMs)),
       scannedAt: now,
     });
-    if (changed === 0) return false;
+    if (changed === 0) return NOT_RECORDED;
+    const releasedFileKeys = await applyToSubject(
+      tx,
+      row.subjectType,
+      row.subjectId,
+      verdict,
+      data.findings,
+      now,
+    );
     await emitEvent(tx, {
       type: "scan.completed",
       aggregateId: id,
@@ -152,13 +193,15 @@ async function finish(
       actor: SCANNER,
       occurredAt: now,
     });
-    return true;
+    return { recorded: true, releasedFileKeys };
   });
 }
 
 /**
- * [VI] Ghi kết quả quét (sạch hoặc có phát hiện) và phát `scan.completed`. Đã có kết quả thì không ghi lại, trả false.
- * [EN] Records a scan outcome (clean or hit) and emits `scan.completed`. Already finished: nothing is written, false.
+ * [VI] Ghi kết quả quét (sạch hoặc có phát hiện), áp vào đối tượng và phát `scan.completed`. Đã có kết quả thì không
+ *      ghi lại (`recorded` false).
+ * [EN] Records a scan outcome (clean or hit), applies it to the subject and emits `scan.completed`. Already finished:
+ *      nothing is written (`recorded` false).
  * @req 6.3.6
  */
 export function recordScanOutcome(
@@ -170,7 +213,7 @@ export function recordScanOutcome(
     attempts: number;
     durationMs: number;
   },
-): Promise<boolean> {
+): Promise<ScanRecordResult> {
   return finish(deps, id, outcome.verdict, outcome);
 }
 
@@ -183,7 +226,7 @@ export function recordScanFailure(
   deps: ModerationDeps,
   id: string,
   failure: { attempts: number },
-): Promise<boolean> {
+): Promise<ScanRecordResult> {
   return finish(deps, id, "failed", { findings: [], attempts: failure.attempts, durationMs: null });
 }
 

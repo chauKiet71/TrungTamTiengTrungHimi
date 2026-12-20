@@ -2,12 +2,15 @@
  * [VI] Test tích hợp ảnh đại diện (G2-09) với Postgres thật và kho file trong bộ nhớ: HV gửi ảnh thì chờ duyệt, người
  *      khác chưa xem được, chủ ảnh và Giáo vụ xem được; gửi lại thì ảnh chờ cũ bị thay; GV không duyệt được; từ chối phải
  *      có lý do và người gửi thấy lý do; duyệt thì ai cũng xem được và ảnh cũ bị xóa; admin gửi ảnh thì duyệt luôn; PDF
- *      bị từ chối; gỡ ảnh.
+ *      bị từ chối; gỡ ảnh. G5-04: ảnh đang quét không vào hàng duyệt; quét có phát hiện thì vào hàng kèm loại phát hiện;
+ *      quét sạch thì tự duyệt và trả file ảnh cũ để xóa; ảnh bị thay trong lúc quét thì kết quả bị bỏ qua.
  * [EN] Avatar integration tests (G2-09) against a real Postgres and an in-memory file store: a student's photo waits
  *      for review, others cannot see it, the owner and staff can; resubmitting replaces the pending one; teachers
  *      cannot review; rejecting needs a reason the submitter sees; approval makes it visible to all and deletes the old
- *      file; admin photos are approved at once; PDFs are refused; removing a photo.
- * @req 6.1, 7, 9
+ *      file; admin photos are approved at once; PDFs are refused; removing a photo. G5-04: a photo being scanned stays
+ *      out of the queue; a hit joins it with its finding kinds; a clean scan auto-approves and hands back the old file
+ *      to delete; an outcome for a photo replaced mid-scan is ignored.
+ * @req 6.1, 6.3.6, 7, 9
  */
 import { hashPassword } from "@ttt/crypto";
 import { randomBytes } from "node:crypto";
@@ -17,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMemoryFileStore, type MemoryFileStore } from "../kernel/file-store";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
+  applyPhotoScan,
   createMemoryLoginThrottle,
   myPhotoState,
   pendingPhotoCount,
@@ -134,9 +138,26 @@ describe.skipIf(!hasInfra)("avatars (integration)", () => {
     expect(session.user.photoId).toBeNull();
   });
 
+  function scanned(photoId: string, verdict: "clean" | "hit" | "failed", findings: string[] = []) {
+    return deps.transact((tx) =>
+      applyPhotoScan(tx, { photoId, verdict, findings, at: new Date() }),
+    );
+  }
+
   it("GV không duyệt được; từ chối cần lý do và người gửi thấy lý do", async () => {
     const state = await myPhotoState(deps, learner);
     const photoId = state.pending?.id ?? "";
+    expect(state.pending?.checking).toBe(true);
+    // [VI] Đang quét: chưa vào hàng duyệt. / [EN] Being scanned: not in the queue yet.
+    const before = await pendingPhotoQueue(deps, staff);
+    if (!before.ok) throw new Error(before.reason);
+    expect(before.items.map((item) => item.id)).not.toContain(photoId);
+    expect(await scanned(photoId, "hit", ["phone"])).toEqual({
+      applied: true,
+      releasedFileKeys: [],
+    });
+    expect(await scanned(photoId, "clean")).toEqual({ applied: false, releasedFileKeys: [] });
+    expect((await myPhotoState(deps, learner)).pending?.checking).toBe(false);
     expect(await pendingPhotoQueue(deps, teacher)).toEqual({ ok: false, reason: "forbidden" });
     expect(await pendingPhotoCount(deps, teacher)).toBeNull();
     expect(await reviewPhoto(deps, teacher, { photoId, decision: "approve" })).toEqual({
@@ -145,7 +166,12 @@ describe.skipIf(!hasInfra)("avatars (integration)", () => {
     });
     const queue = await pendingPhotoQueue(deps, staff);
     if (!queue.ok) throw new Error(queue.reason);
-    expect(queue.items.map((item) => item.id)).toContain(photoId);
+    const flagged = queue.items.find((item) => item.id === photoId);
+    expect(flagged?.scan).toEqual({ outcome: "hit", findings: ["phone"] });
+    const flaggedAudit = await db.auditLog.findFirst({
+      where: { action: "avatar.flagged", resourceId: photoId },
+    });
+    expect(flaggedAudit?.actorKind).toBe("system");
     expect(await reviewPhoto(deps, staff, { photoId, decision: "reject", reason: "  " })).toEqual({
       ok: false,
       reason: "reason_required",
@@ -196,6 +222,40 @@ describe.skipIf(!hasInfra)("avatars (integration)", () => {
     expect(files.objects.has(old.fileKey)).toBe(false);
     expect((await photoLink(deps, other, one.photoId)).ok).toBe(false);
     expect((await photoLink(deps, other, two.photoId)).ok).toBe(true);
+  });
+
+  it("quét sạch thì tự duyệt và trả file ảnh cũ; ảnh bị thay giữa chừng thì bỏ qua kết quả", async () => {
+    const current = (await myPhotoState(deps, learner)).currentPhotoId ?? "";
+    const oldKey = (await db.profilePhoto.findUniqueOrThrow({ where: { id: current } })).fileKey;
+    const stale = await submitPhoto(deps, learner, { file: PNG });
+    if (!stale.ok) throw new Error(stale.reason);
+    const fresh = await submitPhoto(deps, learner, { file: JPG });
+    if (!fresh.ok) throw new Error(fresh.reason);
+    // [VI] Ảnh đã bị thay: kết quả quét không có tác dụng. / [EN] Replaced photo: the outcome does nothing.
+    expect(await scanned(stale.photoId, "clean")).toEqual({ applied: false, releasedFileKeys: [] });
+    expect(await scanned(fresh.photoId, "clean")).toEqual({
+      applied: true,
+      releasedFileKeys: [oldKey],
+    });
+    const state = await myPhotoState(deps, learner);
+    expect(state.currentPhotoId).toBe(fresh.photoId);
+    expect(state.pending).toBeNull();
+    expect((await photoLink(deps, other, fresh.photoId)).ok).toBe(true);
+    expect((await db.profilePhoto.findUniqueOrThrow({ where: { id: current } })).status).toBe(
+      "REPLACED",
+    );
+    const audit = await db.auditLog.findFirst({
+      where: { action: "avatar.approved", resourceId: fresh.photoId },
+    });
+    expect(audit?.metadata).toMatchObject({ auto: true });
+    const event = await db.outbox.findFirst({
+      where: { type: "profilePhoto.reviewed", aggregateId: fresh.photoId },
+    });
+    expect(event?.payload).toMatchObject({ decision: "approved" });
+    const submitted = await db.outbox.count({
+      where: { type: "profilePhoto.submitted", aggregateId: fresh.photoId },
+    });
+    expect(submitted).toBe(1);
   });
 
   it("admin gửi ảnh thì duyệt luôn; gỡ ảnh", async () => {

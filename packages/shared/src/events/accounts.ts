@@ -19,3 +19,13 @@ export const ProfilePhotoReviewedV1 = z.strictObject({
   userId: Id,
   decision: z.enum(PHOTO_DECISIONS),
 });
+
+/**
+ * [VI] HV/GV vừa gửi ảnh đại diện mới, ảnh cần quét OCR/QR (G5-04). Ảnh admin tự duyệt nên không phát.
+ * [EN] A student/teacher submitted a new avatar that needs an OCR/QR scan (G5-04). Admin photos are auto-approved, so
+ *      they emit nothing.
+ */
+export const ProfilePhotoSubmittedV1 = z.strictObject({
+  photoId: Id,
+  userId: Id,
+});

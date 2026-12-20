@@ -13,6 +13,7 @@ import { getDb, getFileStore, transactionRunner } from "../kernel/runtime";
 import type { ModerationDeps } from "./scan-service";
 
 export { createMemoryFileStore, type FileStore } from "../kernel/file-store";
+export { MODERATION_CONSUMERS, scanProfilePhotoConsumer } from "./consumers";
 export {
   contactKinds,
   judgeScan,
@@ -33,6 +34,7 @@ export {
   scanJob,
   type ModerationDeps,
   type ScanJobView,
+  type ScanRecordResult,
   type ScanRequestInput,
   type ScanSubject,
 } from "./scan-service";

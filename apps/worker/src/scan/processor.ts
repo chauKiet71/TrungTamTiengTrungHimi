@@ -6,6 +6,9 @@
  *      `judgeScan` (which calls `@ttt/contact-guard`), record the outcome. A finished request is skipped. A file missing
  *      from the store or too large is a permanent error (FAILED for human review). File content and extracted text are
  *      never logged.
+ *      G5-04: ghi kết quả có thể thay ảnh đại diện cũ; file cũ xóa sau khi commit (lỗi xóa bỏ qua, file mồ côi vô hại).
+ *      G5-04: recording may replace an old avatar; its file is deleted after commit (delete errors are ignored, an
+ *      orphan file is harmless).
  * @req 6.3.6
  */
 import { performance } from "node:perf_hooks";
@@ -16,6 +19,7 @@ import {
   scanJob,
   type FileStore,
   type ModerationDeps,
+  type ScanRecordResult,
 } from "@ttt/domain/moderation";
 import { UnsupportedFileError } from "./engine";
 import { PermanentScanError } from "./queue";
@@ -23,6 +27,11 @@ import { ScanChildError, type ScanRunner } from "./runner";
 
 /** [VI] File lớn nhất được quét (bằng giới hạn file chat/tài liệu). / [EN] Largest scanned file (the upload cap). */
 export const MAX_SCAN_FILE_BYTES = 25 * 1024 * 1024;
+
+/** [VI] Xóa file đã được giải phóng sau commit. / [EN] Deletes files released by a commit. */
+async function dropReleased(files: FileStore, result: ScanRecordResult): Promise<void> {
+  await Promise.all(result.releasedFileKeys.map((key) => files.delete(key).catch(() => undefined)));
+}
 
 /** [VI] Phụ thuộc của việc quét. / [EN] Scan processing dependencies. */
 export interface ScanProcessorDeps {
@@ -65,11 +74,12 @@ export function createScanProcessor(deps: ScanProcessorDeps) {
       throw error;
     }
     const judged = judgeScan(extract);
-    await recordScanOutcome(deps.moderation, scanId, {
+    const result = await recordScanOutcome(deps.moderation, scanId, {
       ...judged,
       attempts: attempt,
       durationMs: performance.now() - started,
     });
+    await dropReleased(deps.files, result);
   };
 }
 
@@ -78,8 +88,8 @@ export function createScanProcessor(deps: ScanProcessorDeps) {
  *      hidden for human review).
  * @req 6.3.6
  */
-export function createScanExhausted(moderation: ModerationDeps) {
+export function createScanExhausted(moderation: ModerationDeps, files: FileStore) {
   return async (scanId: string, attempts: number): Promise<void> => {
-    await recordScanFailure(moderation, scanId, { attempts });
+    await dropReleased(files, await recordScanFailure(moderation, scanId, { attempts }));
   };
 }

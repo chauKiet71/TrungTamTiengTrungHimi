@@ -8,7 +8,14 @@
  * @req 3A
  * @see ADR-0002
  */
-import type { AccountStatus, ModuleDb, PhotoStatus, Role, SessionEndReason } from "@ttt/db";
+import type {
+  AccountStatus,
+  ModuleDb,
+  PhotoStatus,
+  Role,
+  ScanStatus,
+  SessionEndReason,
+} from "@ttt/db";
 import { TERMS_VERSION } from "./terms";
 import type { SessionRecord } from "./views";
 
@@ -780,6 +787,8 @@ export interface PhotoRow {
   createdAt: Date;
   reviewedAt: Date | null;
   rejectReason: string | null;
+  /** [VI] Kết quả quét (G5-04); null với ảnh admin tự duyệt. / [EN] Scan outcome (G5-04); null for admin photos. */
+  scanStatus: ScanStatus | null;
 }
 
 const PHOTO_SELECT = {
@@ -792,6 +801,7 @@ const PHOTO_SELECT = {
   createdAt: true,
   reviewedAt: true,
   rejectReason: true,
+  scanStatus: true,
 } as const;
 
 /**
@@ -848,9 +858,29 @@ export function insertPhoto(
     status: "PENDING" | "APPROVED";
     reviewedAt?: Date;
     reviewedById?: string;
+    scanStatus?: "PENDING";
   },
 ) {
   return db.profilePhoto.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Ghi kết quả quét vào một ảnh còn chờ và đang quét; trả số dòng đổi (0 khi ảnh đã bị thay, gỡ hoặc đã có kết
+ *      quả). G5-04.
+ * [EN] Stores the scan outcome on a photo that is still pending and scanning; returns the changed count (0 when the
+ *      photo was replaced, removed or already has an outcome). G5-04.
+ * @req 6.1, 6.3.6
+ */
+export async function setPhotoScan(
+  db: AccountsDb,
+  id: string,
+  data: { scanStatus: Exclude<ScanStatus, "PENDING">; scanFindings: string[] },
+): Promise<number> {
+  const { count } = await db.profilePhoto.updateMany({
+    where: { id, status: "PENDING", scanStatus: "PENDING" },
+    data,
+  });
+  return count;
 }
 
 /**
@@ -898,6 +928,8 @@ export interface PendingPhotoRow {
   id: string;
   createdAt: Date;
   sizeBytes: number;
+  scanStatus: ScanStatus | null;
+  scanFindings: string[];
   user: {
     id: string;
     displayName: string;
@@ -908,18 +940,34 @@ export interface PendingPhotoRow {
 }
 
 /**
+ * [VI] Ảnh chờ người duyệt (G5-04): còn PENDING và bộ quét đã phát hiện liên lạc, quét lỗi, hoặc chưa từng quét. Ảnh
+ *      đang quét không vào hàng duyệt.
+ * [EN] Photos awaiting a human (G5-04): still PENDING and the scanner found a contact, failed, or never ran. Photos being
+ *      scanned stay out of the queue.
+ */
+function awaitingReview() {
+  const flagged: ScanStatus[] = ["HIT", "FAILED"];
+  return {
+    status: "PENDING" as const,
+    OR: [{ scanStatus: null }, { scanStatus: { in: flagged } }],
+  };
+}
+
+/**
  * [VI] Hàng chờ duyệt, cũ trước. / [EN] The review queue, oldest first.
  * @req 6.1
  */
 export function pendingPhotos(db: AccountsDb, take: number): Promise<PendingPhotoRow[]> {
   return db.profilePhoto.findMany({
-    where: { status: "PENDING" },
+    where: awaitingReview(),
     orderBy: { createdAt: "asc" },
     take,
     select: {
       id: true,
       createdAt: true,
       sizeBytes: true,
+      scanStatus: true,
+      scanFindings: true,
       user: {
         select: {
           id: true,
@@ -938,5 +986,5 @@ export function pendingPhotos(db: AccountsDb, take: number): Promise<PendingPhot
  * @req 6.1
  */
 export function countPendingPhotos(db: AccountsDb): Promise<number> {
-  return db.profilePhoto.count({ where: { status: "PENDING" } });
+  return db.profilePhoto.count({ where: awaitingReview() });
 }
