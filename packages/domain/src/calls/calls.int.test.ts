@@ -4,13 +4,14 @@
  *      lớp thì không; ngày nghỉ lễ chặn trừ buổi đã dời sang; tối đa 2 lớp gọi cùng lúc; kết thúc phát `call.ended` và
  *      ghi audit; tác vụ đóng phòng hết giờ không đóng trùng. Trong phòng (G4-03) chỉ chủ phòng tắt mic HV, cho hoặc thu
  *      quyền chia sẻ màn hình của HV. Webhook (G4-04) ghi vào/ra không trùng, đóng phòng trống chỉ sau giờ học, và cho
- *      gợi ý điểm danh.
+ *      gợi ý điểm danh. Chat trong phòng (G4-05) che số điện thoại của GV, HV, không che admin.
  * [EN] Video call integration tests (G4-02) against a real Postgres and a fake LiveKit, with the clock set to the
  *      session: no opening outside the window; students cannot open; the teacher opens, class students and the
  *      session's make-up student join, reserved students and outsiders do not; days off block unless the session was
  *      moved onto them; at most 2 classes call at once; ending emits `call.ended` and is audited; the expiry job never
  *      closes twice. In the room (G4-03) only the host mutes students and grants or revokes their screen sharing.
  *      Webhooks (G4-04) log joins and leaves once, close an empty room only after class, and feed attendance hints.
+ *      In-room chat (G4-05) masks teachers' and students' phone numbers, not admins'.
  * @req 4P, S, R, 5, 7, 10, 13
  */
 import { hashPassword } from "@ttt/crypto";
@@ -37,6 +38,7 @@ import {
   muteStudentMicrophone,
   openCall,
   receiveCallWebhook,
+  sendCallChat,
   setStudentScreenShare,
   type CallsDeps,
   type MemoryCallMedia,
@@ -427,6 +429,48 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
     await db.callParticipantLog.deleteMany({ where: { webhookId: { startsWith: `wh-${run}` } } });
   });
 
+  it("chat trong phòng che liên lạc / in-room chat masks contacts", async () => {
+    const said = "Gọi cô số 0912345678 nhé";
+    const sent = await sendCallChat(deps, learner, { sessionId, text: `  ${said}  ` });
+    expect(sent).toMatchObject({
+      ok: true,
+      masked: true,
+      message: { userId: learner.user.id, host: false, text: "Gọi cô số 091********78 nhé" },
+    });
+    expect(media.calls.at(-1)).toMatchObject({
+      op: "data",
+      roomName: `buoi-${sessionId}`,
+      topic: "chat",
+      payload: { text: "Gọi cô số 091********78 nhé" },
+    });
+    expect(await sendCallChat(deps, teacher, { sessionId, text: said })).toMatchObject({
+      ok: true,
+      masked: true,
+      message: { host: true },
+    });
+    // [VI] Admin không bị che (mục 6.1). / [EN] Admins are not masked (section 6.1).
+    expect(await sendCallChat(deps, staff, { sessionId, text: said })).toMatchObject({
+      ok: true,
+      masked: false,
+      message: { text: said },
+    });
+    expect(await sendCallChat(deps, learner, { sessionId, text: "   " })).toEqual({
+      ok: false,
+      reason: "empty_message",
+    });
+    expect(await sendCallChat(deps, learner, { sessionId, text: "a".repeat(501) })).toEqual({
+      ok: false,
+      reason: "message_too_long",
+    });
+    for (const other of [outsider, reserved]) {
+      expect(await sendCallChat(deps, other, { sessionId, text: "chào" })).toEqual({
+        ok: false,
+        reason: "not_found",
+      });
+    }
+    expect(media.calls.filter((call) => call.op === "data")).toHaveLength(3);
+  });
+
   it("kết thúc phát call.ended và ghi audit / ending emits call.ended", async () => {
     expect(await endCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "forbidden" });
     const room = await db.callRoom.findUniqueOrThrow({ where: { sessionId } });
@@ -453,6 +497,10 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
       participantCount: 1,
     });
     expect(await joinCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "not_open" });
+    expect(await sendCallChat(deps, learner, { sessionId, text: "chào" })).toEqual({
+      ok: false,
+      reason: "not_open",
+    });
     expect(await endCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "not_open" });
     // [VI] Mở lại trong khung giờ dùng lại phòng cũ. / [EN] Reopening within the window reuses the room.
     expect(await openCall(deps, staff, { sessionId })).toMatchObject({ ok: true, reopened: true });

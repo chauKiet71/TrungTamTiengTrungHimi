@@ -38,6 +38,8 @@ export {
   type PresenceSummary,
 } from "./rules";
 export {
+  CALL_CHAT_MAX_LENGTH,
+  CALL_CHAT_TOPIC,
   callAttendanceHints,
   callPanel,
   closeExpiredCalls,
@@ -46,9 +48,11 @@ export {
   muteStudentMicrophone,
   openCall,
   receiveCallWebhook,
+  sendCallChat,
   setStudentScreenShare,
   type CallAttendanceHint,
   type CallAttendanceHints,
+  type CallChatMessage,
   type CallFailure,
   type CallFailureReason,
   type CallPanel,
@@ -60,6 +64,7 @@ export {
   type MuteResult,
   type OpenCallResult,
   type ScreenShareResult,
+  type SendCallChatResult,
 } from "./service";
 
 let media: CallMedia | undefined;

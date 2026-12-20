@@ -6,12 +6,13 @@
  * @req 4P
  */
 "use client";
+import { CallChat } from "./call-chat";
 import { CallRoom } from "./call-room";
 import { HostPanel } from "./host-panel";
 
 /**
- * [VI] Phòng học theo vai trò: chủ phòng có thêm bảng điều khiển HV. / [EN] The classroom by role: hosts also get the
- *      student control panel.
+ * [VI] Phòng học theo vai trò: ai cũng có chat; chủ phòng có thêm bảng điều khiển HV. / [EN] The classroom by role:
+ *      everyone gets the chat; hosts also get the student control panel.
  * @req 4P
  */
 export function CallScreen({
@@ -41,6 +42,7 @@ export function CallScreen({
             )
           : undefined
       }
+      chat={(room) => <CallChat room={room} sessionId={sessionId} />}
     />
   );
 }

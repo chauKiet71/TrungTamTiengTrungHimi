@@ -1,10 +1,10 @@
 /**
  * [VI] Server action cho gọi video lớp (4P, G4-02..05): mở phòng, xin vé vào phòng, kết thúc, chủ phòng tắt mic HV và
- *      cho/thu quyền chia sẻ màn hình (G4-03). Mọi kiểm tra thật (khung
+ *      cho/thu quyền chia sẻ màn hình (G4-03), gửi chat trong phòng (G4-05). Mọi kiểm tra thật (khung
  *      giờ, thành viên lớp, ngày nghỉ, giới hạn 2 lớp) nằm trong module calls; ở đây chỉ gọi service và đổi kết quả cho
  *      trình duyệt. Token chỉ trả cho đúng người vừa được kiểm.
  * [EN] Server actions for class video calls (4P, G4-02..05): open the room, ask for a join ticket, end the call, and
- *      the host muting students or granting/revoking screen sharing (G4-03). Every
+ *      the host muting students or granting/revoking screen sharing (G4-03), in-room chat (G4-05). Every
  *      real check (window, class membership, days off, the 2-class limit) lives in the calls module; this file calls the
  *      service and shapes the result for the browser. Tokens only go to the person just checked.
  * @req 4P, 7
@@ -16,7 +16,9 @@ import {
   joinCall,
   muteStudentMicrophone,
   openCall,
+  sendCallChat,
   setStudentScreenShare,
+  type CallChatMessage,
 } from "@ttt/domain/calls";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -165,6 +167,29 @@ export async function screenShareAction(
       : { ok: false, reason: result.reason };
   } catch (error) {
     logFailure("share", error);
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+/** [VI] Kết quả gửi chat. / [EN] Outcome of sending chat. */
+export type SendChatReply =
+  | { ok: true; masked: boolean; message: CallChatMessage }
+  | { ok: false; reason: CallFailureReason };
+
+/**
+ * [VI] Gửi một tin chat trong phòng; máy chủ che liên lạc rồi phát cho cả phòng.
+ * [EN] Sends one chat message; the server masks contacts, then broadcasts to the room.
+ * @req 4P, 6
+ */
+export async function sendCallChatAction(sessionId: string, text: string): Promise<SendChatReply> {
+  const session = await requireSession();
+  try {
+    const result = await sendCallChat(callsRuntime(), session, { sessionId, text });
+    return result.ok
+      ? { ok: true, masked: result.masked, message: result.message }
+      : { ok: false, reason: result.reason };
+  } catch (error) {
+    logFailure("chat", error);
     return { ok: false, reason: "unavailable" };
   }
 }

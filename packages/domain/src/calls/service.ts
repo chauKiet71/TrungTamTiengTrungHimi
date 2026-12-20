@@ -11,6 +11,8 @@
  *      - Webhook LiveKit (G4-04): ghi nhật ký vào/ra (gửi lại không ghi trùng). Phòng trống sau giờ học thì đóng luôn;
  *        trước giờ kết thúc thì để mở (LiveKit tự tạo lại phòng khi có người vào). Từ nhật ký tính gợi ý điểm danh cho
  *        Giáo vụ đối chiếu, không tự ghi điểm danh.
+ *      - Chat trong phòng (G4-05): tin đi qua máy chủ, che thông tin liên lạc bằng `maskContacts` (admin không bị che)
+ *        rồi mới phát cho cả phòng; trình duyệt không tự gửi dữ liệu được (token tắt `canPublishData`).
  *      Mở, kết thúc, tắt mic, đổi quyền chia sẻ đều ghi audit.
  * [EN] Class video calls (4P, S, R, 5, G4-02):
  *      - Opening: owners, staff and the class's teacher (or the session's teacher), only within the session window
@@ -25,11 +27,15 @@
  *      - LiveKit webhooks (G4-04): log joins and leaves (resends never log twice). A room that empties after the class
  *        ends is closed; before that it stays open (LiveKit recreates the room when someone joins). The log yields
  *        attendance hints for staff to compare; attendance is never written from it.
+ *      - In-room chat (G4-05): messages go through the server, contacts are masked with `maskContacts` (admins are not
+ *        masked), then broadcast to the room; browsers cannot publish data themselves (`canPublishData` is off).
  *      Opening, ending, muting and sharing changes are audited.
  * @req 4P, S, R, 5, 7, 10
  * @see ADR-0002
  */
+import { randomUUID } from "node:crypto";
 import { recordAudit } from "@ttt/audit";
+import { maskContacts } from "@ttt/contact-guard";
 import { can, type Actor } from "@ttt/policy";
 import type { Role } from "@ttt/shared";
 import { toActor, type SessionView } from "../accounts";
@@ -73,7 +79,14 @@ export interface CallsDeps {
 
 /** [VI] Lý do thất bại. / [EN] Failure reasons. */
 export type CallFailureReason =
-  "not_found" | "forbidden" | "busy" | "not_open" | "not_student" | CallBlock;
+  | "not_found"
+  | "forbidden"
+  | "busy"
+  | "not_open"
+  | "not_student"
+  | "empty_message"
+  | "message_too_long"
+  | CallBlock;
 
 /** [VI] Một thất bại. / [EN] A failure. */
 export interface CallFailure {
@@ -659,4 +672,65 @@ export async function callAttendanceHints(
     });
   }
   return { openedAt: room.openedAt, students };
+}
+
+// ───────────── Chat trong phòng / In-room chat ─────────────
+
+/** [VI] Chủ đề dữ liệu LiveKit của chat. / [EN] The LiveKit data topic for chat. */
+export const CALL_CHAT_TOPIC = "chat";
+
+/** [VI] Tin chat dài tối đa. / [EN] Longest chat message. */
+export const CALL_CHAT_MAX_LENGTH = 500;
+
+/** [VI] Một tin chat đã che, phát cho cả phòng. / [EN] One masked chat message, broadcast to the room. */
+export interface CallChatMessage {
+  id: string;
+  userId: string;
+  name: string;
+  host: boolean;
+  text: string;
+  at: string;
+}
+
+/** [VI] Kết quả gửi chat. / [EN] Outcome of sending a chat message. */
+export type SendCallChatResult =
+  { ok: true; masked: boolean; message: CallChatMessage } | CallFailure;
+
+/**
+ * [VI] Gửi một tin chat trong phòng gọi: chỉ người vào được phòng, khi phòng đang mở. Tin của GV, HV bị che thông tin
+ *      liên lạc (mục 6.1) cả ở nội dung và tên hiện; admin không bị che. `masked` để báo người gửi. Tin không lưu: chat
+ *      trong phòng chỉ sống trong buổi học.
+ * [EN] Sends one chat message in the call: only people who may join, while the room is open. Teachers' and students'
+ *      messages have contacts masked (section 6.1) in both text and display name; admins are not masked. `masked` lets
+ *      the sender know. Messages are not stored: in-room chat lives only for the session.
+ * @req 4P, 6, 7
+ */
+export async function sendCallChat(
+  deps: CallsDeps,
+  session: SessionView,
+  input: { sessionId: string; text: string },
+): Promise<SendCallChatResult> {
+  const text = input.text.trim();
+  if (text.length === 0) return fail("empty_message");
+  if (text.length > CALL_CHAT_MAX_LENGTH) return fail("message_too_long");
+  const ctx = await contextOf(deps, input.sessionId);
+  if (!ctx) return fail("not_found");
+  const seat = await seatOf(deps, session, ctx.row);
+  const role = callRoleOf(seat);
+  if (!role) return fail("not_found");
+  if (ctx.block) return fail(ctx.block);
+  if (!can(seat.actor, "call.join", policyContext(seat, ctx)).allowed) return fail("forbidden");
+  const room = await repo.findRoomBySession(deps.db, ctx.row.id);
+  if (!room || !roomIsLive(room, deps.now())) return fail("not_open");
+  const body = seat.isAdmin ? { text, masked: false } : maskContacts(text);
+  const message: CallChatMessage = {
+    id: randomUUID(),
+    userId: seat.userId,
+    name: seat.isAdmin ? seat.name : maskContacts(seat.name).text,
+    host: role === "host",
+    text: body.text,
+    at: deps.now().toISOString(),
+  };
+  await deps.media.sendData(room.roomName, CALL_CHAT_TOPIC, message);
+  return { ok: true, masked: body.masked, message };
 }

@@ -15,6 +15,8 @@ export type CallFailureReason =
   | "busy"
   | "not_open"
   | "not_student"
+  | "empty_message"
+  | "message_too_long"
   | "session_cancelled"
   | "class_closed"
   | "holiday"
@@ -54,6 +56,10 @@ export function callBlockLine(
       return "Đang có 2 lớp học trực tuyến cùng lúc, chưa mở thêm được. Thử lại sau ít phút.";
     case "not_open":
       return "Giáo viên chưa mở phòng học.";
+    case "empty_message":
+      return "Tin nhắn trống.";
+    case "message_too_long":
+      return "Tin nhắn dài quá 500 ký tự, chia nhỏ ra rồi gửi lại.";
     case "not_student":
       return "Chỉ điều khiển được học viên của buổi này.";
     case "forbidden":
