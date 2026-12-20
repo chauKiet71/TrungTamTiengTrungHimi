@@ -9,6 +9,7 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
+import type { ChineseLevel as CourseLevel } from "@ttt/db";
 import type { ClassData, ClassStatusId, LeftReasonId, SlotData } from "./rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
@@ -460,6 +461,24 @@ export function openClassesWithSeats(db: ClassesDb, exceptClassId: string | null
     select: MOVE_TARGET_SELECT,
     orderBy: [{ startsOn: "asc" }, { name: "asc" }],
     take: 200,
+  });
+}
+
+/**
+ * [VI] G2B-03: lớp đang tuyển/đang học còn chỗ, chưa kết thúc, có khóa đúng trình độ, kèm lịch tuần (tối đa 20).
+ * [EN] G2B-03: open classes with seats, not yet over, whose course has the level, with weekly slots (at most 20).
+ */
+export function openClassesForLevel(db: ClassesDb, level: CourseLevel, today: Date) {
+  return db.class.findMany({
+    where: {
+      status: { in: ["RECRUITING", "ACTIVE"] },
+      enrolledCount: { lt: db.class.fields.maxStudents },
+      endsOn: { gte: today },
+      course: { level },
+    },
+    select: { ...MOVE_TARGET_SELECT, slots: { select: SLOT_SELECT, orderBy: SLOT_ORDER } },
+    orderBy: [{ status: "asc" }, { startsOn: "asc" }, { name: "asc" }],
+    take: 20,
   });
 }
 

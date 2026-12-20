@@ -10,6 +10,9 @@ import {
   LEAD_LIMITS,
   type AppointmentFieldIssue,
   type AppointmentInput,
+  PLACEMENT_LIMITS,
+  type PlacementFieldIssue,
+  type PlacementInput,
   type LeadFieldIssue,
   type LeadInput,
   type LeadStatusId,
@@ -92,6 +95,9 @@ export const LEADS_DONE: Record<string, string> = {
     "Đã đặt lịch hẹn và chuyển lead sang “Hẹn test/học thử”. Người được giao sẽ được nhắc đúng giờ.",
   "hen-xong": "Đã ghi lịch hẹn là xong và ghi lần liên hệ.",
   "hen-huy": "Đã hủy lịch hẹn.",
+  "da-test": "Đã ghi kết quả test xếp lớp. Xem lớp gợi ý bên dưới.",
+  "da-test-chuyen":
+    "Đã ghi kết quả test và chuyển lead sang “Đã test/học thử”. Xem lớp gợi ý bên dưới.",
 };
 
 const FIELD_LABEL: Record<keyof LeadInput, string> = {
@@ -328,4 +334,56 @@ export function noticeForAppointmentClose(reason: AppointmentCloseFailureKey): N
 export function nextHourSlot(now: Date): { day: string; time: string } {
   const next = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000 + 3_600_000);
   return { day: vnDay(next), time: vnClock(next) };
+}
+
+/**
+ * [VI] Câu lỗi dưới một ô của form test xếp lớp (G2B-03). / [EN] The error under one placement field (G2B-03).
+ * @req Q, 10
+ */
+export function placementFieldError(
+  field: keyof PlacementInput,
+  issue: PlacementFieldIssue,
+): string {
+  switch (issue) {
+    case "no_score":
+      return "Nhập điểm ít nhất một kỹ năng.";
+    case "invalid":
+      if (field === "level") return "Trình độ không hợp lệ.";
+      return "Điểm là số nguyên từ 0 đến 100.";
+    case "range":
+      return `Điểm tối đa ${String(PLACEMENT_LIMITS.scoreMax)}.`;
+    case "required":
+      return "Chọn trình độ đề xuất.";
+    case "too_long":
+      return `Ghi chú tối đa ${String(PLACEMENT_LIMITS.noteMax)} ký tự.`;
+  }
+}
+
+/** [VI] Lý do ghi kết quả test thất bại. / [EN] Placement failure reasons. */
+export type PlacementFailureKey = "forbidden" | "not_found" | "locked" | "invalid" | "unavailable";
+
+/**
+ * [VI] Lời báo khi ghi kết quả test không được. / [EN] The notice for a failed placement save.
+ * @req Q, 10
+ */
+export function noticeForPlacement(reason: PlacementFailureKey): Notice {
+  switch (reason) {
+    case "invalid":
+      return { tone: "warning", title: "Còn ô cần sửa, xem dòng đỏ bên dưới." };
+    case "locked":
+      return { tone: "info", title: "Lead đã đăng ký học, không ghi thêm kết quả test." };
+    case "forbidden":
+    case "not_found":
+      return { tone: "danger", title: "Không tìm thấy lead hoặc bạn không có quyền." };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa lưu được, bạn thử lại sau ít phút nhé." };
+  }
+}
+
+/**
+ * [VI] Số chỗ còn lại dạng "Còn 3 chỗ". / [EN] Seats left as "Còn 3 chỗ".
+ * @req Q
+ */
+export function seatsText(seatsLeft: number): string {
+  return seatsLeft === 1 ? "Còn 1 chỗ cuối" : `Còn ${String(seatsLeft)} chỗ`;
 }

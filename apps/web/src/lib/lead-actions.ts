@@ -1,10 +1,11 @@
 /**
  * [VI] Server action của trang Tuyển sinh (mục Q, G2B-01, G2B-02): thêm/sửa lead (trùng SĐT/email thì trả cảnh báo,
- *      bấm "Vẫn lưu" gửi `allowDuplicate`), đổi trạng thái, đặt và đóng lịch hẹn. Mọi kiểm tra thật (quyền, dữ liệu, trạng thái) nằm trong module leads;
+ *      bấm "Vẫn lưu" gửi `allowDuplicate`), đổi trạng thái, đặt và đóng lịch hẹn, ghi kết quả test xếp lớp. Mọi kiểm tra thật (quyền, dữ liệu, trạng thái) nằm trong module leads;
  *      ở đây chỉ đọc form, gọi service rồi chuyển trang kèm `xong=...`. Lỗi hệ thống chỉ ghi thông điệp lỗi, không ghi
  *      họ tên, SĐT hay ghi chú.
  * [EN] Server actions of the Enrolment pages (section Q, G2B-01): create/edit a lead (a duplicate phone/email returns
- *      a warning; "Save anyway" sends `allowDuplicate`), change the status, book and close appointments. Every real check (permission, data, status)
+ *      a warning; "Save anyway" sends `allowDuplicate`), change the status, book and close appointments, record
+ *      placement test results. Every real check (permission, data, status)
  *      lives in the leads module; this file reads the form, calls the service, then redirects with `xong=...`. System
  *      errors log only the error message, never names, phones or notes.
  * @req Q
@@ -16,11 +17,14 @@ import {
   closeAppointment,
   createLead,
   leadsRuntime,
+  recordPlacementTest,
   updateLead,
   type AppointmentFieldIssue,
   type AppointmentInput,
   type LeadFieldIssue,
   type LeadInput,
+  type PlacementFieldIssue,
+  type PlacementInput,
 } from "@ttt/domain/leads";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -31,6 +35,7 @@ import {
   type AppointmentFailureKey,
   type LeadSaveFailureKey,
   type LeadStatusFailureKey,
+  type PlacementFailureKey,
 } from "./lead-messages";
 import { requireSession } from "./session";
 
@@ -207,4 +212,47 @@ export async function closeAppointmentAction(
   }
   revalidatePath(LEADS_PAGE, "layout");
   redirect(leadHref(leadId, outcome === "DONE" ? "hen-xong" : "hen-huy"));
+}
+
+/** [VI] Trạng thái form ghi kết quả test. / [EN] Placement form state. */
+export interface PlacementFormState {
+  attempt: number;
+  failure?: PlacementFailureKey;
+  errors?: Partial<Record<keyof PlacementInput, PlacementFieldIssue>>;
+}
+
+/**
+ * [VI] Ghi kết quả test xếp lớp (G2B-03). Xong thì về trang lead, phần lớp gợi ý hiện theo kết quả mới.
+ * [EN] Records a placement result (G2B-03). Then returns to the lead page, where suggestions follow the new result.
+ * @req Q
+ */
+export async function recordPlacementAction(
+  previous: PlacementFormState,
+  form: FormData,
+): Promise<PlacementFormState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const leadId = field(form, "leadId");
+  let moved = false;
+  try {
+    const result = await recordPlacementTest(leadsRuntime(), session, leadId, {
+      listening: field(form, "listening"),
+      speaking: field(form, "speaking"),
+      reading: field(form, "reading"),
+      writing: field(form, "writing"),
+      level: field(form, "level"),
+      note: field(form, "note"),
+    });
+    if (!result.ok) {
+      if (result.reason === "invalid")
+        return { attempt, failure: "invalid", errors: result.errors };
+      return { attempt, failure: result.reason };
+    }
+    moved = result.movedTo !== null;
+  } catch (error) {
+    logFailure("placement", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(LEADS_PAGE, "layout");
+  redirect(`${leadHref(leadId, moved ? "da-test-chuyen" : "da-test")}#lop-goi-y`);
 }

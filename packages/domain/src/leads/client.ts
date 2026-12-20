@@ -17,6 +17,21 @@ export {
   type AppointmentStatusId,
 } from "./appointment-rules";
 export {
+  averageScore,
+  LEVEL_BANDS,
+  PLACEMENT_LEVEL_LABEL,
+  PLACEMENT_LEVELS,
+  PLACEMENT_LIMITS,
+  PLACEMENT_SKILL_LABEL,
+  PLACEMENT_SKILLS,
+  suggestLevel,
+  type PlacementFieldIssue,
+  type PlacementInput,
+  type PlacementLevelId,
+  type PlacementScores,
+  type PlacementSkillId,
+} from "./placement-rules";
+export {
   LEAD_CONSENT_LABEL,
   LEAD_CONSENT_METHODS,
   LEAD_LIMITS,

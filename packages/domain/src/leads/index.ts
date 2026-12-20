@@ -26,6 +26,14 @@ export {
   type BookAppointmentResult,
   type CloseAppointmentResult,
 } from "./appointment-service";
+export { parsePlacementInput, statusAfterTest } from "./placement-rules";
+export {
+  placementOverview,
+  recordPlacementTest,
+  type PlacementOverview,
+  type PlacementView,
+  type RecordPlacementResult,
+} from "./placement-service";
 export {
   foldText,
   matchChoice,

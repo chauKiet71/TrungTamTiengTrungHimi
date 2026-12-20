@@ -17,6 +17,7 @@ import {
   leadAssignees,
   leadDetail,
   leadsRuntime,
+  placementOverview,
   type LeadDetailView,
 } from "@ttt/domain/leads";
 import { Badge, NoticeBox } from "@ttt/ui";
@@ -27,6 +28,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { LeadAppointments } from "@/components/leads/lead-appointments";
 import { LeadForm } from "@/components/leads/lead-form";
+import { LeadPlacement } from "@/components/leads/lead-placement";
 import { LeadStatusForm } from "@/components/leads/lead-status-form";
 import {
   LEADS_DONE,
@@ -73,12 +75,13 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const deps = leadsRuntime();
-  const [result, assignees, appointments] = await Promise.all([
+  const [result, assignees, appointments, placement] = await Promise.all([
     leadDetail(deps, session, id),
     leadAssignees(deps, session),
     leadAppointments(deps, session, id),
+    placementOverview(deps, session, id),
   ]);
-  if (!result.ok || !assignees || !appointments) notFound();
+  if (!result.ok || !assignees || !appointments || !placement) notFound();
   const { lead } = result;
   const done = LEADS_DONE[first(query.xong) ?? ""];
 
@@ -167,6 +170,26 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
           selfId={session.user.id}
           slot={nextHourSlot(new Date())}
           canBook={lead.editable}
+        />
+      </section>
+
+      {/* [VI] G2B-03: test xếp lớp và lớp gợi ý. / [EN] G2B-03: placement test and class suggestions. */}
+      <section
+        aria-labelledby="lead-placement"
+        className="mt-6 rounded-card border border-line bg-surface p-5 shadow-card"
+      >
+        <h2 id="lead-placement" className="font-heading text-xl">
+          Test xếp lớp
+        </h2>
+        <p className="mt-1 mb-4 text-sm text-muted">
+          Ghi điểm từng kỹ năng để có trình độ đề xuất và các lớp phù hợp còn chỗ.
+        </p>
+        <LeadPlacement
+          leadId={lead.id}
+          need={lead.need}
+          tests={placement.tests}
+          classes={placement.classes}
+          canRecord={lead.editable}
         />
       </section>
 

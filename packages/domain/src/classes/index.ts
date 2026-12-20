@@ -73,6 +73,8 @@ export {
   type TeacherHistoryEntry,
 } from "./service";
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
+// [VI] G2B-03: gợi ý lớp theo trình độ cho test xếp lớp. / [EN] G2B-03: level-based class suggestions.
+export { classesForLevel, type LevelClassSuggestion } from "./placement-service";
 export {
   activeClassCount,
   announceReservation,

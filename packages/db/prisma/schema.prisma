@@ -1696,6 +1696,7 @@ model Lead {
   createdAt     DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
   appointments  LeadAppointment[]
+  placements    PlacementTest[]
 
   @@index([status, lastContactAt])
   @@index([assigneeId, status])
@@ -1738,4 +1739,26 @@ model LeadAppointment {
   @@index([status, at])
   @@index([assigneeId, status, at])
   @@index([leadId, at])
+}
+
+/// [VI] Kết quả test xếp lớp của một lead (mục Q, G2B-03): điểm từng kỹ năng 0–100 (bỏ trống kỹ năng không test, cần ít
+///      nhất một), trình độ đề xuất do người test chốt (hệ thống gợi ý theo điểm). Xóa theo lead.
+/// [EN] A lead's placement test result (section Q, G2B-03): per-skill scores 0–100 (untested skills left empty, at least
+///      one required) and the recommended level the tester settles on (the system suggests one from the scores).
+///      Deleted with its lead.
+model PlacementTest {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  leadId           String       @db.Uuid
+  lead             Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  listening        Int?         @db.SmallInt
+  speaking         Int?         @db.SmallInt
+  reading          Int?         @db.SmallInt
+  writing          Int?         @db.SmallInt
+  recommendedLevel ChineseLevel
+  note             String?      @db.VarChar(500)
+  testedAt         DateTime     @db.Timestamptz(3)
+  testerId         String       @db.Uuid
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([leadId, testedAt])
 }

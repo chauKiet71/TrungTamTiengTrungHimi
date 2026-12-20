@@ -101,6 +101,7 @@ export const modelOwner = {
   ImportItem: "imports",
   Lead: "leads",
   LeadAppointment: "leads",
+  PlacementTest: "leads",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

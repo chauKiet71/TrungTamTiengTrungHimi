@@ -7,6 +7,7 @@
  */
 import type { ModuleDb } from "../kernel/runtime";
 import type { AppointmentKindId, AppointmentStatusId } from "./appointment-rules";
+import type { PlacementLevelId } from "./placement-rules";
 import type {
   LeadConsentMethodId,
   LeadLostReasonId,
@@ -399,4 +400,65 @@ export async function claimReminder(db: LeadsDb, id: string, at: Date): Promise<
     data: { remindedAt: at },
   });
   return result.count === 1;
+}
+
+/** [VI] Một kết quả test xếp lớp. / [EN] One placement test result. */
+export interface PlacementRow {
+  id: string;
+  listening: number | null;
+  speaking: number | null;
+  reading: number | null;
+  writing: number | null;
+  recommendedLevel: PlacementLevelId;
+  note: string | null;
+  testedAt: Date;
+  testerId: string;
+}
+
+/**
+ * [VI] Ghi một kết quả test xếp lớp (G2B-03). / [EN] Inserts a placement test result (G2B-03).
+ * @req Q
+ */
+export async function insertPlacement(
+  db: LeadsDb,
+  data: {
+    leadId: string;
+    listening: number | null;
+    speaking: number | null;
+    reading: number | null;
+    writing: number | null;
+    recommendedLevel: PlacementLevelId;
+    note: string | null;
+    testedAt: Date;
+    testerId: string;
+  },
+): Promise<{ id: string }> {
+  return db.placementTest.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Các lần test của một lead, mới nhất trước. / [EN] A lead's tests, newest first.
+ * @req Q
+ */
+export async function placementsOfLead(
+  db: LeadsDb,
+  leadId: string,
+  take: number,
+): Promise<PlacementRow[]> {
+  return db.placementTest.findMany({
+    where: { leadId },
+    select: {
+      id: true,
+      listening: true,
+      speaking: true,
+      reading: true,
+      writing: true,
+      recommendedLevel: true,
+      note: true,
+      testedAt: true,
+      testerId: true,
+    },
+    orderBy: { testedAt: "desc" },
+    take,
+  });
 }
