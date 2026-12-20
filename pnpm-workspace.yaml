@@ -52,6 +52,10 @@ catalog:
   "@tesseract.js-data/chi_sim": ^1.0.0
   sharp: ^0.35.6
   jsqr: ^1.4.0
+  # [VI] Bộ quét file (G5-03): unpdf đọc chữ và ảnh trong PDF (pdfjs không cần canvas), fflate giải nén Word/Excel.
+  # [EN] File scanner (G5-03): unpdf reads PDF text and images (pdfjs without canvas), fflate unzips Word/Excel.
+  unpdf: ^3.1.0
+  fflate: ^0.8.4
   server-only: ^0.0.1
   simple-git-hooks: ^2.14.0
   tailwindcss: 4.3.5

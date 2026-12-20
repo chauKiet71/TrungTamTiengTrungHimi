@@ -10,6 +10,7 @@
  * @req 6.3.6
  */
 import type { ScanExtract, ScanPart } from "@ttt/domain/moderation";
+import { createOfficeExtractor, createPdfExtractor, DOCUMENT_TYPES } from "./documents";
 import { createImageExtractor, IMAGE_TYPES } from "./image";
 import type { OcrEngine } from "./ocr";
 import { UnsupportedFileError, type Extractor, type ScanInput } from "./types";
@@ -30,8 +31,9 @@ const plainText: Extractor = (input) =>
   });
 
 /**
- * [VI] Bảng loại file → bộ trích: chữ thường, ảnh (OCR + QR, G5-02). G5-03 thêm PDF/Word/Excel.
- * [EN] File type → extractor table: plain text, images (OCR + QR, G5-02). G5-03 adds PDF/Word/Excel.
+ * [VI] Bảng loại file → bộ trích: chữ thường, ảnh (OCR + QR, G5-02), PDF/Word/Excel (G5-03, ảnh nhúng cũng được OCR).
+ * [EN] File type → extractor table: plain text, images (OCR + QR, G5-02), PDF/Word/Excel (G5-03, embedded images are
+ *      OCR'd too).
  * @req 6.3.6
  */
 export function createExtractors(ocr: OcrEngine): Readonly<Record<string, Extractor>> {
@@ -39,6 +41,9 @@ export function createExtractors(ocr: OcrEngine): Readonly<Record<string, Extrac
   return {
     "text/plain": plainText,
     ...Object.fromEntries(IMAGE_TYPES.map((type) => [type, image])),
+    [DOCUMENT_TYPES.pdf]: createPdfExtractor(image),
+    [DOCUMENT_TYPES.docx]: createOfficeExtractor("docx", image),
+    [DOCUMENT_TYPES.xlsx]: createOfficeExtractor("xlsx", image),
   };
 }
 

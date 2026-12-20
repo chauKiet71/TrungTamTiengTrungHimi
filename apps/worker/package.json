@@ -25,11 +25,13 @@
     "@tesseract.js-data/eng": "catalog:",
     "@tesseract.js-data/vie": "catalog:",
     "bullmq": "catalog:",
+    "fflate": "catalog:",
     "jsqr": "catalog:",
     "pg": "catalog:",
     "redis": "catalog:",
     "sharp": "catalog:",
     "tesseract.js": "catalog:",
+    "unpdf": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
