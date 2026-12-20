@@ -59,6 +59,10 @@ describe("ModuleDb", () => {
     expectTypeOf<ModelsOf<"academic">>().toEqualTypeOf<
       "academicPolicy" | "makeupBooking" | "classTransfer" | "reservation"
     >();
+    // [VI] G2-22: imports giữ lô nhập và từng dòng đã nhập. / [EN] G2-22: imports owns batches and their items.
+    expectTypeOf<ModelsOf<"imports">>().toEqualTypeOf<"importBatch" | "importItem">();
+    // [VI] G2B-01: leads giữ hồ sơ người đang tư vấn. / [EN] G2B-01: leads owns the counselling records.
+    expectTypeOf<ModelsOf<"leads">>().toEqualTypeOf<"lead">();
   });
 
   it("has no raw SQL escape hatch", () => {

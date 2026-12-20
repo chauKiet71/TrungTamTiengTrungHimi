@@ -75,3 +75,19 @@ export function setPrice(
 export function setArchived(db: CoursesDb, id: string, archivedAt: Date | null) {
   return db.course.update({ where: { id }, data: { archivedAt }, select: { id: true } });
 }
+
+/**
+ * [VI] Khóa theo mã (mã đã chuẩn hóa chữ hoa), G2-22 dùng để không nhập trùng. / [EN] A course by its code (G2-22).
+ * @req T
+ */
+export function findCourseByCode(db: CoursesDb, code: string) {
+  return db.course.findUnique({ where: { code }, select: { id: true, archivedAt: true } });
+}
+
+/**
+ * [VI] Xóa khóa học (hủy lô nhập; người gọi kiểm trước không lớp nào dùng). / [EN] Deletes a course (import undo).
+ * @req T
+ */
+export async function deleteCourse(db: CoursesDb, id: string): Promise<void> {
+  await db.course.deleteMany({ where: { id } });
+}

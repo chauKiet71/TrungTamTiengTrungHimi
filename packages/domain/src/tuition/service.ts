@@ -1407,3 +1407,63 @@ export async function studentCharges(
     charges: await chargeViews(deps, await repo.chargesOfStudent(deps.db, studentId)),
   };
 }
+
+// ───────────── G2-22: công nợ đầu kỳ từ file nhập / opening debt from imports ─────────────
+
+/**
+ * [VI] Ghi công nợ đầu kỳ của HV nhập từ file: một khoản thu bằng số còn nợ, một đợt, hạn theo file. Lượt học đi kèm có
+ *      `billing=none` nên tuition không tự thu thêm. Chạy trong transaction của module `imports`.
+ * [EN] Records an imported student's opening debt: one charge for the amount owed, one installment due on the file's
+ *      date. The enrollment has `billing=none`, so tuition never bills it again. Runs inside the `imports` transaction.
+ * @req T, I.2
+ */
+export async function insertOpeningDebt(
+  tx: TxClient,
+  input: {
+    enrollmentId: string;
+    studentId: string;
+    classId: string;
+    amountVnd: number;
+    billedFrom: Date;
+    dueOn: Date;
+    batchId: string;
+    actorUserId: string;
+  },
+): Promise<string> {
+  const charge = await repo.insertCharge(tx, {
+    enrollmentId: input.enrollmentId,
+    studentId: input.studentId,
+    classId: input.classId,
+    listPriceVnd: input.amountVnd,
+    billedFrom: input.billedFrom,
+    plan: [{ seq: 1, amountVnd: input.amountVnd, dueOn: input.dueOn }],
+  });
+  await recordAudit(tx, {
+    actor: { kind: "system", job: "imports.openingDebt" },
+    action: "charge.created",
+    resource: { type: "Charge", id: charge.id },
+    metadata: {
+      enrollmentId: input.enrollmentId,
+      classId: input.classId,
+      studentId: input.studentId,
+      amountVnd: input.amountVnd,
+      installments: 1,
+      importBatchId: input.batchId,
+      byUserId: input.actorUserId,
+    },
+  });
+  return charge.id;
+}
+
+/**
+ * [VI] Hủy lô nhập: xóa khoản thu của lượt học nếu chưa đóng đồng nào. Trả false khi đã có tiền đóng (không hủy được).
+ * [EN] Import undo: deletes the enrollment's charge if nothing was paid. Returns false once money came in.
+ * @req T
+ */
+export async function dropUnpaidCharge(tx: TxClient, enrollmentId: string): Promise<boolean> {
+  const charge = await repo.chargeWithPayments(tx, enrollmentId);
+  if (!charge) return true;
+  if (charge.paidVnd > 0 || charge._count.payments > 0) return false;
+  await repo.deleteCharge(tx, charge.id);
+  return true;
+}

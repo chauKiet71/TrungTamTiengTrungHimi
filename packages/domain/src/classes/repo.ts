@@ -480,3 +480,51 @@ export function activeEnrollmentIn(db: ClassesDb, classId: string, studentId: st
 export function activeEnrollmentCount(db: ClassesDb, studentId: string) {
   return db.enrollment.count({ where: { studentId, status: "ACTIVE" } });
 }
+
+// ───────────── G2-22: nhập Excel / Excel import ─────────────
+
+/**
+ * [VI] Lớp chưa hủy theo tên (không phân biệt hoa thường), lớp mới nhất trước. / [EN] A non-cancelled class by name.
+ * @req T
+ */
+export function classByName(db: ClassesDb, name: string) {
+  return db.class.findFirst({
+    where: { name: { equals: name, mode: "insensitive" }, status: { not: "CANCELLED" } },
+    select: { id: true, status: true, branchId: true },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/** [VI] Số lượt học (mọi trạng thái) của HV. / [EN] A student's enrollments, any status. */
+export function countEnrollmentsOfStudent(db: ClassesDb, studentId: string) {
+  return db.enrollment.count({ where: { studentId } });
+}
+
+/** [VI] Số lượt học (mọi trạng thái) của lớp. / [EN] A class's enrollments, any status. */
+export function countEnrollmentsOfClass(db: ClassesDb, classId: string) {
+  return db.enrollment.count({ where: { classId } });
+}
+
+/** [VI] Số lớp từng giao cho GV. / [EN] Classes ever assigned to a teacher. */
+export function countClassesOfTeacher(db: ClassesDb, teacherId: string) {
+  return db.classTeacher.count({ where: { teacherId } });
+}
+
+/** [VI] Số lớp dùng khóa. / [EN] Classes using a course. */
+export function countClassesOfCourse(db: ClassesDb, courseId: string) {
+  return db.class.count({ where: { courseId } });
+}
+
+/**
+ * [VI] Xóa lớp (phân công GV xóa trước; lịch tuần xóa theo). / [EN] Deletes a class (teacher rows first; slots cascade).
+ * @req T
+ */
+export async function deleteClass(db: ClassesDb, classId: string): Promise<void> {
+  await db.classTeacher.deleteMany({ where: { classId } });
+  await db.class.delete({ where: { id: classId } });
+}
+
+/** [VI] Xóa một lượt học. / [EN] Deletes one enrollment. */
+export async function deleteEnrollment(db: ClassesDb, id: string): Promise<void> {
+  await db.enrollment.delete({ where: { id } });
+}

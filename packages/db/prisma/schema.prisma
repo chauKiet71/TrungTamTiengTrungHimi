@@ -1646,3 +1646,165 @@ model Reservation {
   @@index([status, expiresOn])
   @@index([studentId])
 }
+
+// ───────────── imports: nhập dữ liệu từ Excel (G2-22) ─────────────
+
+/// [VI] Loại dữ liệu nhập. / [EN] What an import batch loads.
+enum ImportKind {
+  STUDENTS
+  TEACHERS
+  COURSES
+  CLASSES
+  ENROLLMENTS
+  LEADS
+}
+
+/// [VI] Trạng thái lô nhập: xem trước, đã nhập, đã hủy. / [EN] Import batch state: preview, committed, undone.
+enum ImportBatchStatus {
+  PREVIEW
+  COMMITTED
+  UNDONE
+}
+
+/// [VI] Gặp dòng trùng (cùng SĐT/email) thì bỏ qua hay cập nhật. / [EN] Skip or update rows that match an existing record.
+enum ImportDuplicateMode {
+  SKIP
+  UPDATE
+}
+
+/// [VI] Một dòng của lô đã tạo mới hay cập nhật bản ghi. / [EN] Whether a batch row created or updated a record.
+enum ImportItemAction {
+  CREATED
+  UPDATED
+}
+
+/// [VI] Một lô nhập từ file Excel (mục I.2, G2-22): file gốc nằm ở kho file (`fileKey`, xóa sau 30 ngày), xem trước
+///      trước khi nhập, nhập thì ghi từng dòng vào ImportItem để hủy lô trong 7 ngày. Mã lô hiển thị NL-000012.
+/// [EN] One Excel import batch (section I.2, G2-22): the original file lives in the file store (`fileKey`, removed after
+///      30 days), is previewed before committing, and each committed row is an ImportItem so the batch can be undone
+///      within 7 days. Shown as NL-000012.
+model ImportBatch {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  number        Int                 @unique @default(autoincrement())
+  kind          ImportKind
+  status        ImportBatchStatus   @default(PREVIEW)
+  duplicateMode ImportDuplicateMode @default(SKIP)
+  fileName      String              @db.VarChar(200)
+  fileKey       String?             @db.VarChar(200)
+  rowCount      Int                 @default(0)
+  createdCount  Int                 @default(0)
+  updatedCount  Int                 @default(0)
+  skippedCount  Int                 @default(0)
+  createdById   String              @db.Uuid
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  committedAt   DateTime?           @db.Timestamptz(3)
+  undoneAt      DateTime?           @db.Timestamptz(3)
+  undoneById    String?             @db.Uuid
+
+  items ImportItem[]
+
+  @@index([status, createdAt])
+  @@index([createdById])
+}
+
+/// [VI] Một bản ghi mà lô nhập đã tạo hoặc cập nhật; `before` giữ giá trị cũ để hủy lô (xóa sau 7 ngày).
+/// [EN] One record a batch created or updated; `before` keeps the old values for undo (cleared after 7 days).
+model ImportItem {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  batchId    String           @db.Uuid
+  rowNo      Int
+  action     ImportItemAction
+  entityType String           @db.VarChar(30)
+  entityId   String           @db.Uuid
+  before     Json?
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, rowNo])
+  @@index([entityType, entityId])
+}
+
+/// [VI] Lead đến từ đâu (mục Q, G2B-01). / [EN] Where a lead came from (section Q, G2B-01).
+enum LeadSource {
+  FACEBOOK
+  ZALO
+  TIKTOK
+  WEBSITE
+  REFERRAL
+  WALK_IN
+  OTHER
+}
+
+/// [VI] Nhu cầu học của lead. / [EN] The lead's learning goal.
+enum LeadNeed {
+  HSK
+  COMMUNICATION
+  STUDY_ABROAD
+  WORK
+  OTHER
+}
+
+/// [VI] Trạng thái tư vấn: Mới → Đã liên hệ → Hẹn test/học thử → Đã test/học thử → Đăng ký / Không đăng ký.
+/// [EN] Counselling state: new → contacted → test/trial booked → tested/tried → enrolled / lost.
+enum LeadStatus {
+  NEW
+  CONTACTED
+  SCHEDULED
+  TRIED
+  ENROLLED
+  LOST
+}
+
+/// [VI] Lý do không đăng ký (cho báo cáo tuyển sinh). / [EN] Why a lead did not enrol (for the enrolment report).
+enum LeadLostReason {
+  PRICE
+  SCHEDULE
+  LOCATION
+  OTHER_CENTER
+  NOT_READY
+  NO_RESPONSE
+  OTHER
+}
+
+/// [VI] Lead đồng ý lưu thông tin bằng cách nào. / [EN] How the lead agreed to have their data kept.
+enum LeadConsentMethod {
+  PHONE
+  IN_PERSON
+  ONLINE_FORM
+  PAPER
+}
+
+/// [VI] Người đang được tư vấn (lead, mục Q, G2B-01). Không có tài khoản. Phải có đồng ý lưu dữ liệu (lúc nào, cách
+///      nào). Lead chưa đăng ký bị xóa sau 12 tháng kể từ lần liên hệ cuối (mục 8.1). Đăng ký thì `studentId` trỏ tới
+///      hồ sơ HV (G2B-05). Mã hiển thị TS-000012.
+/// [EN] A person being counselled (lead, section Q, G2B-01). No account. Data-keeping consent is required (when, how).
+///      Leads that never enrol are deleted 12 months after the last contact (section 8.1). Enrolled leads point to the
+///      student profile through `studentId` (G2B-05). Shown as TS-000012.
+model Lead {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  number        Int               @unique @default(autoincrement())
+  fullName      String            @db.VarChar(80)
+  phone         String?           @db.VarChar(10)
+  email         String?           @db.VarChar(120)
+  birthYear     Int?              @db.SmallInt
+  source        LeadSource
+  need          LeadNeed
+  preferredTime String?           @db.VarChar(120)
+  note          String?           @db.VarChar(1000)
+  status        LeadStatus        @default(NEW)
+  lostReason    LeadLostReason?
+  assigneeId    String?           @db.Uuid
+  consentAt     DateTime          @db.Timestamptz(3)
+  consentMethod LeadConsentMethod
+  lastContactAt DateTime          @db.Timestamptz(3)
+  studentId     String?           @unique @db.Uuid
+  createdById   String            @db.Uuid
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([status, lastContactAt])
+  @@index([assigneeId, status])
+  @@index([phone])
+  @@index([email])
+}

@@ -28,7 +28,7 @@ import {
   listClasses,
   sessionRoster,
 } from "../classes";
-import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
+import { isUniqueViolation, type DbClient, type Transact, type TxClient } from "../kernel/runtime";
 import { vnToday } from "../kernel/vn";
 import {
   classSessions,
@@ -973,4 +973,17 @@ export async function absencesSince(
     statuses,
     ...(input.studentId ? { studentId: input.studentId } : {}),
   });
+}
+
+/**
+ * [VI] HV đã có điểm danh ở lớp này chưa (G2-22: hủy lô nhập chỉ khi lượt học chưa phát sinh gì).
+ * [EN] Whether the student has any attendance in this class (G2-22: an import undo needs untouched enrollments).
+ * @req 3F
+ */
+export async function hasAttendanceInClass(
+  db: DbClient | TxClient,
+  studentId: string,
+  classId: string,
+): Promise<boolean> {
+  return (await repo.countStudentAttendanceInClass(db, studentId, classId)) > 0;
 }

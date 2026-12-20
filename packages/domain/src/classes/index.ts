@@ -129,3 +129,16 @@ export function classesRuntime(): ClassesDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), now: () => new Date() };
 }
+
+// [VI] Nhập lớp và lượt ghi danh từ file Excel (G2-22). / [EN] Class and enrollment import helpers (G2-22).
+export {
+  classByName,
+  courseClassCount,
+  deleteImportedClass,
+  deleteImportedEnrollment,
+  enrollmentRef,
+  importEnrollment,
+  studentEnrollmentCount,
+  teacherClassCount,
+  type ImportEnrollResult,
+} from "./import-service";

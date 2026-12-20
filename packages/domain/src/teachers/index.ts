@@ -89,3 +89,15 @@ export function teachersRuntime(): TeachersDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), files: getFileStore(), now: () => new Date() };
 }
+
+// [VI] Nhập dữ liệu giáo viên từ file Excel (G2-22). / [EN] Teacher import helpers (G2-22).
+export {
+  deleteImportedTeacher,
+  findTeacherByContact,
+  insertImportedTeacher,
+  parseTeacherImport,
+  restoreImportedTeacher,
+  updateImportedTeacher,
+  type TeacherFieldsSnapshot,
+  type TeacherImportInput,
+} from "./import-service";

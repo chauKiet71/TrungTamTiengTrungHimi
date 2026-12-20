@@ -26,6 +26,8 @@ catalog:
   "@types/react-dom": ^19.2.0
   dependency-cruiser: ^18.9.1
   eslint: ^10.17.0
+  # [VI] Đọc file Excel nhập dữ liệu và tạo file mẫu (G2-22). / [EN] Reads Excel import files and builds templates (G2-22).
+  exceljs: ^4.4.0
   eslint-config-next: 16.5.3
   # [VI] Luật hook React cho packages/ui (cùng bản eslint-config-next đang dùng). / [EN] React hooks rules for packages/ui (same version eslint-config-next uses).
   eslint-plugin-react-hooks: ^7.1.1

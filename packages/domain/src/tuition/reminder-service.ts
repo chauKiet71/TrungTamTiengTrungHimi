@@ -90,6 +90,20 @@ export async function runTuitionReminders(
       result.skipped += 1;
       continue;
     }
+    // [VI] G2-11: ma trận mục 7 "tuitionReminder.receive": chỉ HV chủ khoản thu nhận nhắc.
+    // [EN] G2-11: matrix rule, only the student who owns the charge gets the reminder.
+    const recipient = {
+      userId: account.id,
+      grants: [{ role: "STUDENT" as const, branchId: null }],
+      recentTwoFactor: false,
+    };
+    if (
+      !can(recipient, "tuitionReminder.receive", { ownerUserId: student.userId ?? undefined })
+        .allowed
+    ) {
+      result.skipped += 1;
+      continue;
+    }
     const text = reminderText({
       className: classNames.get(row.charge.classId) ?? "của bạn",
       seq: row.seq,

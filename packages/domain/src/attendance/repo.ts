@@ -228,3 +228,16 @@ export function absencesSince(
     take: 500,
   });
 }
+
+/**
+ * [VI] Số dòng điểm danh của một HV trong các buổi của một lớp (hủy lô nhập kiểm tra đã học chưa).
+ * [EN] Counts a student's attendance rows across a class's sessions (import undo checks this).
+ * @req 3F
+ */
+export function countStudentAttendanceInClass(
+  db: AttendanceDb,
+  studentId: string,
+  classId: string,
+) {
+  return db.attendanceRecord.count({ where: { studentId, session: { classId } } });
+}

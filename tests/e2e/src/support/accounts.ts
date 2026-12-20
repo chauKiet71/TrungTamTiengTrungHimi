@@ -223,6 +223,41 @@ export async function deleteTestData(): Promise<number> {
   });
   const userIds = users.map((user) => user.id);
   if (userIds.length === 0) return 0;
+  // [VI] G2-22: tài khoản HV/GV nhập từ Excel không có tiền tố "e2e-"; lấy qua lô nhập do tài khoản e2e tạo rồi dọn
+  //      cùng. Xóa file gốc trong kho và lô nhập (bản ghi của lô xóa theo).
+  // [EN] G2-22: students/teachers imported from Excel lack the "e2e-" prefix; find them through batches created by e2e
+  //      accounts and clean them up too. Delete the stored originals and the batches (items cascade).
+  const batches = await db.importBatch.findMany({
+    where: { createdById: { in: userIds } },
+    select: {
+      id: true,
+      fileKey: true,
+      items: { select: { entityType: true, entityId: true, action: true } },
+    },
+  });
+  const created = batches.flatMap((batch) =>
+    batch.items.filter((item) => item.action === "CREATED"),
+  );
+  const importedOwners = [
+    ...(await db.student.findMany({
+      where: {
+        id: { in: created.filter((i) => i.entityType === "Student").map((i) => i.entityId) },
+      },
+      select: { userId: true },
+    })),
+    ...(await db.teacher.findMany({
+      where: {
+        id: { in: created.filter((i) => i.entityType === "Teacher").map((i) => i.entityId) },
+      },
+      select: { userId: true },
+    })),
+  ];
+  for (const owner of importedOwners) if (owner.userId) userIds.push(owner.userId);
+  await deleteScans(batches.flatMap((batch) => (batch.fileKey ? [batch.fileKey] : [])));
+  await db.importBatch.deleteMany({ where: { id: { in: batches.map((batch) => batch.id) } } });
+  // [VI] G2B-01: lead không có khóa ngoại tới tài khoản nên xóa theo người tạo (kể cả lead nhập từ Excel).
+  // [EN] G2B-01: leads have no foreign key to accounts, so delete them by creator (imported leads included).
+  await db.lead.deleteMany({ where: { createdById: { in: userIds } } });
   const students = await db.student.findMany({
     where: { userId: { in: userIds } },
     select: { id: true },

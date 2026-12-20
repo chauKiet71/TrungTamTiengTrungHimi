@@ -1,0 +1,59 @@
+/**
+ * [VI] Test chữ và hàm thuần của trang "Tuyển sinh" (G2B-01). / [EN] Tests for the Enrolment page copy and helpers.
+ * @req Q, 10
+ */
+import { LEAD_STATUSES } from "@ttt/domain/leads/client";
+import { describe, expect, it } from "vitest";
+import {
+  leadDay,
+  leadFieldError,
+  leadHref,
+  leadsHref,
+  leadWhen,
+  noticeForLeadSave,
+  noticeForLeadStatus,
+  purgeText,
+  statusOfSlug,
+  STATUS_SLUG,
+} from "./lead-messages";
+
+describe("lead messages", () => {
+  it("maps every status slug both ways and ignores unknown slugs", () => {
+    for (const status of LEAD_STATUSES) expect(statusOfSlug(STATUS_SLUG[status])).toBe(status);
+    expect(statusOfSlug("la")).toBeUndefined();
+    expect(statusOfSlug(undefined)).toBeUndefined();
+  });
+
+  it("builds list and detail links", () => {
+    expect(leadsHref({})).toBe("/quan-tri/tuyen-sinh");
+    expect(leadsHref({ status: "SCHEDULED", mine: true, q: "lan", page: 2 })).toBe(
+      "/quan-tri/tuyen-sinh?trang-thai=da-hen&cua-toi=1&q=lan&trang=2",
+    );
+    expect(leadsHref({ page: 1 })).toBe("/quan-tri/tuyen-sinh");
+    expect(leadHref("abc")).toBe("/quan-tri/tuyen-sinh/abc");
+    expect(leadHref("abc", "da-luu")).toBe("/quan-tri/tuyen-sinh/abc?xong=da-luu");
+  });
+
+  it("explains field errors in plain words", () => {
+    expect(leadFieldError("phone", "contact_required")).toContain("số điện thoại hoặc email");
+    expect(leadFieldError("consentMethod", "required")).toContain("đồng ý");
+    expect(leadFieldError("phone", "invalid")).toContain("0912345678");
+    expect(leadFieldError("fullName", "required")).toBe("Chưa điền họ và tên.");
+  });
+
+  it("shows the twin lead on a duplicate and a calm notice on conflicts", () => {
+    const notice = noticeForLeadSave("duplicate", { code: "TS-000004", fullName: "Lan" });
+    expect(notice.title).toContain("TS-000004");
+    expect(notice.body).toContain("Vẫn lưu");
+    expect(noticeForLeadStatus("conflict").tone).toBe("warning");
+    expect(noticeForLeadStatus("reason_required").title).toContain("lý do");
+  });
+
+  it("formats dates in Vietnam time and states the purge date", () => {
+    const late = new Date("2026-12-20T18:30:00Z");
+    expect(leadDay(late)).toBe("21/12/2026");
+    expect(leadWhen(late)).toBe("01:30 · 21/12/2026");
+    expect(purgeText(new Date("2027-12-20T03:00:00Z"))).toContain("20/12/2027");
+    expect(purgeText(null)).toContain("Đã đăng ký");
+  });
+});

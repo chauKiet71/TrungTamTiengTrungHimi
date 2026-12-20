@@ -9,6 +9,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  NoSuchKey,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -23,6 +24,11 @@ export interface FileStore {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** [VI] Xóa một file (dọn khi ghi DB thất bại). / [EN] Deletes one file (cleanup when the DB write fails). */
   delete(key: string): Promise<void>;
+  /**
+   * [VI] Đọc nội dung một file ở máy chủ (G2-22 đọc lại file Excel đã tải lên); không có thì null.
+   * [EN] Reads a file on the server (G2-22 re-reads an uploaded Excel file); null when missing.
+   */
+  get(key: string): Promise<Uint8Array | null>;
   /** [VI] Link tạm để xem file. / [EN] Temporary link for viewing the file. */
   signedUrl(key: string, options: { downloadName: string }): Promise<string>;
 }
@@ -58,6 +64,15 @@ export function createS3FileStore(config: S3Config): FileStore {
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
+    async get(key) {
+      try {
+        const result = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        return result.Body ? await result.Body.transformToByteArray() : null;
+      } catch (error) {
+        if (error instanceof NoSuchKey) return null;
+        throw error;
+      }
+    },
     signedUrl(key, { downloadName }) {
       return getSignedUrl(
         client,
@@ -91,6 +106,9 @@ export function createMemoryFileStore(): MemoryFileStore {
     delete(key) {
       objects.delete(key);
       return Promise.resolve();
+    },
+    get(key) {
+      return Promise.resolve(objects.get(key)?.body ?? null);
     },
     signedUrl(key) {
       return Promise.resolve(`memory://${key}`);

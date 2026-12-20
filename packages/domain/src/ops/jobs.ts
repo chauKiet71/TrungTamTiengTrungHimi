@@ -102,6 +102,20 @@ export const JOBS = {
     schedule: { kind: "interval", minutes: 1 },
     lateAfterMinutes: 30,
   },
+  // [VI] G2-22: dọn lô nhập Excel hằng ngày (lô chỉ xem trước quá 1 ngày, file gốc quá 30 ngày, giá trị cũ quá 7 ngày).
+  // [EN] G2-22: the daily import cleanup (preview-only batches after 1 day, originals after 30 days, old values after 7).
+  "imports-sweep": {
+    label: "Dọn lô nhập Excel",
+    schedule: { kind: "daily", at: "03:50" },
+    lateAfterMinutes: 26 * 60,
+  },
+  // [VI] G2B-01: xóa lead chưa đăng ký quá 12 tháng kể từ lần liên hệ cuối (mục 8.1).
+  // [EN] G2B-01: deletes non-enrolled leads 12 months after their last contact (section 8.1).
+  "leads-sweep": {
+    label: "Xóa lead quá hạn lưu",
+    schedule: { kind: "daily", at: "04:00" },
+    lateAfterMinutes: 26 * 60,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

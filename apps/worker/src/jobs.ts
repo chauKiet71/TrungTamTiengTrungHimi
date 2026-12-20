@@ -55,6 +55,10 @@ export interface EventJobs {
   closeExpiredCalls: () => Promise<{ closed: number }>;
   /** [VI] G4-06: gửi hàng đợi push. / [EN] G4-06: sends the push queue. */
   sendPushes: () => Promise<{ skipped: boolean; sent: number }>;
+  /** [VI] G2-22: một lượt dọn lô nhập Excel. / [EN] G2-22: one import cleanup pass. */
+  sweepImports: () => Promise<{ previews: number; files: number; snapshots: number }>;
+  /** [VI] G2B-01: một lượt xóa lead quá hạn lưu. / [EN] G2B-01: one stale-lead purge. */
+  sweepLeads: () => Promise<{ deleted: number }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -120,5 +124,7 @@ export function createJobWork(
     "academic-sweep": async () => ({ ...(await events.sweepReservations()) }),
     "call-close": async () => ({ ...(await events.closeExpiredCalls()) }),
     "push-send": async () => ({ ...(await events.sendPushes()) }),
+    "imports-sweep": async () => ({ ...(await events.sweepImports()) }),
+    "leads-sweep": async () => ({ ...(await events.sweepLeads()) }),
   };
 }

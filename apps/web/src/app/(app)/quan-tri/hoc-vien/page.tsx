@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   ChevronRight as Go,
   FileSignature,
+  FileSpreadsheet,
   GraduationCap,
   Search,
   UserPlus,
@@ -136,6 +137,14 @@ async function StudentsScreen({
           >
             <FileSignature className="size-5" aria-hidden />
             Đồng ý phụ huynh
+          </Link>
+          {/* [VI] G2-22: nhập HV từ sổ cũ. / [EN] G2-22: import students from legacy books. */}
+          <Link
+            href="/quan-tri/nhap-du-lieu"
+            className="inline-flex min-h-11 items-center gap-2 rounded-ctl border border-line bg-surface px-4 text-[15px] font-semibold hover:bg-surface-2"
+          >
+            <FileSpreadsheet className="size-5" aria-hidden />
+            Nhập từ Excel
           </Link>
           <Link
             href="/quan-tri/tai-khoan/tao-moi"

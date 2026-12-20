@@ -1,0 +1,57 @@
+/**
+ * [VI] Cổng public của module leads (mục Q, G2B-01): hồ sơ người đang tư vấn, trạng thái, người phụ trách, đồng ý lưu
+ *      dữ liệu, tác vụ xóa sau 12 tháng, cổng cho lô nhập Excel. `leadsRuntime()` nối sẵn DB cho app.
+ * [EN] Public entry of the leads module (section Q, G2B-01): counselling records, statuses, assignees, data-keeping
+ *      consent, the 12-month purge job and the Excel import port. `leadsRuntime()` wires the DB for apps.
+ * @req Q, 8.1
+ */
+import { getDb, transactionRunner } from "../kernel/runtime";
+import type { LeadsDeps } from "./service";
+
+export * from "./client";
+export {
+  foldText,
+  matchChoice,
+  parseLeadInput,
+  purgeDate,
+  retentionCutoff,
+  statusMove,
+  type LeadData,
+  type LeadParse,
+  type StatusMove,
+} from "./rules";
+export {
+  changeLeadStatus,
+  createLead,
+  deleteImportedLead,
+  findLeadForImport,
+  importAssignees,
+  insertImportedLead,
+  leadAssignees,
+  leadDetail,
+  leadList,
+  myNewLeadCount,
+  restoreImportedLead,
+  sweepLeads,
+  updateImportedLead,
+  updateLead,
+  type AssigneeOption,
+  type LeadDetailView,
+  type LeadFailure,
+  type LeadFieldsSnapshot,
+  type LeadListRow,
+  type LeadListView,
+  type LeadStatusResult,
+  type LeadSweepResult,
+  type LeadsDeps,
+  type SaveLeadResult,
+} from "./service";
+
+/**
+ * [VI] Phụ thuộc thật cho app. / [EN] Real dependencies for apps.
+ * @req Q
+ */
+export function leadsRuntime(): LeadsDeps {
+  const db = getDb();
+  return { db, transact: transactionRunner(db), now: () => new Date() };
+}

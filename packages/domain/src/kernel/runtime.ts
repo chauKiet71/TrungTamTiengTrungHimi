@@ -104,8 +104,10 @@ export type Transact = <T>(work: (tx: TxClient) => Promise<T>) => Promise<T>;
  * @req 11
  * @see ADR-0002
  */
-export function transactionRunner(db: DbClient): Transact {
-  return (work) => db.$transaction((tx) => work(tx));
+export function transactionRunner(db: DbClient, options?: { timeoutMs?: number }): Transact {
+  // [VI] Mặc định của Prisma là 5 giây; nhập Excel (G2-22) cần lâu hơn. / [EN] Prisma defaults to 5 s; Excel imports need longer.
+  const settings = options?.timeoutMs ? { timeout: options.timeoutMs, maxWait: 10_000 } : undefined;
+  return (work) => db.$transaction((tx) => work(tx), settings);
 }
 
 /**

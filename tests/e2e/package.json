@@ -16,6 +16,7 @@
     "@ttt/domain": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "exceljs": "catalog:",
     "redis": "catalog:",
     "typescript": "catalog:"
   }

@@ -68,6 +68,8 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     beat("error-log-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("event-cleanup", { lastSuccessAt: ago(7 * 60) }),
     beat("academic-sweep", { lastSuccessAt: ago(7 * 60) }),
+    beat("imports-sweep", { lastSuccessAt: ago(7 * 60) }),
+    beat("leads-sweep", { lastSuccessAt: ago(7 * 60) }),
     beat("tuition-reminders", { lastSuccessAt: ago(10), details: { reminded: 2 } }),
     beat("sepay-reconcile", {
       lastSuccessAt: ago(5),
@@ -395,7 +397,7 @@ describe("evaluateHealth: worker and daily jobs", () => {
     );
     expect(failed.level).toBe("warning");
     expect(failed.summary).toContain("lỗi ở lần chạy gần nhất");
-    expect(item(healthy(), "jobs").summary).toBe("Cả 5 tác vụ hằng ngày chạy đúng hẹn.");
+    expect(item(healthy(), "jobs").summary).toBe("Cả 7 tác vụ hằng ngày chạy đúng hẹn.");
   });
 });
 
