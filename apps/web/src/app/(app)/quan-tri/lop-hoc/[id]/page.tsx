@@ -69,6 +69,7 @@ import {
 } from "@/lib/schedule-messages";
 import { moveHref } from "@/lib/academic-messages";
 import { rateTone } from "@/lib/attendance-messages";
+import { gradebookHref } from "@/lib/grade-messages";
 import { classMaterialsHref, KIND_LOOK } from "@/lib/material-messages";
 import { requireSession } from "@/lib/session";
 import { STUDENT_STATUS } from "@/lib/student-messages";
@@ -194,6 +195,7 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
           {schedule ? <ScheduleCard detail={detail} schedule={schedule} /> : null}
           <TeacherCard detail={detail} open={open} teachers={teachers} />
           {materials.ok ? <MaterialsCard classId={detail.id} items={materials.view.items} /> : null}
+          <GradesCard classId={detail.id} />
           <InfoCard detail={detail} />
         </div>
       </div>
@@ -302,6 +304,33 @@ function ScheduleCard({
       ) : (
         <p className="mt-4 text-sm text-muted">Không còn buổi nào sắp tới.</p>
       )}
+    </Card>
+  );
+}
+
+/**
+ * [VI] Thẻ "Điểm" (G6-01): lối vào bảng điểm của lớp (Chủ TT nhập được, Giáo vụ xem).
+ * [EN] The "Grades" card (G6-01): a link to the class gradebook (owners enter scores, staff view them).
+ * @req 3G
+ */
+function GradesCard({ classId }: { classId: string }) {
+  return (
+    <Card
+      id="diem"
+      title="Điểm"
+      icon={<ClipboardList className="size-5 text-muted" aria-hidden />}
+      action={
+        <Link
+          href={gradebookHref(classId)}
+          className="inline-flex min-h-11 items-center rounded-ctl px-2 text-sm font-semibold text-brand hover:underline"
+        >
+          Mở bảng điểm
+        </Link>
+      }
+    >
+      <p className="text-sm text-muted">
+        Bài kiểm tra, thi thử HSK, điểm và nhận xét của từng học viên.
+      </p>
     </Card>
   );
 }

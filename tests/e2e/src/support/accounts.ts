@@ -375,6 +375,11 @@ export async function deleteTestData(): Promise<number> {
     where: { aggregateId: { in: [...messageIds, ...conversationIds] } },
   });
   await db.conversation.deleteMany({ where: { id: { in: conversationIds } } });
+  // [VI] G6-01: bài đánh giá giữ lớp và điểm giữ HV (Restrict); xóa điểm của HV thử rồi bài của lớp thử (điểm theo bài
+  //      tự xóa theo). / [EN] G6-01: assessments hold classes and grades hold students (Restrict); delete test
+  //      students' grades, then test classes' assessments (their grades cascade).
+  await db.grade.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.assessment.deleteMany({ where: { classId: { in: classIds } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({

@@ -78,6 +78,8 @@ export const modelOwner = {
   AttendanceRecord: "attendance",
   AttendanceSheet: "attendance",
   Material: "materials",
+  Assessment: "grades",
+  Grade: "grades",
   Notification: "notifications",
   TuitionSettings: "tuition",
   BankAccount: "tuition",

@@ -24,6 +24,7 @@ import {
   CalendarPlus,
   ChartColumn,
   ClipboardCheck,
+  ClipboardList,
   FileSpreadsheet,
   FileSignature,
   FileText,
@@ -420,6 +421,19 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: UsersRound,
             href: "/ban-be",
             keywords: "ban be ket ban loi moi chan nguoi cung lop",
+          },
+        ]
+      : []),
+    // [VI] G6-01: GV chấm điểm, HV xem điểm của mình. / [EN] G6-01: teachers grade, students see their own grades.
+    ...(roles.length > 0 && !roles.some(isAdminRole)
+      ? [
+          {
+            id: "action:grades",
+            label: roles.includes("TEACHER") ? "Chấm điểm" : "Điểm của tôi",
+            group: "Đi tới",
+            icon: ClipboardList,
+            href: "/diem",
+            keywords: "diem so nhan xet bai kiem tra thi thu hsk giua ky cuoi ky bang diem",
           },
         ]
       : []),

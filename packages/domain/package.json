@@ -15,6 +15,8 @@
     "./schedule/client": "./src/schedule/client.ts",
     "./attendance": "./src/attendance/index.ts",
     "./attendance/client": "./src/attendance/client.ts",
+    "./grades": "./src/grades/index.ts",
+    "./grades/client": "./src/grades/client.ts",
     "./tuition": "./src/tuition/index.ts",
     "./tuition/client": "./src/tuition/client.ts",
     "./materials": "./src/materials/index.ts",

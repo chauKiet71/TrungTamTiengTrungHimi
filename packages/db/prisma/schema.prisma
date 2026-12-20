@@ -325,6 +325,7 @@ model Student {
   makeupBookings MakeupBooking[]
   balanceEntries BalanceEntry[]
   waitlist       WaitlistEntry[]
+  grades         Grade[]
   refunds        Refund[]
   invoices       Invoice[]
   invoiceBuyer   InvoiceBuyer?
@@ -631,6 +632,7 @@ model Class {
   sessions     ClassSession[]
   charges      Charge[]
   materials    Material[]
+  assessments  Assessment[]
   conversation Conversation?
 
   @@index([status])
@@ -841,6 +843,52 @@ model Material {
   class Class @relation(fields: [classId], references: [id], onDelete: Restrict)
 
   @@index([classId, createdAt])
+}
+
+// ───────────── grades: điểm số và nhận xét (3G, G6-01) ─────────────
+
+/// [VI] Loại bài đánh giá. / [EN] Assessment kind.
+enum AssessmentKind {
+  MIDTERM
+  FINAL
+  HSK_MOCK
+  QUIZ
+}
+
+/// [VI] Một bài đánh giá của lớp (giữa kỳ, cuối kỳ, thi thử HSK, kiểm tra), thang điểm riêng (10, 100, 200, 300).
+/// [EN] One class assessment (midterm, final, HSK mock, quiz) with its own scale (10, 100, 200, 300).
+model Assessment {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  classId     String         @db.Uuid
+  kind        AssessmentKind
+  title       String         @db.VarChar(120)
+  takenOn     DateTime       @db.Date
+  maxScore    Decimal        @db.Decimal(6, 2)
+  createdById String         @db.Uuid
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+
+  class  Class   @relation(fields: [classId], references: [id], onDelete: Restrict)
+  grades Grade[]
+
+  @@index([classId, takenOn])
+}
+
+/// [VI] Điểm và nhận xét của GV cho một HV trong một bài. Nhận xét đã qua bộ che liên lạc.
+/// [EN] A student's score and teacher comment for one assessment. The comment has passed the contact masker.
+model Grade {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  assessmentId String   @db.Uuid
+  studentId    String   @db.Uuid
+  score        Decimal? @db.Decimal(6, 2)
+  comment      String?  @db.VarChar(500)
+  recordedById String   @db.Uuid
+  recordedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
 }
 
 // ───────────── notifications ─────────────

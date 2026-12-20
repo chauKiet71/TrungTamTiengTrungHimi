@@ -315,7 +315,7 @@ Cột "Làm / Duyệt": người viết code / người duyệt. `gp` = `general
 
 | Mã | Task | Mục YC | Làm / Duyệt | Phụ thuộc | Xong khi |
 |---|---|---|---|---|---|
-| G6-01 | `grades`: điểm, thi thử HSK, nhận xét | 3G | gp / sec | G2 | Ô ma trận xanh |
+| G6-01 | `grades`: điểm, thi thử HSK, nhận xét | 3G | gp / sec | G2 | Ô ma trận xanh . **Xong 20/12/2026**: Xong (G6-01): module grades (bài đánh giá QUIZ/MIDTERM/FINAL/HSK_MOCK, điểm 0..thang, nhận xét che liên lạc, audit assessment.created/deleted, grade.recorded), trang /diem (GV chấm điểm, HV xem điểm của mình), /diem/[lớp] (thêm bài, nhập điểm, bảng tổng), lối vào từ Lớp của tôi, trang lớp admin, Ctrl+K; báo HV có điểm mới; ma trận grade.view/grade.record xanh; test đơn vị, tích hợp, E2E 6/6. Chốt (tạm): (1) trung bình quy về phần trăm để thang 10 và thang 300 ngang nhau; (2) nhập điểm khi lớp đang học hoặc đã kết thúc; (3) HSK mặc định thang 300, GV sửa được; (4) thanh dưới của GV/HV đã đủ 5 nút nên Điểm vào từ Lớp của tôi và Ctrl+K. |
 | G6-02 | `payroll`: buổi đã xác nhận × đơn giá, Chủ TT chốt | 3J | tdd → gp / sec | G2-06 | Có test tính lương |
 | G6-03 | `reports`: dashboard, doanh thu chỉ Chủ TT xem | 3L | gp / react, sec | G2-07 | Giáo vụ không thấy doanh thu |
 | G6-04 | Xuất Excel có audit | 3M, 7 | gp / sec | G6-03 | Mỗi lần xuất có bản ghi |
