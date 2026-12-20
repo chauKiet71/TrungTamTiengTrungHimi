@@ -1,18 +1,20 @@
 /**
  * [VI] Trang điểm danh một buổi (3F, G2-06). GV dạy buổi (và Chủ TT) điểm danh từ giờ vào lớp tới khi Giáo vụ xác nhận;
  *      GV của lớp, Chủ TT, Giáo vụ xem được. Giáo vụ, Chủ TT xác nhận buổi đã kết thúc và đã điểm danh, hoặc bỏ xác nhận.
- *      HV và người khác nhận 404 (HV xem trạng thái của mình ở trang buổi học).
+ *      HV và người khác nhận 404 (HV xem trạng thái của mình ở trang buổi học). Buổi có phòng học trực tuyến thì có thêm
+ *      thẻ gợi ý từ giờ vào/ra phòng cho Giáo vụ đối chiếu (G4-04).
  * [EN] One session's attendance page (3F, G2-06). The session's teacher (and owners) take attendance from the start
  *      time until staff confirm; the class's teachers, owners and staff can view it. Staff and owners confirm ended
  *      sessions with attendance, or unconfirm. Students and others get a 404 (students see their own mark on the
- *      session page).
- * @req 3F, 7, 10
+ *      session page). Sessions with an online room also show hints from room joins and leaves for staff (G4-04).
+ * @req 3F, 4P, 7, 10
  */
 import {
   attendanceRuntime,
   attendanceSheet,
   type AttendanceSheetView,
 } from "@ttt/domain/attendance";
+import { callAttendanceHints, callsRuntime } from "@ttt/domain/calls";
 import { Avatar, Badge, NoticeBox } from "@ttt/ui";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
@@ -21,6 +23,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AttendanceForm } from "@/components/attendance/attendance-form";
 import { ConfirmSheetButton, UnconfirmButton } from "@/components/attendance/confirm-controls";
+import { CallHintsCard } from "@/components/calls/call-hints-card";
 import {
   ATTENDANCE_DONE,
   breakdownLine,
@@ -29,6 +32,7 @@ import {
   MARK_LOOK,
   presentLine,
 } from "@/lib/attendance-messages";
+import { callHintRows } from "@/lib/call-hints";
 import { longWhen, sessionHref, shortWhen, timeRange, vnClock } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
 
@@ -66,7 +70,14 @@ const at = (when: Date) => `${vnClock(when)} ${shortWhen(when)}`;
 async function AttendanceScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]/diem-danh">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const result = await attendanceSheet(attendanceRuntime(), session, id);
+  const [result, hints] = await Promise.all([
+    attendanceSheet(attendanceRuntime(), session, id),
+    // [VI] Gợi ý từ phòng học trực tuyến (G4-04); video chưa cấu hình thì bỏ qua.
+    // [EN] Hints from the online room (G4-04); skipped when video is not configured.
+    Promise.resolve()
+      .then(() => callAttendanceHints(callsRuntime(), session, id))
+      .catch(() => null),
+  ]);
   if (!result.ok) notFound();
   const { sheet } = result;
   const info = sheet.session;
@@ -105,6 +116,13 @@ async function AttendanceScreen({ params, searchParams }: PageProps<"/lich-hoc/[
       ) : null}
 
       <StatusPanel sheet={sheet} admin={admin} />
+
+      {hints && sheet.state !== "cancelled" ? (
+        <CallHintsCard
+          openedAt={hints.openedAt}
+          rows={callHintRows(sheet.students, hints.students)}
+        />
+      ) : null}
 
       {sheet.canRecord ? (
         <AttendanceForm

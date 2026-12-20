@@ -8,6 +8,9 @@
  *      - Kết thúc: chủ phòng bấm, hoặc tác vụ worker đóng phòng đã hết khung giờ. Đóng phòng phát `call.ended`.
  *      - Trong phòng (G4-03): chủ phòng tắt mic của HV, cho hoặc thu quyền chia sẻ màn hình của HV. Quyền chia sẻ lưu ở
  *        phòng nên vào lại vẫn giữ; HV chỉ chia sẻ được khi policy `call.shareScreen` cho phép.
+ *      - Webhook LiveKit (G4-04): ghi nhật ký vào/ra (gửi lại không ghi trùng). Phòng trống sau giờ học thì đóng luôn;
+ *        trước giờ kết thúc thì để mở (LiveKit tự tạo lại phòng khi có người vào). Từ nhật ký tính gợi ý điểm danh cho
+ *        Giáo vụ đối chiếu, không tự ghi điểm danh.
  *      Mở, kết thúc, tắt mic, đổi quyền chia sẻ đều ghi audit.
  * [EN] Class video calls (4P, S, R, 5, G4-02):
  *      - Opening: owners, staff and the class's teacher (or the session's teacher), only within the session window
@@ -19,6 +22,9 @@
  *      - Ending: the host ends it, or a worker job closes rooms past their window. Closing emits `call.ended`.
  *      - In the room (G4-03): the host mutes a student's mic and grants or revokes a student's screen sharing. The grant
  *        is stored on the room so it survives a rejoin; students share only when policy `call.shareScreen` allows.
+ *      - LiveKit webhooks (G4-04): log joins and leaves (resends never log twice). A room that empties after the class
+ *        ends is closed; before that it stays open (LiveKit recreates the room when someone joins). The log yields
+ *        attendance hints for staff to compare; attendance is never written from it.
  *      Opening, ending, muting and sharing changes are audited.
  * @req 4P, S, R, 5, 7, 10
  * @see ADR-0002
@@ -40,16 +46,18 @@ import {
 } from "../schedule";
 import { studentBriefs, studentIdOfUser } from "../students";
 import { teacherIdOfUser } from "../teachers";
-import type { CallMedia } from "./media";
+import type { CallMedia, CallWebhookEvent } from "./media";
 import * as repo from "./repo";
 import {
   CALL_LIMITS,
+  attendanceHint,
   callBlock,
   callWindow,
   publishSourcesFor,
   roomNameOf,
   summarizePresence,
   tokenTtlSeconds,
+  type AttendanceHint,
   type CallBlock,
   type CallRole,
   type CallWindow,
@@ -541,4 +549,114 @@ export async function closeExpiredCalls(deps: CallsDeps): Promise<{ closed: numb
     await deps.media.endRoom(room.roomName).catch(() => undefined);
   }
   return { closed };
+}
+
+// ───────────── Webhook LiveKit / LiveKit webhook ─────────────
+
+const MINUTE = 60_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** [VI] Kết quả nhận một webhook. / [EN] Outcome of one webhook. */
+export type CallWebhookResult =
+  | { ok: false; reason: "unsigned" }
+  | { ok: true; handled: "logged" | "duplicate" | "closed" | "ignored" };
+
+/**
+ * [VI] Nhận webhook LiveKit đã ký: vào/ra phòng thì ghi nhật ký (khóa theo mã webhook nên gửi lại không ghi trùng);
+ *      phòng trống mà buổi đã hết giờ thì đóng phòng với lý do EMPTY (phát `call.ended`). Sai chữ ký thì từ chối, không
+ *      đọc gì. Phòng hay người không thuộc hệ thống thì bỏ qua.
+ * [EN] Takes a signed LiveKit webhook: joins and leaves are logged (keyed by the webhook id, so resends never log
+ *      twice); an empty room whose session is over is closed as EMPTY (emits `call.ended`). Bad signatures are refused
+ *      unread. Rooms or people unknown to the system are ignored.
+ * @req 4P, 3F, 9
+ */
+export async function receiveCallWebhook(
+  deps: CallsDeps,
+  input: { body: string; authorization: string | null },
+): Promise<CallWebhookResult> {
+  const event = await deps.media.readWebhook(input.body, input.authorization);
+  if (!event) return { ok: false, reason: "unsigned" };
+  return { ok: true, handled: await handleWebhook(deps, event) };
+}
+
+async function handleWebhook(
+  deps: CallsDeps,
+  event: CallWebhookEvent,
+): Promise<"logged" | "duplicate" | "closed" | "ignored"> {
+  if (event.kind === "other") return "ignored";
+  const room = await repo.findRoomByName(deps.db, event.roomName);
+  if (!room) return "ignored";
+  if (event.kind === "room_finished") {
+    const classOver = room.closesAt.getTime() - CALL_LIMITS.afterMinutes * MINUTE;
+    if (room.status !== "OPEN" || event.at.getTime() < classOver) return "ignored";
+    const closed = await deps.transact((tx) =>
+      closeInTx(tx, room, { now: event.at, cause: "EMPTY", by: null, job: "calls.webhook" }),
+    );
+    return closed ? "closed" : "ignored";
+  }
+  if (!UUID.test(event.userId)) return "ignored";
+  const inserted = await repo.insertLog(deps.db, {
+    roomId: room.id,
+    userId: event.userId,
+    event: event.kind === "joined" ? "JOINED" : "LEFT",
+    at: event.at,
+    webhookId: event.id,
+  });
+  return inserted ? "logged" : "duplicate";
+}
+
+// ───────────── Gợi ý điểm danh / Attendance hints ─────────────
+
+/** [VI] Gợi ý điểm danh của một HV. / [EN] One student's attendance hint. */
+export interface CallAttendanceHint {
+  studentId: string;
+  hint: AttendanceHint;
+  minutes: number;
+  firstJoinedAt: Date | null;
+}
+
+/** [VI] Gợi ý điểm danh của một buổi có gọi video. / [EN] Attendance hints for a session with a call. */
+export interface CallAttendanceHints {
+  openedAt: Date;
+  /** [VI] Chỉ HV đã vào phòng; HV không có ở đây là chưa vào lần nào. / [EN] Only students who joined. */
+  students: CallAttendanceHint[];
+}
+
+/**
+ * [VI] Gợi ý điểm danh từ nhật ký phòng gọi cho Giáo vụ, Chủ TT và GV của lớp: phút có mặt, vào lúc nào, gợi ý có
+ *      mặt/đi muộn. HV không có trong danh sách là chưa vào phòng. Buổi chưa từng mở phòng hay người khác: null.
+ * [EN] Attendance hints from the call log for staff, owners and the class teacher: minutes present, first join, a
+ *      present/late hint. Students missing from the list never joined. No room ever opened, or anyone else: null.
+ * @req 3F, 4P, 7
+ */
+export async function callAttendanceHints(
+  deps: CallsDeps,
+  session: SessionView,
+  sessionId: string,
+): Promise<CallAttendanceHints | null> {
+  const row = await findSession(deps.db, sessionId);
+  if (!row) return null;
+  const seat = await seatOf(deps, session, row);
+  if (callRoleOf(seat) !== "host") return null;
+  const room = await repo.findRoomBySession(deps.db, row.id);
+  if (!room) return null;
+  const now = deps.now();
+  // [VI] Tính tới lúc đóng phòng, hết khung giờ hoặc bây giờ, mốc nào sớm nhất.
+  // [EN] Count until the room closed, the window ended or now, whichever is first.
+  const until = new Date(
+    Math.min(room.endedAt?.getTime() ?? Infinity, room.closesAt.getTime(), now.getTime()),
+  );
+  const presence = summarizePresence(await repo.logsOf(deps.db, room.id), until);
+  const students: CallAttendanceHint[] = [];
+  for (const summary of presence.values()) {
+    const studentId = await studentIdOfUser(deps.db, summary.userId);
+    if (!studentId) continue;
+    students.push({
+      studentId,
+      hint: attendanceHint(summary, row),
+      minutes: Math.round(summary.totalSeconds / 60),
+      firstJoinedAt: summary.firstJoinedAt,
+    });
+  }
+  return { openedAt: room.openedAt, students };
 }

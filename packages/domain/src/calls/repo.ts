@@ -134,11 +134,14 @@ export async function insertLog(
   return result.count === 1;
 }
 
-/** [VI] Nhật ký của một phòng, theo giờ. / [EN] A room's log, by time. */
+/**
+ * [VI] Nhật ký của một phòng, theo giờ. LiveKit chỉ ghi giờ tới giây nên sự kiện cùng giây xếp theo thứ tự nhận.
+ * [EN] A room's log, by time. LiveKit stamps whole seconds, so same-second events keep their arrival order.
+ */
 export function logsOf(db: CallsDb, roomId: string) {
   return db.callParticipantLog.findMany({
     where: { roomId },
-    orderBy: { at: "asc" },
+    orderBy: [{ at: "asc" }, { createdAt: "asc" }],
     select: { userId: true, event: true, at: true },
   });
 }

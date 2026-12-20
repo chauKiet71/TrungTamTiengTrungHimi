@@ -3,12 +3,14 @@
  *      không mở được; HV không mở được; GV mở, HV trong lớp và HV học bù đúng buổi vào được, HV bảo lưu và người ngoài
  *      lớp thì không; ngày nghỉ lễ chặn trừ buổi đã dời sang; tối đa 2 lớp gọi cùng lúc; kết thúc phát `call.ended` và
  *      ghi audit; tác vụ đóng phòng hết giờ không đóng trùng. Trong phòng (G4-03) chỉ chủ phòng tắt mic HV, cho hoặc thu
- *      quyền chia sẻ màn hình của HV.
+ *      quyền chia sẻ màn hình của HV. Webhook (G4-04) ghi vào/ra không trùng, đóng phòng trống chỉ sau giờ học, và cho
+ *      gợi ý điểm danh.
  * [EN] Video call integration tests (G4-02) against a real Postgres and a fake LiveKit, with the clock set to the
  *      session: no opening outside the window; students cannot open; the teacher opens, class students and the
  *      session's make-up student join, reserved students and outsiders do not; days off block unless the session was
  *      moved onto them; at most 2 classes call at once; ending emits `call.ended` and is audited; the expiry job never
  *      closes twice. In the room (G4-03) only the host mutes students and grants or revokes their screen sharing.
+ *      Webhooks (G4-04) log joins and leaves once, close an empty room only after class, and feed attendance hints.
  * @req 4P, S, R, 5, 7, 10, 13
  */
 import { hashPassword } from "@ttt/crypto";
@@ -26,6 +28,7 @@ import { addStudent, createClass, type ClassesDeps } from "../classes";
 import { createCourse } from "../courses";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
+  callAttendanceHints,
   callPanel,
   closeExpiredCalls,
   createMemoryCallMedia,
@@ -33,6 +36,7 @@ import {
   joinCall,
   muteStudentMicrophone,
   openCall,
+  receiveCallWebhook,
   setStudentScreenShare,
   type CallsDeps,
   type MemoryCallMedia,
@@ -358,6 +362,71 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
     ).toBe(2);
   });
 
+  it("webhook ghi vào/ra và cho gợi ý điểm danh / webhooks log presence and feed hints", async () => {
+    const roomName = `buoi-${sessionId}`;
+    const minutes = (n: number) => new Date(startsAt.getTime() + n * MINUTE);
+    const send = (event: NonNullable<MemoryCallMedia["nextWebhook"]>) => {
+      media.nextWebhook = event;
+      return receiveCallWebhook(deps, { body: "{}", authorization: "ok" });
+    };
+    media.nextWebhook = { kind: "other", id: "x" };
+    expect(await receiveCallWebhook(deps, { body: "{}", authorization: "giả" })).toEqual({
+      ok: false,
+      reason: "unsigned",
+    });
+    const joined = {
+      kind: "joined" as const,
+      id: `wh-${run}-a`,
+      roomName,
+      userId: learner.user.id,
+      at: minutes(12),
+    };
+    expect(await send(joined)).toEqual({ ok: true, handled: "logged" });
+    expect(await send(joined)).toEqual({ ok: true, handled: "duplicate" });
+    expect(await send({ ...joined, id: `wh-${run}-b`, roomName: "phong-la" })).toEqual({
+      ok: true,
+      handled: "ignored",
+    });
+    expect(await send({ ...joined, id: `wh-${run}-c`, userId: "bot" })).toEqual({
+      ok: true,
+      handled: "ignored",
+    });
+    expect(await send({ ...joined, kind: "left", id: `wh-${run}-d`, at: minutes(42) })).toEqual({
+      ok: true,
+      handled: "logged",
+    });
+
+    const learnerStudent = await db.student.findFirstOrThrow({
+      where: { userId: learner.user.id },
+      select: { id: true },
+    });
+    const hints = await callAttendanceHints(deps, staff, sessionId);
+    expect(hints?.students).toEqual([
+      { studentId: learnerStudent.id, hint: "LATE", minutes: 30, firstJoinedAt: minutes(12) },
+    ]);
+    expect(await callAttendanceHints(deps, teacher, sessionId)).not.toBeNull();
+    expect(await callAttendanceHints(deps, learner, sessionId)).toBeNull();
+
+    // [VI] Phòng trống giữa giờ học thì để mở; sau giờ học thì đóng EMPTY.
+    // [EN] An empty room mid-class stays open; after class it closes as EMPTY.
+    const finished = { kind: "room_finished" as const, id: `wh-${run}-e`, roomName };
+    expect(await send({ ...finished, at: minutes(50) })).toEqual({ ok: true, handled: "ignored" });
+    const after = new Date(endsAt.getTime() + MINUTE);
+    expect(await send({ ...finished, id: `wh-${run}-f`, at: after })).toEqual({
+      ok: true,
+      handled: "closed",
+    });
+    expect(await db.callRoom.findUniqueOrThrow({ where: { sessionId } })).toMatchObject({
+      status: "ENDED",
+      endCause: "EMPTY",
+    });
+    expect(await openCall(deps, teacher, { sessionId })).toMatchObject({
+      ok: true,
+      reopened: true,
+    });
+    await db.callParticipantLog.deleteMany({ where: { webhookId: { startsWith: `wh-${run}` } } });
+  });
+
   it("kết thúc phát call.ended và ghi audit / ending emits call.ended", async () => {
     expect(await endCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "forbidden" });
     const room = await db.callRoom.findUniqueOrThrow({ where: { sessionId } });
@@ -373,10 +442,11 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
     clock = new Date(startsAt.getTime() + 30 * MINUTE);
     expect(await endCall(deps, teacher, { sessionId })).toEqual({ ok: true });
     expect(media.calls).toContainEqual({ op: "end", roomName: room.roomName });
-    const event = await db.outbox.findFirstOrThrow({
+    const events = await db.outbox.findMany({
       where: { type: "call.ended", aggregateId: room.id },
     });
-    expect(event.payload).toMatchObject({
+    const manual = events.find((row) => (row.payload as { cause?: string }).cause === "MANUAL");
+    expect(manual?.payload).toMatchObject({
       sessionId,
       classId,
       cause: "MANUAL",
