@@ -15,13 +15,16 @@ import {
   type SessionAttendanceSummary,
 } from "@ttt/domain/attendance";
 import { classesRuntime, sessionDetail, type SessionDetail } from "@ttt/domain/classes";
+import { leadsRuntime, sessionTrials } from "@ttt/domain/leads";
 import { Badge, NoticeBox, buttonClass } from "@ttt/ui";
 import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  ChevronRight,
   ClipboardCheck,
   Clock3,
+  GraduationCap,
   MapPin,
   School,
   UserRound,
@@ -81,9 +84,10 @@ export default function SessionPage(props: PageProps<"/lich-hoc/[id]">) {
 async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]">) {
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [result, attendance] = await Promise.all([
+  const [result, attendance, trials] = await Promise.all([
     sessionDetail(classesRuntime(), session, id),
     sessionAttendanceSummary(attendanceRuntime(), session, id),
+    sessionTrials(leadsRuntime(), session, id),
   ]);
   if (!result.ok) notFound();
   const detail = result.detail;
@@ -141,6 +145,19 @@ async function SessionScreen({ params, searchParams }: PageProps<"/lich-hoc/[id]
       <Links detail={detail} />
 
       {attendance ? <AttendanceCard sessionId={detail.id} summary={attendance} /> : null}
+
+      {/* [VI] G2B-04: báo GV có người học thử (chỉ số lượng, tên xem ở trang điểm danh). */}
+      {/* [EN] G2B-04: tells the teacher about trial guests (count only; names on the attendance page). */}
+      {trials && trials.guests.length > 0 && detail.status !== "CANCELLED" ? (
+        <Link
+          href={`${attendanceHref(detail.id)}#hoc-thu`}
+          className="flex min-h-11 items-center gap-3 rounded-card border border-brand/30 bg-brand/5 px-4 py-3 font-semibold hover:bg-brand/10"
+        >
+          <GraduationCap className="size-5 text-brand" aria-hidden />
+          <span className="flex-1">Buổi này có {trials.guests.length} người học thử</span>
+          <ChevronRight className="size-4 text-muted" aria-hidden />
+        </Link>
+      ) : null}
 
       {detail.canManage ? <AdminActions detail={detail} label={label} now={now} /> : null}
 

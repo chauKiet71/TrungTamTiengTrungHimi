@@ -18,6 +18,7 @@ import {
   leadDetail,
   leadsRuntime,
   placementOverview,
+  trialOverview,
   type LeadDetailView,
 } from "@ttt/domain/leads";
 import { Badge, NoticeBox } from "@ttt/ui";
@@ -30,6 +31,7 @@ import { LeadAppointments } from "@/components/leads/lead-appointments";
 import { LeadForm } from "@/components/leads/lead-form";
 import { LeadPlacement } from "@/components/leads/lead-placement";
 import { LeadStatusForm } from "@/components/leads/lead-status-form";
+import { LeadTrials } from "@/components/leads/lead-trials";
 import {
   LEADS_DONE,
   LEADS_PAGE,
@@ -75,13 +77,14 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const deps = leadsRuntime();
-  const [result, assignees, appointments, placement] = await Promise.all([
+  const [result, assignees, appointments, placement, trials] = await Promise.all([
     leadDetail(deps, session, id),
     leadAssignees(deps, session),
     leadAppointments(deps, session, id),
     placementOverview(deps, session, id),
+    trialOverview(deps, session, id),
   ]);
-  if (!result.ok || !assignees || !appointments || !placement) notFound();
+  if (!result.ok || !assignees || !appointments || !placement || !trials) notFound();
   const { lead } = result;
   const done = LEADS_DONE[first(query.xong) ?? ""];
 
@@ -190,6 +193,28 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
           tests={placement.tests}
           classes={placement.classes}
           canRecord={lead.editable}
+        />
+      </section>
+
+      {/* [VI] G2B-04: học thử ở một buổi có sẵn. / [EN] G2B-04: trial lessons in existing sessions. */}
+      <section
+        id="hoc-thu"
+        aria-labelledby="lead-trials"
+        className="mt-6 scroll-mt-20 rounded-card border border-line bg-surface p-5 shadow-card"
+      >
+        <h2 id="lead-trials" className="font-heading text-xl">
+          Học thử
+        </h2>
+        <p className="mt-1 mb-4 text-sm text-muted">
+          Gắn người học vào một buổi sắp tới. GV của buổi thấy tên (không thấy số điện thoại) và ghi
+          nhận xét sau buổi.
+        </p>
+        <LeadTrials
+          leadId={lead.id}
+          items={trials.trials}
+          choices={trials.options}
+          canBook={trials.canBook}
+          settled={lead.status === "ENROLLED" || lead.status === "LOST"}
         />
       </section>
 

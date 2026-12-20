@@ -1,11 +1,13 @@
 /**
  * [VI] Server action của trang Tuyển sinh (mục Q, G2B-01, G2B-02): thêm/sửa lead (trùng SĐT/email thì trả cảnh báo,
- *      bấm "Vẫn lưu" gửi `allowDuplicate`), đổi trạng thái, đặt và đóng lịch hẹn, ghi kết quả test xếp lớp. Mọi kiểm tra thật (quyền, dữ liệu, trạng thái) nằm trong module leads;
+ *      bấm "Vẫn lưu" gửi `allowDuplicate`), đổi trạng thái, đặt và đóng lịch hẹn, ghi kết quả test xếp lớp, gắn/bỏ học
+ *      thử và nhận xét học thử của GV. Mọi kiểm tra thật (quyền, dữ liệu, trạng thái) nằm trong module leads;
  *      ở đây chỉ đọc form, gọi service rồi chuyển trang kèm `xong=...`. Lỗi hệ thống chỉ ghi thông điệp lỗi, không ghi
  *      họ tên, SĐT hay ghi chú.
  * [EN] Server actions of the Enrolment pages (section Q, G2B-01): create/edit a lead (a duplicate phone/email returns
  *      a warning; "Save anyway" sends `allowDuplicate`), change the status, book and close appointments, record
- *      placement test results. Every real check (permission, data, status)
+ *      placement test results, attach/remove trial lessons and the teacher's trial review. Every real check
+ *      (permission, data, status)
  *      lives in the leads module; this file reads the form, calls the service, then redirects with `xong=...`. System
  *      errors log only the error message, never names, phones or notes.
  * @req Q
@@ -13,11 +15,14 @@
 "use server";
 import {
   bookAppointment,
+  bookTrial,
+  cancelTrial,
   changeLeadStatus,
   closeAppointment,
   createLead,
   leadsRuntime,
   recordPlacementTest,
+  reviewTrial,
   updateLead,
   type AppointmentFieldIssue,
   type AppointmentInput,
@@ -25,6 +30,8 @@ import {
   type LeadInput,
   type PlacementFieldIssue,
   type PlacementInput,
+  type TrialReviewInput,
+  type TrialReviewIssue,
 } from "@ttt/domain/leads";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -36,6 +43,8 @@ import {
   type LeadSaveFailureKey,
   type LeadStatusFailureKey,
   type PlacementFailureKey,
+  type TrialFailureKey,
+  type TrialReviewFailureKey,
 } from "./lead-messages";
 import { requireSession } from "./session";
 
@@ -255,4 +264,102 @@ export async function recordPlacementAction(
   }
   revalidatePath(LEADS_PAGE, "layout");
   redirect(`${leadHref(leadId, moved ? "da-test-chuyen" : "da-test")}#lop-goi-y`);
+}
+
+/** [VI] Trạng thái form gắn/bỏ học thử. / [EN] Trial booking/removal form state. */
+export interface TrialFormState {
+  attempt: number;
+  failure?: TrialFailureKey;
+}
+
+/**
+ * [VI] Gắn lead vào một buổi học thử (G2B-04). Xong thì về trang lead, phần học thử.
+ * [EN] Attaches a lead to a trial session (G2B-04). Then returns to the lead page's trial block.
+ * @req Q
+ */
+export async function bookTrialAction(
+  previous: TrialFormState,
+  form: FormData,
+): Promise<TrialFormState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const leadId = field(form, "leadId");
+  const sessionId = field(form, "sessionId");
+  if (!sessionId) return { attempt, failure: "invalid" };
+  let moved = false;
+  try {
+    const result = await bookTrial(leadsRuntime(), session, leadId, sessionId);
+    if (!result.ok) return { attempt, failure: result.reason };
+    moved = result.movedTo !== null;
+  } catch (error) {
+    logFailure("trial", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(LEADS_PAGE, "layout");
+  redirect(`${leadHref(leadId, moved ? "hoc-thu-chuyen" : "hoc-thu")}#hoc-thu`);
+}
+
+/**
+ * [VI] Bỏ buổi học thử chưa có nhận xét (G2B-04). / [EN] Removes a trial without a review (G2B-04).
+ * @req Q
+ */
+export async function cancelTrialAction(
+  previous: TrialFormState,
+  form: FormData,
+): Promise<TrialFormState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  let leadId: string;
+  try {
+    const result = await cancelTrial(leadsRuntime(), session, field(form, "trialId"));
+    if (!result.ok) return { attempt, failure: result.reason };
+    leadId = result.leadId;
+  } catch (error) {
+    logFailure("trial cancel", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(LEADS_PAGE, "layout");
+  redirect(`${leadHref(leadId, "bo-hoc-thu")}#hoc-thu`);
+}
+
+/** [VI] Trạng thái form nhận xét học thử. / [EN] Trial review form state. */
+export interface TrialReviewState {
+  attempt: number;
+  /** [VI] Mã học thử vừa gửi (để lỗi hiện đúng người). / [EN] The trial just sent (errors go to the right guest). */
+  trialId?: string;
+  failure?: TrialReviewFailureKey;
+  errors?: Partial<Record<keyof TrialReviewInput, TrialReviewIssue>>;
+}
+
+/**
+ * [VI] GV ghi có đến/không đến và nhận xét học thử (G2B-04). Xong thì về trang điểm danh, phần học thử.
+ * [EN] The teacher records attended/absent and a trial comment (G2B-04). Then returns to the attendance page.
+ * @req Q
+ */
+export async function reviewTrialAction(
+  previous: TrialReviewState,
+  form: FormData,
+): Promise<TrialReviewState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const trialId = field(form, "trialId");
+  let sessionId: string;
+  try {
+    const result = await reviewTrial(leadsRuntime(), session, trialId, {
+      outcome: field(form, "outcome"),
+      comment: field(form, "comment"),
+    });
+    if (!result.ok) {
+      if (result.reason === "invalid")
+        return { attempt, trialId, failure: "invalid", errors: result.errors };
+      return { attempt, trialId, failure: result.reason };
+    }
+    sessionId = result.sessionId;
+  } catch (error) {
+    logFailure("trial review", error);
+    return { attempt, trialId, failure: "unavailable" };
+  }
+  revalidatePath(`/lich-hoc/${sessionId}`, "layout");
+  revalidatePath(LEADS_PAGE, "layout");
+  redirect(`/lich-hoc/${sessionId}/diem-danh?xong=hoc-thu#hoc-thu`);
 }

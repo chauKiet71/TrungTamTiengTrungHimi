@@ -32,6 +32,15 @@ export {
   type PlacementSkillId,
 } from "./placement-rules";
 export {
+  TRIAL_LIMITS,
+  TRIAL_STATUS_LABEL,
+  TRIAL_STATUSES,
+  type TrialReviewBlocker,
+  type TrialReviewInput,
+  type TrialReviewIssue,
+  type TrialStatusId,
+} from "./trial-rules";
+export {
   LEAD_CONSENT_LABEL,
   LEAD_CONSENT_METHODS,
   LEAD_LIMITS,

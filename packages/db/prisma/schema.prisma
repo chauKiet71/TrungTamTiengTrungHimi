@@ -732,6 +732,7 @@ model ClassSession {
   attendance  AttendanceRecord[]
   sheet       AttendanceSheet?
   guests      SessionGuest[]
+  trials      TrialLesson[]
   makeupsFrom MakeupBooking[]    @relation("MakeupAbsent")
   makeupsInto MakeupBooking[]    @relation("MakeupTarget")
 
@@ -1697,6 +1698,7 @@ model Lead {
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
   appointments  LeadAppointment[]
   placements    PlacementTest[]
+  trials        TrialLesson[]
 
   @@index([status, lastContactAt])
   @@index([assigneeId, status])
@@ -1761,4 +1763,34 @@ model PlacementTest {
   createdAt        DateTime     @default(now()) @db.Timestamptz(3)
 
   @@index([leadId, testedAt])
+}
+
+/// [VI] Kết quả học thử (mục Q, G2B-04): đã hẹn, có đến, không đến. / [EN] Trial lesson outcome (section Q, G2B-04).
+enum TrialLessonStatus {
+  BOOKED
+  ATTENDED
+  ABSENT
+}
+
+/// [VI] Một buổi học thử (mục Q, G2B-04): lead ngồi học một buổi có sẵn trong lịch. GV của buổi chỉ thấy tên, ghi có
+///      đến hay không và nhận xét. Lead không có tài khoản. Xóa theo lead hoặc theo buổi.
+/// [EN] One trial lesson (section Q, G2B-04): a lead sits in on an existing scheduled session. The session's teacher
+///      sees only the name and records attendance and a comment. Leads have no account. Deleted with the lead or the
+///      session.
+model TrialLesson {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  leadId       String            @db.Uuid
+  lead         Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  sessionId    String            @db.Uuid
+  session      ClassSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  status       TrialLessonStatus @default(BOOKED)
+  comment      String?           @db.VarChar(1000)
+  reviewedById String?           @db.Uuid
+  reviewedAt   DateTime?         @db.Timestamptz(3)
+  createdById  String            @db.Uuid
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@unique([leadId, sessionId])
+  @@index([sessionId])
 }

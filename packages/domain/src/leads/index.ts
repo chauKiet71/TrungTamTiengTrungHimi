@@ -35,6 +35,28 @@ export {
   type RecordPlacementResult,
 } from "./placement-service";
 export {
+  parseTrialReview,
+  sessionOpenForTrial,
+  statusAfterTrialBooking,
+  statusAfterTrialReview,
+} from "./trial-rules";
+export {
+  bookTrial,
+  cancelTrial,
+  reviewTrial,
+  sessionTrials,
+  trialOverview,
+  type BookTrialResult,
+  type CancelTrialResult,
+  type ReviewTrialResult,
+  type SessionTrialsView,
+  type TrialGuestView,
+  type TrialOption,
+  type TrialOverview,
+  type TrialSessionBrief,
+  type TrialView,
+} from "./trial-service";
+export {
   foldText,
   matchChoice,
   parseLeadInput,

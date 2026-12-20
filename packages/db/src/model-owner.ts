@@ -102,6 +102,7 @@ export const modelOwner = {
   Lead: "leads",
   LeadAppointment: "leads",
   PlacementTest: "leads",
+  TrialLesson: "leads",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

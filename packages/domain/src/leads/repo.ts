@@ -1,13 +1,14 @@
 /**
- * [VI] Truy cập DB của module leads (mục Q, G2B-01, G2B-02): bảng Lead và LeadAppointment. Chỉ service của module
- *      gọi file này.
- * [EN] DB access of the leads module (section Q, G2B-01, G2B-02): the Lead and LeadAppointment tables. Only the
- *      module's services call it.
+ * [VI] Truy cập DB của module leads (mục Q, G2B-01..04): bảng Lead, LeadAppointment, PlacementTest, TrialLesson. Chỉ
+ *      service của module gọi file này.
+ * [EN] DB access of the leads module (section Q, G2B-01..04): the Lead, LeadAppointment, PlacementTest and TrialLesson
+ *      tables. Only the module's services call it.
  * @req Q, 8.1
  */
 import type { ModuleDb } from "../kernel/runtime";
 import type { AppointmentKindId, AppointmentStatusId } from "./appointment-rules";
 import type { PlacementLevelId } from "./placement-rules";
+import type { TrialStatusId } from "./trial-rules";
 import type {
   LeadConsentMethodId,
   LeadLostReasonId,
@@ -461,4 +462,111 @@ export async function placementsOfLead(
     orderBy: { testedAt: "desc" },
     take,
   });
+}
+
+/** [VI] Một buổi học thử. / [EN] One trial lesson. */
+export interface TrialRow {
+  id: string;
+  leadId: string;
+  sessionId: string;
+  status: TrialStatusId;
+  comment: string | null;
+  reviewedById: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+}
+
+const TRIAL_SELECT = {
+  id: true,
+  leadId: true,
+  sessionId: true,
+  status: true,
+  comment: true,
+  reviewedById: true,
+  reviewedAt: true,
+  createdAt: true,
+} as const;
+
+/**
+ * [VI] Gắn lead vào một buổi học thử (G2B-04). Trùng (lead, buổi) thì DB báo lỗi unique.
+ * [EN] Attaches a lead to a session as a trial (G2B-04). A duplicate (lead, session) raises a unique violation.
+ * @req Q
+ */
+export async function insertTrial(
+  db: LeadsDb,
+  data: { leadId: string; sessionId: string; createdById: string },
+): Promise<{ id: string }> {
+  return db.trialLesson.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Một buổi học thử theo mã. / [EN] One trial by id.
+ * @req Q
+ */
+export async function findTrial(db: LeadsDb, id: string): Promise<TrialRow | null> {
+  return db.trialLesson.findUnique({ where: { id }, select: TRIAL_SELECT });
+}
+
+/**
+ * [VI] Các buổi học thử của lead, mới gắn trước. / [EN] A lead's trials, newest first.
+ * @req Q
+ */
+export async function trialsOfLead(db: LeadsDb, leadId: string, take: number): Promise<TrialRow[]> {
+  return db.trialLesson.findMany({
+    where: { leadId },
+    select: TRIAL_SELECT,
+    orderBy: { createdAt: "desc" },
+    take,
+  });
+}
+
+/**
+ * [VI] Người học thử của một buổi: chỉ tên lead, không SĐT/email (G2B-04).
+ * [EN] A session's trial guests: the lead's name only, never phone/email (G2B-04).
+ * @req Q, 7
+ */
+export async function trialGuestsOf(
+  db: LeadsDb,
+  sessionId: string,
+): Promise<(TrialRow & { fullName: string })[]> {
+  const rows = await db.trialLesson.findMany({
+    where: { sessionId },
+    select: { ...TRIAL_SELECT, lead: { select: { fullName: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(({ lead, ...row }) => ({ ...row, fullName: lead.fullName }));
+}
+
+/**
+ * [VI] Số buổi học thử đang hẹn của lead. / [EN] How many booked trials a lead has.
+ * @req Q
+ */
+export async function countBookedTrials(db: LeadsDb, leadId: string): Promise<number> {
+  return db.trialLesson.count({ where: { leadId, status: "BOOKED" } });
+}
+
+/**
+ * [VI] Ghi nhận xét của GV (ghi đè lần trước). / [EN] Writes the teacher's review (overwrites the previous one).
+ * @req Q
+ */
+export async function reviewTrialRow(
+  db: LeadsDb,
+  id: string,
+  data: {
+    status: "ATTENDED" | "ABSENT";
+    comment: string | null;
+    reviewedById: string;
+    reviewedAt: Date;
+  },
+): Promise<void> {
+  await db.trialLesson.update({ where: { id }, data });
+}
+
+/**
+ * [VI] Bỏ buổi học thử chưa có nhận xét. Trả số dòng xóa (0 nếu đã có nhận xét).
+ * [EN] Removes a trial that has no review yet. Returns rows deleted (0 once reviewed).
+ * @req Q
+ */
+export async function deleteBookedTrial(db: LeadsDb, id: string): Promise<number> {
+  return (await db.trialLesson.deleteMany({ where: { id, status: "BOOKED" } })).count;
 }

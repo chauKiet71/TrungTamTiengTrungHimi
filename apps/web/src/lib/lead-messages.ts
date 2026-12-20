@@ -16,9 +16,12 @@ import {
   type LeadFieldIssue,
   type LeadInput,
   type LeadStatusId,
+  TRIAL_LIMITS,
+  type TrialReviewInput,
+  type TrialReviewIssue,
 } from "@ttt/domain/leads/client";
 import type { Notice } from "./auth-messages";
-import { vnClock, vnDay } from "./schedule-messages";
+import { shortWhen, timeRange, vnClock, vnDay } from "./schedule-messages";
 
 /** [VI] Trang danh sách lead. / [EN] The lead list page. */
 export const LEADS_PAGE = "/quan-tri/tuyen-sinh";
@@ -98,6 +101,10 @@ export const LEADS_DONE: Record<string, string> = {
   "da-test": "Đã ghi kết quả test xếp lớp. Xem lớp gợi ý bên dưới.",
   "da-test-chuyen":
     "Đã ghi kết quả test và chuyển lead sang “Đã test/học thử”. Xem lớp gợi ý bên dưới.",
+  "hoc-thu": "Đã gắn buổi học thử. GV của buổi được báo và chỉ thấy tên người học thử.",
+  "hoc-thu-chuyen":
+    "Đã gắn buổi học thử và chuyển lead sang “Hẹn test/học thử”. GV của buổi chỉ thấy tên người học thử.",
+  "bo-hoc-thu": "Đã bỏ buổi học thử.",
 };
 
 const FIELD_LABEL: Record<keyof LeadInput, string> = {
@@ -386,4 +393,106 @@ export function noticeForPlacement(reason: PlacementFailureKey): Notice {
  */
 export function seatsText(seatsLeft: number): string {
   return seatsLeft === 1 ? "Còn 1 chỗ cuối" : `Còn ${String(seatsLeft)} chỗ`;
+}
+
+/**
+ * [VI] Nhãn một buổi học thử: "Lớp HSK 2 · Bài 5 · T3 22/12 18:30–20:00". / [EN] A trial session label.
+ * @req Q
+ */
+export function trialSessionLabel(session: {
+  className: string;
+  lessonNo: number;
+  startsAt: Date;
+  endsAt: Date;
+}): string {
+  return `${session.className} · Bài ${String(session.lessonNo)} · ${shortWhen(session.startsAt)} ${timeRange(session.startsAt, session.endsAt)}`;
+}
+
+/** [VI] Lý do gắn/bỏ học thử thất bại. / [EN] Trial booking/removal failure reasons. */
+export type TrialFailureKey =
+  | "forbidden"
+  | "not_found"
+  | "locked"
+  | "session_closed"
+  | "duplicate"
+  | "limit"
+  | "reviewed"
+  | "invalid"
+  | "unavailable";
+
+/**
+ * [VI] Lời báo khi gắn/bỏ học thử không được (G2B-04). / [EN] The notice for a failed trial booking/removal (G2B-04).
+ * @req Q, 10
+ */
+export function noticeForTrial(reason: TrialFailureKey): Notice {
+  switch (reason) {
+    case "invalid":
+      return { tone: "warning", title: "Bạn chọn một buổi học trong danh sách nhé." };
+    case "locked":
+      return {
+        tone: "info",
+        title: "Lead đã chốt (đăng ký hoặc không đăng ký), không gắn học thử mới.",
+      };
+    case "session_closed":
+      return {
+        tone: "warning",
+        title: "Buổi này không còn nhận học thử.",
+        body: "Buổi đã nghỉ, đã bắt đầu hoặc quá 30 ngày tới. Chọn buổi khác nhé.",
+      };
+    case "duplicate":
+      return { tone: "info", title: "Lead đã được gắn vào buổi này rồi." };
+    case "limit":
+      return {
+        tone: "warning",
+        title: `Mỗi lead có tối đa ${String(TRIAL_LIMITS.bookedPerLead)} buổi học thử đang hẹn.`,
+        body: "Bỏ bớt buổi cũ hoặc chờ GV ghi nhận xét rồi gắn tiếp.",
+      };
+    case "reviewed":
+      return { tone: "info", title: "GV đã ghi nhận xét buổi này, không bỏ được nữa." };
+    case "forbidden":
+    case "not_found":
+      return { tone: "danger", title: "Không tìm thấy lead hoặc bạn không có quyền." };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa lưu được, bạn thử lại sau ít phút nhé." };
+  }
+}
+
+/** [VI] Lời báo sau khi GV lưu nhận xét (`?xong=` ở trang điểm danh). / [EN] Notices on the attendance page. */
+export const TRIAL_REVIEW_DONE: Record<string, string> = {
+  "hoc-thu": "Đã lưu nhận xét học thử. Giáo vụ thấy nhận xét này trên hồ sơ tuyển sinh.",
+};
+
+/** [VI] Lý do lưu nhận xét học thử thất bại. / [EN] Trial review failure reasons. */
+export type TrialReviewFailureKey =
+  "forbidden" | "not_found" | "cancelled" | "not_started" | "invalid" | "unavailable";
+
+/**
+ * [VI] Lời báo khi lưu nhận xét học thử không được. / [EN] The notice for a failed trial review.
+ * @req Q, 10
+ */
+export function noticeForTrialReview(reason: TrialReviewFailureKey): Notice {
+  switch (reason) {
+    case "invalid":
+      return { tone: "warning", title: "Còn ô cần sửa, xem dòng đỏ bên dưới." };
+    case "not_started":
+      return { tone: "info", title: "Tới giờ vào lớp mới ghi được nhận xét học thử." };
+    case "cancelled":
+      return { tone: "info", title: "Buổi này đã nghỉ, không ghi nhận xét học thử." };
+    case "forbidden":
+    case "not_found":
+      return { tone: "danger", title: "Không tìm thấy buổi học thử hoặc bạn không có quyền." };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa lưu được, bạn thử lại sau ít phút nhé." };
+  }
+}
+
+/**
+ * [VI] Câu lỗi dưới một ô của form nhận xét học thử. / [EN] The error under one trial review field.
+ * @req Q, 10
+ */
+export function trialReviewError(field: keyof TrialReviewInput, issue: TrialReviewIssue): string {
+  if (field === "outcome") return "Chọn người học thử có đến hay không.";
+  return issue === "too_long"
+    ? `Nhận xét tối đa ${String(TRIAL_LIMITS.commentMax)} ký tự.`
+    : "Viết vài dòng nhận xét để Giáo vụ tư vấn tiếp.";
 }
