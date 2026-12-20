@@ -148,12 +148,17 @@ model User {
   notifications          Notification[]
   student                Student?
   teacher                Teacher?
-  friendRequestsSent     FriendRequest[]    @relation("FriendRequestFrom")
-  friendRequestsReceived FriendRequest[]    @relation("FriendRequestTo")
-  friendshipsLow         Friendship[]       @relation("FriendshipLow")
-  friendshipsHigh        Friendship[]       @relation("FriendshipHigh")
-  blocksMade             UserBlock[]        @relation("BlockBy")
-  blocksReceived         UserBlock[]        @relation("BlockOf")
+  friendRequestsSent     FriendRequest[]      @relation("FriendRequestFrom")
+  friendRequestsReceived FriendRequest[]      @relation("FriendRequestTo")
+  friendshipsLow         Friendship[]         @relation("FriendshipLow")
+  friendshipsHigh        Friendship[]         @relation("FriendshipHigh")
+  blocksMade             UserBlock[]          @relation("BlockBy")
+  blocksReceived         UserBlock[]          @relation("BlockOf")
+  conversationsLow       Conversation[]       @relation("ConversationLow")
+  conversationsHigh      Conversation[]       @relation("ConversationHigh")
+  centerThread           Conversation?        @relation("ConversationOwner")
+  conversationMembers    ConversationMember[]
+  messagesSent           Message[]            @relation("MessageSender")
 }
 
 /// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
@@ -614,15 +619,16 @@ model Class {
   createdAt     DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
 
-  branch      Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  course      Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  slots       ClassSlot[]
-  teachers    ClassTeacher[]
-  enrollments Enrollment[]
-  waitlist    WaitlistEntry[]
-  sessions    ClassSession[]
-  charges     Charge[]
-  materials   Material[]
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  course       Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  slots        ClassSlot[]
+  teachers     ClassTeacher[]
+  enrollments  Enrollment[]
+  waitlist     WaitlistEntry[]
+  sessions     ClassSession[]
+  charges      Charge[]
+  materials    Material[]
+  conversation Conversation?
 
   @@index([status])
   @@index([courseId])
@@ -2036,4 +2042,109 @@ model UserBlock {
 
   @@unique([blockerId, blockedId])
   @@index([blockedId])
+}
+
+// ───────────── chat: trò chuyện (G3-06) ─────────────
+
+/// [VI] Loại cuộc trò chuyện: 1-1 giữa bạn bè, nhóm lớp, hộp thư Trung tâm của một GV/HV. / [EN] Conversation kind:
+///      1-1 between friends, class group, a teacher's/student's centre inbox thread.
+enum ConversationKind {
+  DIRECT
+  CLASS
+  CENTER
+}
+
+/// [VI] Loại tin: văn bản, ảnh, file (không có tin thoại). / [EN] Message kind: text, image, file (no voice notes).
+enum MessageKind {
+  TEXT
+  IMAGE
+  FILE
+}
+
+/// [VI] Cờ của tin (mục 6.5). / [EN] Message flags (section 6.5).
+enum MessageFlag {
+  PHONE_MASKED
+  CONTACT_MASKED
+  SUSPICIOUS
+  OCR_HIT
+  RECALLED
+}
+
+/// [VI] Một cuộc trò chuyện. DIRECT có cặp người (userLowId < userHighId), CLASS có lớp, CENTER có chủ hộp thư (GV/HV);
+///      mọi admin cùng đọc và trả lời hộp thư Trung tâm. Nhóm lớp chỉ đọc khi lớp kết thúc (readOnlyAt).
+/// [EN] A conversation. DIRECT has a pair (userLowId < userHighId), CLASS a class, CENTER an inbox owner (teacher or
+///      student); every admin reads and answers centre threads. A class group turns read-only when the class ends.
+model Conversation {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  kind          ConversationKind
+  userLowId     String?          @db.Uuid
+  userHighId    String?          @db.Uuid
+  classId       String?          @unique @db.Uuid
+  ownerUserId   String?          @unique @db.Uuid
+  /// [VI] Tên nhóm lớp (chép tên lớp lúc tạo, cập nhật khi đổi). / [EN] Class group name (copied from the class).
+  title         String?          @db.VarChar(120)
+  readOnlyAt    DateTime?        @db.Timestamptz(3)
+  lastMessageAt DateTime?        @db.Timestamptz(3)
+  /// [VI] Lần admin xem hộp thư Trung tâm gần nhất (đếm tin chưa đọc phía admin). / [EN] Last staff read of a centre thread.
+  staffReadAt   DateTime?        @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+
+  userLow  User?                @relation("ConversationLow", fields: [userLowId], references: [id], onDelete: Restrict)
+  userHigh User?                @relation("ConversationHigh", fields: [userHighId], references: [id], onDelete: Restrict)
+  class    Class?               @relation(fields: [classId], references: [id], onDelete: Restrict)
+  owner    User?                @relation("ConversationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  members  ConversationMember[]
+  messages Message[]
+
+  @@unique([userLowId, userHighId])
+  @@index([kind, lastMessageAt])
+}
+
+/// [VI] Thành viên cuộc trò chuyện. Rời nhóm lớp thì đặt leftAt (vào lại tạo dòng mới). lastReadAt là "đã xem".
+/// [EN] Conversation member. Leaving a class group sets leftAt (rejoining adds a row). lastReadAt drives "seen".
+model ConversationMember {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  joinedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  leftAt         DateTime? @db.Timestamptz(3)
+  lastReadAt     DateTime? @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, leftAt])
+  @@index([conversationId, leftAt])
+}
+
+/// [VI] Một tin nhắn. `body` là bản đã che gửi cho người nhận; `originalBox` là bản gốc mã hóa AES-256-GCM (khóa chat,
+///      aad là id tin), chỉ Chủ TT mở được và mỗi lần mở ghi audit. Thu hồi giữ bản gốc kèm cờ RECALLED.
+/// [EN] A message. `body` is the masked text recipients get; `originalBox` is the AES-256-GCM sealed original (chat key,
+///      aad = message id), opened only by the owner with an audit entry each time. Recalling keeps the original with
+///      the RECALLED flag.
+model Message {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  conversationId String        @db.Uuid
+  senderId       String        @db.Uuid
+  kind           MessageKind   @default(TEXT)
+  body           String        @db.VarChar(4000)
+  originalBox    String?
+  flags          MessageFlag[] @default([])
+  /// [VI] Tệp đính kèm (G3-13): khóa S3, tên đã che, loại, cỡ. / [EN] Attachment (G3-13): S3 key, masked name, type, size.
+  fileKey        String?       @db.VarChar(200)
+  fileName       String?       @db.VarChar(200)
+  fileMime       String?       @db.VarChar(100)
+  fileSize       Int?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  /// [VI] Lần bị che lại do ghép nhiều tin (G3-08). / [EN] When re-masked by a multi-message join (G3-08).
+  remaskedAt     DateTime?     @db.Timestamptz(3)
+  recalledAt     DateTime?     @db.Timestamptz(3)
+  recalledById   String?       @db.Uuid
+  recallReason   String?       @db.VarChar(300)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId, createdAt])
 }
