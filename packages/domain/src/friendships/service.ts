@@ -22,6 +22,7 @@
  * @req 4N, 5, 7
  */
 import { recordAudit } from "@ttt/audit";
+import { maskProfileText } from "@ttt/contact-guard";
 import { can, type PolicyContext } from "@ttt/policy";
 import { accountSummaries, toActor, userDisplayNames, type SessionView } from "../accounts";
 import { classMemberRefs, liveClassesOfUser } from "../classes";
@@ -276,11 +277,14 @@ export async function friendsOverview(
     ...myBlocks.map((row) => row.blockedId),
     ...members.map((member) => member.userId),
   ];
-  const [names, accounts, births] = await Promise.all([
+  const [rawNames, accounts, births] = await Promise.all([
     userDisplayNames(deps.db, everyone),
     accountSummaries(deps.db, [...new Set([me, ...everyone])]),
     birthDatesOfUsers(deps.db, everyone),
   ]);
+  // [VI] Tên người khác hiện cho GV/HV đã che liên lạc (cách lách 21, G3-11). / [EN] Others' names are shown to
+  //      teachers/students with contacts masked (evasion 21, G3-11).
+  const names = new Map(Array.from(rawNames, ([id, name]) => [id, maskProfileText(name)] as const));
   const kindByUser = new Map<string, PersonKind>();
   for (const member of members) kindByUser.set(member.userId, member.role);
   const factsOf = (userId: string): PersonFacts | null => {
@@ -299,7 +303,7 @@ export async function friendsOverview(
   const friendSet = new Set(friendIds);
   const incomingBy = new Map(incoming.map((row) => [row.fromUserId, row.id]));
   const outgoingTo = new Map(outgoing.map((row) => [row.toUserId, row.id]));
-  const classNames = new Map(classes.map((row) => [row.id, row.name]));
+  const classNames = new Map(classes.map((row) => [row.id, maskProfileText(row.name)]));
 
   const grouped = new Map<string, { kind: PersonKind; classNames: string[] }>();
   for (const member of members) {

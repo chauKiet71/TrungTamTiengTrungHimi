@@ -7,7 +7,7 @@
  * @see requirements 6.2
  */
 import { describe, expect, it } from "vitest";
-import { HIDDEN_LINK, guardText, maskContacts, normalizePhone } from "./index";
+import { HIDDEN_LINK, guardText, maskContacts, maskProfileText, normalizePhone } from "./index";
 
 const PHONE = "091********78";
 
@@ -165,5 +165,28 @@ describe("guardText: bảng cách lách / evasion table", () => {
     expect(name.masked).toBe(false);
     expect(name.flags).toEqual(["SUSPICIOUS"]);
     expect(guardText("Số trang 45, học phí 1.500.000đ").flags).toEqual([]);
+  });
+});
+
+describe("maskProfileText: ca lách 21 / evasion 21", () => {
+  it("che SĐT, email, link trong tên hiển thị, bio, tên nhóm, tên file / masks profile fields", () => {
+    expect(maskProfileText("Lan 0912345678")).toBe("Lan 091********78");
+    expect(maskProfileText("Lan không chín một hai ba bốn năm sáu bảy tám")).not.toMatch(/tám$/);
+    expect(maskProfileText("Bio: liên hệ lan.nguyen@gmail.com nhé")).toContain(
+      "la********@gmail.com",
+    );
+    expect(maskProfileText("Nhóm học thêm zalo.me/0912345678")).toContain(HIDDEN_LINK);
+    expect(maskProfileText("bai-tap-0912.345.678.pdf")).not.toContain("345");
+  });
+
+  it("không che tên bình thường / leaves ordinary names alone", () => {
+    for (const name of [
+      "Nguyễn Thị Lan",
+      "Lớp HSK3 tối 2-4-6",
+      "Bài 12 - 你好",
+      "Giáo trình HSK 1 (2024).pdf",
+    ]) {
+      expect(maskProfileText(name)).toBe(name);
+    }
   });
 });

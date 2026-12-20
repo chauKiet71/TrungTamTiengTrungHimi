@@ -401,4 +401,23 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     const bobView = await conversationView(deps, bob, directId);
     expect(bobView?.messages.find((item) => item.id === page.id)?.text).toBe(RECALLED_TEXT);
   });
+
+  it("masks contacts in names shown to teachers/students, not to admins (G3-11, evasion 21)", async () => {
+    await db.user.update({
+      where: { id: bob.user.id },
+      data: { displayName: `Lan 0912345678 ${run}` },
+    });
+    const view = await conversationView(deps, alice, directId);
+    expect(view?.title).toContain("091********78");
+    expect(view?.title).not.toContain("0912345678");
+    const list = await conversationList(deps, alice);
+    expect(list.find((row) => row.id === directId)?.title).toContain("091********78");
+
+    await db.user.update({
+      where: { id: teacher.user.id },
+      data: { displayName: `Cô Mai 0987654321 ${run}` },
+    });
+    const inbox = await conversationList(deps, owner);
+    expect(inbox.some((row) => row.title.includes("0987654321"))).toBe(true);
+  });
 });

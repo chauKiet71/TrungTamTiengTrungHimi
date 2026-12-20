@@ -75,6 +75,18 @@ export function maskContacts(input: string): MaskResult {
 }
 
 /**
+ * [VI] Che liên lạc trong chữ hồ sơ hiện cho người khác (cách lách 21, G3-11): tên hiển thị, bio, tên nhóm, tên file,
+ *      chú thích ảnh, tên và mô tả tài liệu. Cùng quy tắc mục 6.1 với tin nhắn; trả về chữ đã che.
+ * [EN] Masks contacts in profile text shown to others (evasion 21, G3-11): display names, bios, group names, file
+ *      names, photo captions, material titles and descriptions. Same section 6.1 rules as messages; returns the masked
+ *      text.
+ * @req 6.1
+ */
+export function maskProfileText(input: string): string {
+  return guardText(input).text;
+}
+
+/**
  * [VI] Chuẩn hóa một chuỗi số về dạng số điện thoại Việt Nam bắt đầu bằng 0, hoặc null nếu không giống số điện thoại
  *      (ví dụ số tiền "3.000.000", năm, mã lớp).
  * [EN] Normalises a digit run to a Vietnamese phone number starting with 0, or null when it does not look like one

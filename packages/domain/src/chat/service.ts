@@ -17,7 +17,7 @@
  *      - In centre threads, students and teachers see admin messages as "Trung tâm".
  * @req 4O, 6.5, 5
  */
-import { guardText } from "@ttt/contact-guard";
+import { guardText, maskProfileText } from "@ttt/contact-guard";
 import { sealSecret } from "@ttt/crypto";
 import { can } from "@ttt/policy";
 import { accountSummaries, toActor, userDisplayNames, type SessionView } from "../accounts";
@@ -244,18 +244,23 @@ export interface ConversationSummary {
   readOnly: boolean;
 }
 
-/** [VI] Tên của cuộc trò chuyện theo người xem. / [EN] A conversation's title for a viewer. */
+/**
+ * [VI] Tên của cuộc trò chuyện theo người xem. GV/HV thấy tên đã che liên lạc (cách lách 21, G3-11); admin thấy gốc.
+ * [EN] A conversation's title for a viewer. Teachers/students see contact-masked names (evasion 21, G3-11); admins see
+ *      the raw name.
+ */
 function titleOf(
   conversation: ConversationRow,
   viewerId: string,
   role: ViewerRole,
   names: ReadonlyMap<string, string>,
 ): string {
-  if (conversation.kind === "CLASS") return conversation.title ?? "Nhóm lớp";
+  const shown = (name: string) => (role === "member" ? maskProfileText(name) : name);
+  if (conversation.kind === "CLASS") return shown(conversation.title ?? "Nhóm lớp");
   if (conversation.kind === "CENTER") {
     return role === "staff" ? (names.get(conversation.ownerUserId ?? "") ?? "—") : CENTER_TITLE;
   }
-  return names.get(otherOf(conversation, viewerId) ?? "") ?? "—";
+  return shown(names.get(otherOf(conversation, viewerId) ?? "") ?? "—");
 }
 
 /**
@@ -349,7 +354,12 @@ export async function buildMessageViews(
   now: Date,
 ): Promise<MessageView[]> {
   const senderIds = [...new Set(rows.map((row) => row.senderId))];
-  const names = await userDisplayNames(db, senderIds);
+  const raw = await userDisplayNames(db, senderIds);
+  // [VI] GV/HV thấy tên người gửi đã che liên lạc (G3-11). / [EN] Members see contact-masked sender names (G3-11).
+  const names =
+    viewer.role === "member"
+      ? new Map(Array.from(raw, ([id, name]) => [id, maskProfileText(name)] as const))
+      : raw;
   const staffIds = staffIdsAmong(conversation, senderIds);
   return [...rows].reverse().map((row) =>
     toMessageView(row, viewer.userId, names, {
