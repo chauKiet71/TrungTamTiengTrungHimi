@@ -418,6 +418,7 @@ model Teacher {
   qualifications TeacherQualification[]
   contracts      TeacherContract[]
   payRates       TeacherPayRate[]
+  payrollLines   PayrollLine[]
   classes        ClassTeacher[]
   sessions       ClassSession[]
 
@@ -889,6 +890,43 @@ model Grade {
 
   @@unique([assessmentId, studentId])
   @@index([studentId])
+}
+
+// ───────────── payroll ─────────────
+
+/// [VI] Bảng lương đã chốt của một tháng (G6-02, 3J): Chủ TT chốt thì số buổi, giờ, đơn giá, số tiền từng GV được đóng
+///      băng trong PayrollLine; mở lại (có audit) thì xóa bản chốt để tính lại. Giữ 10 năm (mục 8.1), job dọn dữ liệu
+///      không đụng.
+/// [EN] A month's closed payroll (G6-02, 3J): when the owner closes it, each teacher's sessions, hours, rate and amount
+///      are frozen in PayrollLine; reopening (audited) deletes the close so it can be recomputed. Kept 10 years
+///      (section 8.1); retention jobs never touch it.
+model PayrollRun {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// [VI] Ngày đầu tháng (giờ VN). / [EN] First day of the month (Vietnam calendar).
+  month      DateTime @unique @db.Date
+  totalVnd   BigInt
+  closedAt   DateTime @default(now()) @db.Timestamptz(3)
+  closedById String   @db.Uuid
+
+  lines PayrollLine[]
+}
+
+/// [VI] Một dòng lương đã chốt của một GV. / [EN] One teacher's frozen payroll line.
+model PayrollLine {
+  id        String @id @default(uuid(7)) @db.Uuid
+  runId     String @db.Uuid
+  teacherId String @db.Uuid
+  sessions  Int
+  minutes   Int
+  /// [VI] Số buổi chưa có đơn giá (không tính tiền). / [EN] Sessions without a pay rate (not paid).
+  unpriced  Int
+  amountVnd BigInt
+
+  run     PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  teacher Teacher    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, teacherId])
+  @@index([teacherId])
 }
 
 // ───────────── notifications ─────────────

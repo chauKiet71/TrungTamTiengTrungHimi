@@ -90,12 +90,14 @@ const ADMIN_NAV: readonly NavItem[] = [
   ME,
 ];
 
-// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). 7 mục: trên điện thoại "Giáo viên", "Tài khoản" và "Hệ thống"
+// [VI] Chủ TT có thêm "Lương" (G6-02) và "Hệ thống" (G1-15, chỉ Chủ TT xem). Trên điện thoại các mục cuối
 //      vào "Thêm".
-// [EN] Owners also get "System" (G1-15, owner only). 7 items: on phones "Teachers", "Accounts" and "System" go under
+// [EN] Owners also get "Pay" (G6-02) and "System" (G1-15, owner only). On phones the last items go under
 //      "More".
 const OWNER_NAV: readonly NavItem[] = [
   ...ADMIN_NAV.slice(0, -1),
+  // [VI] G6-02: "Lương" giáo viên theo tháng (chốt, mở lại). / [EN] G6-02: monthly teacher "Pay" (close, reopen).
+  { href: "/quan-tri/luong", label: "Lương", icon: Banknote },
   { href: "/quan-tri/he-thong", label: "Hệ thống", icon: Activity },
   ME,
 ];
@@ -434,6 +436,19 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: ClipboardList,
             href: "/diem",
             keywords: "diem so nhan xet bai kiem tra thi thu hsk giua ky cuoi ky bang diem",
+          },
+        ]
+      : []),
+    // [VI] G6-02: GV xem lương theo tháng của mình. / [EN] G6-02: teachers see their own monthly pay.
+    ...(roles.includes("TEACHER")
+      ? [
+          {
+            id: "action:my-pay",
+            label: "Lương của tôi",
+            group: "Đi tới",
+            icon: Banknote,
+            href: "/tai-khoan/luong",
+            keywords: "luong thu nhap buoi day da xac nhan chot luong thang",
           },
         ]
       : []),

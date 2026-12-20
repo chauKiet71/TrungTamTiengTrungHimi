@@ -80,6 +80,8 @@ export const modelOwner = {
   Material: "materials",
   Assessment: "grades",
   Grade: "grades",
+  PayrollRun: "payroll",
+  PayrollLine: "payroll",
   Notification: "notifications",
   TuitionSettings: "tuition",
   BankAccount: "tuition",

@@ -408,6 +408,10 @@ export async function deleteTestData(): Promise<number> {
       ...teacher.contracts.map((item) => item.fileKey),
     ]),
   );
+  // [VI] G6-02: dòng lương đã chốt giữ hồ sơ GV (Restrict). / [EN] G6-02: frozen payroll lines hold teachers (Restrict).
+  await db.payrollLine.deleteMany({
+    where: { teacherId: { in: teachers.map((teacher) => teacher.id) } },
+  });
   await db.teacher.deleteMany({ where: { id: { in: teachers.map((teacher) => teacher.id) } } });
   // [VI] G2-09: dòng ảnh đại diện xóa theo tài khoản (Cascade), nhưng file trong kho phải xóa riêng.
   // [EN] G2-09: avatar rows cascade with the account, but the stored files must be deleted separately.

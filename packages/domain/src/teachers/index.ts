@@ -68,7 +68,12 @@ export {
   type FileLinkResult,
   type RemoveQualificationResult,
 } from "./documents-service";
-export { setPayRate, type SetPayRateResult } from "./pay-service";
+export {
+  payRateHistory,
+  setPayRate,
+  type PayRateEntry,
+  type SetPayRateResult,
+} from "./pay-service";
 export {
   activeTeacherBriefs,
   teacherBriefs,

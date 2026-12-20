@@ -13,7 +13,7 @@ import { ACTIONS, RULES, type Action } from "@ttt/policy";
 import { describe, expect, it } from "vitest";
 
 /** [VI] Tiền tố task đã xong. / [EN] Task prefixes already shipped. */
-const DONE_STAGES = [/^G1-/, /^G2-/, /^G2B-/, /^G3-/, /^G6-01/];
+const DONE_STAGES = [/^G1-/, /^G2-/, /^G2B-/, /^G3-/, /^G6-01/, /^G6-02/];
 
 /**
  * [VI] Hành động được miễn và lý do. / [EN] Exempt actions and why.
