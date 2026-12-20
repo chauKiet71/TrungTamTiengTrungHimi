@@ -70,3 +70,21 @@ export async function searchStudentBriefs(
 export async function studentIdOfUser(db: repo.StudentsDb, userId: string): Promise<string | null> {
   return (await repo.findStudentByUser(db, userId))?.id ?? null;
 }
+
+/**
+ * [VI] Ngày sinh của HV theo mã tài khoản (G3-05): GV không kết bạn, chat 1-1 với HV dưới ngưỡng tuổi. Tài khoản không
+ *      phải HV thì không có trong Map.
+ * [EN] Students' birth dates by account id (G3-05): teachers may not befriend or chat 1-1 with students under the age
+ *      threshold. Accounts that are not students are absent from the map.
+ * @req 4N
+ */
+export async function birthDatesOfUsers(
+  db: repo.StudentsDb,
+  userIds: readonly string[],
+): Promise<Map<string, Date>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await repo.findBirthDatesByUsers(db, [...new Set(userIds)]);
+  return new Map(
+    rows.flatMap((row) => (row.userId ? [[row.userId, row.dateOfBirth] as const] : [])),
+  );
+}

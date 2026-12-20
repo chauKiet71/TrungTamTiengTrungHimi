@@ -215,6 +215,8 @@ export const RULES = {
     },
   },
   "friendship.revokeOthers": { enforcedBy: "G3-05", roles: { OWNER: { audit: true } } },
+  // [VI] Ngưỡng tuổi GV ↔ HV (mặc định 16), chỉ Chủ TT đổi (4N). / [EN] Teacher ↔ minor age threshold, owner only (4N).
+  "friendshipSettings.update": { enforcedBy: "G3-05", roles: { OWNER: { audit: true } } },
   "chat.direct": {
     enforcedBy: "G3-06",
     roles: {

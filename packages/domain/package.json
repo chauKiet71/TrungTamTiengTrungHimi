@@ -34,7 +34,9 @@
     "./leads": "./src/leads/index.ts",
     "./leads/client": "./src/leads/client.ts",
     "./invoicing": "./src/invoicing/index.ts",
-    "./invoicing/client": "./src/invoicing/client.ts"
+    "./invoicing/client": "./src/invoicing/client.ts",
+    "./friendships": "./src/friendships/index.ts",
+    "./friendships/client": "./src/friendships/client.ts"
   },
   "scripts": {
     "lint": "eslint .",

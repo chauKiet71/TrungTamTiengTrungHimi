@@ -577,3 +577,40 @@ export async function deleteClass(db: ClassesDb, classId: string): Promise<void>
 export async function deleteEnrollment(db: ClassesDb, id: string): Promise<void> {
   await db.enrollment.delete({ where: { id } });
 }
+
+/**
+ * [VI] HV đang học (lượt ghi danh ACTIVE) của nhiều lớp (G3-05, G3-09). / [EN] Active enrollments of several classes.
+ * @req 4N, 5
+ */
+export function activeEnrollmentsOfClasses(db: ClassesDb, classIds: readonly string[]) {
+  if (classIds.length === 0) return Promise.resolve([]);
+  return db.enrollment.findMany({
+    where: { classId: { in: [...classIds] }, status: "ACTIVE" },
+    select: { classId: true, studentId: true },
+  });
+}
+
+/**
+ * [VI] GV đang phụ trách nhiều lớp (G3-05, G3-09). / [EN] Current teachers of several classes.
+ * @req 4N, 5
+ */
+export function currentTeachersOfClasses(db: ClassesDb, classIds: readonly string[]) {
+  if (classIds.length === 0) return Promise.resolve([]);
+  return db.classTeacher.findMany({
+    where: { classId: { in: [...classIds] }, unassignedAt: null },
+    select: { classId: true, teacherId: true },
+  });
+}
+
+/**
+ * [VI] Lớp còn đang chạy (đang tuyển hoặc đang học) trong các lớp cho trước. / [EN] The live (recruiting or active)
+ *      classes among the given ones.
+ * @req 4N, 5
+ */
+export function liveClassIds(db: ClassesDb, classIds: readonly string[]) {
+  if (classIds.length === 0) return Promise.resolve([]);
+  return db.class.findMany({
+    where: { id: { in: [...classIds] }, status: { in: ["RECRUITING", "ACTIVE"] } },
+    select: { id: true, name: true, status: true },
+  });
+}

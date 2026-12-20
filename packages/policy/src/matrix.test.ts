@@ -90,6 +90,7 @@ const MATRIX: Row[] = [
   { label: "Lương GV (chốt bảng lương)", action: "payroll.manage", OWNER: "Y", STAFF: "N", TEACHER: "N", STUDENT: "N" },
   { label: "Gửi lời mời kết bạn", action: "friend.request", OWNER: "-", STAFF: "-", TEACHER: { need: { sharesClass: true } }, STUDENT: { need: { sharesClass: true } } },
   { label: "Hủy quan hệ bạn bè của người khác", action: "friendship.revokeOthers", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },
+  { label: "Đổi ngưỡng tuổi GV ↔ HV (chốt tạm G3-05)", action: "friendshipSettings.update", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },
   { label: "Chat 1-1", action: "chat.direct", OWNER: "-", STAFF: "-", TEACHER: { need: { isFriend: true } }, STUDENT: { need: { isFriend: true } } },
   { label: "Hộp thư Trung tâm (gửi)", action: "centerInbox.send", OWNER: "N", STAFF: "N", TEACHER: "Y", STUDENT: "Y" },
   { label: "Hộp thư Trung tâm (trả lời)", action: "centerInbox.reply", OWNER: "Y", STAFF: "Y", TEACHER: "N", STUDENT: "N" },

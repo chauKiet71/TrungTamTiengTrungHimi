@@ -477,6 +477,17 @@ export function findStudentBriefs(db: StudentsDb, ids: readonly string[]) {
 }
 
 /**
+ * [VI] Ngày sinh của HV theo tài khoản (G3-05, ngưỡng tuổi GV ↔ HV). / [EN] Students' birth dates by account (G3-05).
+ * @req 4N
+ */
+export function findBirthDatesByUsers(db: StudentsDb, userIds: readonly string[]) {
+  return db.student.findMany({
+    where: { userId: { in: [...userIds] }, anonymizedAt: null },
+    select: { userId: true, dateOfBirth: true },
+  });
+}
+
+/**
  * [VI] Tìm HV theo tên không dấu hoặc mã HV, cho hộp "Thêm HV vào lớp" (G2-03).
  * [EN] Finds students by accent-free name or code, for the "Add student to class" box (G2-03).
  * @req 3D

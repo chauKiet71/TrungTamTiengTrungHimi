@@ -139,15 +139,21 @@ model User {
   createdAt          DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
-  roleGrants       RoleGrant[]
-  authSessions     AuthSession[]
-  termsAcceptances TermsAcceptance[]
-  totpSecret       TotpSecret?
-  recoveryCodes    TotpRecoveryCode[]
-  profilePhotos    ProfilePhoto[]
-  notifications    Notification[]
-  student          Student?
-  teacher          Teacher?
+  roleGrants             RoleGrant[]
+  authSessions           AuthSession[]
+  termsAcceptances       TermsAcceptance[]
+  totpSecret             TotpSecret?
+  recoveryCodes          TotpRecoveryCode[]
+  profilePhotos          ProfilePhoto[]
+  notifications          Notification[]
+  student                Student?
+  teacher                Teacher?
+  friendRequestsSent     FriendRequest[]    @relation("FriendRequestFrom")
+  friendRequestsReceived FriendRequest[]    @relation("FriendRequestTo")
+  friendshipsLow         Friendship[]       @relation("FriendshipLow")
+  friendshipsHigh        Friendship[]       @relation("FriendshipHigh")
+  blocksMade             UserBlock[]        @relation("BlockBy")
+  blocksReceived         UserBlock[]        @relation("BlockOf")
 }
 
 /// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
@@ -1952,4 +1958,82 @@ model Invoice {
   @@index([status, createdAt])
   @@index([studentId, createdAt])
   @@index([status, failedSince])
+}
+
+// ───────────── friendships: kết bạn (G3-05) ─────────────
+
+/// [VI] Trạng thái lời mời kết bạn. / [EN] Friend request status.
+enum FriendRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+/// [VI] Vì sao quan hệ bạn bè kết thúc: tự hủy, chặn, Chủ TT hủy. / [EN] Why a friendship ended: unfriended, blocked, revoked by the owner.
+enum FriendshipEndReason {
+  UNFRIENDED
+  BLOCKED
+  REVOKED
+}
+
+/// [VI] Cài đặt kết bạn, một dòng (id = 1): ngưỡng tuổi HV mà GV không được kết bạn, chat 1-1 (mặc định 16).
+/// [EN] Friendship settings, a single row (id = 1): the student age below which teachers may not befriend or chat 1-1 (default 16).
+model FriendshipSettings {
+  id                Int      @id @default(1)
+  minorAgeThreshold Int      @default(16)
+  updatedById       String?  @db.Uuid
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// [VI] Lời mời kết bạn. Mỗi cặp người chỉ có một lời mời đang chờ (index một phần trong migration).
+/// [EN] A friend request. Each pair has at most one pending request (partial index in the migration).
+model FriendRequest {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  fromUserId  String              @db.Uuid
+  toUserId    String              @db.Uuid
+  status      FriendRequestStatus @default(PENDING)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+  respondedAt DateTime?           @db.Timestamptz(3)
+
+  fromUser User @relation("FriendRequestFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("FriendRequestTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([toUserId, status])
+  @@index([fromUserId, status])
+}
+
+/// [VI] Quan hệ bạn bè của một cặp (userLowId < userHighId). Kết thúc thì giữ dòng (endedAt) để lịch sử chat 1-1 còn
+///      đọc được; kết bạn lại tạo dòng mới. Mỗi cặp chỉ một quan hệ đang có (index một phần trong migration).
+/// [EN] A pair's friendship (userLowId < userHighId). Ending keeps the row (endedAt) so the 1-1 history stays
+///      readable; befriending again adds a new row. One live friendship per pair (partial index in the migration).
+model Friendship {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  userLowId  String               @db.Uuid
+  userHighId String               @db.Uuid
+  createdAt  DateTime             @default(now()) @db.Timestamptz(3)
+  endedAt    DateTime?            @db.Timestamptz(3)
+  endedById  String?              @db.Uuid
+  endReason  FriendshipEndReason?
+
+  userLow  User @relation("FriendshipLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHigh User @relation("FriendshipHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+
+  @@index([userLowId, endedAt])
+  @@index([userHighId, endedAt])
+}
+
+/// [VI] Chặn: người chặn không nhận lời mời hay tin 1-1 của người bị chặn, và ngược lại. / [EN] A block: no requests or
+///      1-1 messages either way between the two.
+model UserBlock {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  blocker User @relation("BlockBy", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockOf", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
 }
