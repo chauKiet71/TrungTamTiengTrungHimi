@@ -11,7 +11,7 @@
  *      - Webhook LiveKit (G4-04): ghi nhật ký vào/ra (gửi lại không ghi trùng). Phòng trống sau giờ học thì đóng luôn;
  *        trước giờ kết thúc thì để mở (LiveKit tự tạo lại phòng khi có người vào). Từ nhật ký tính gợi ý điểm danh cho
  *        Giáo vụ đối chiếu, không tự ghi điểm danh.
- *      - Chat trong phòng (G4-05): tin đi qua máy chủ, che thông tin liên lạc bằng `maskContacts` (admin không bị che)
+ *      - Chat trong phòng (G4-05): tin đi qua máy chủ, che thông tin liên lạc bằng `guardText` (tên bằng `maskProfileText`, admin không bị che)
  *        rồi mới phát cho cả phòng; trình duyệt không tự gửi dữ liệu được (token tắt `canPublishData`).
  *      Mở, kết thúc, tắt mic, đổi quyền chia sẻ đều ghi audit.
  * [EN] Class video calls (4P, S, R, 5, G4-02):
@@ -27,15 +27,15 @@
  *      - LiveKit webhooks (G4-04): log joins and leaves (resends never log twice). A room that empties after the class
  *        ends is closed; before that it stays open (LiveKit recreates the room when someone joins). The log yields
  *        attendance hints for staff to compare; attendance is never written from it.
- *      - In-room chat (G4-05): messages go through the server, contacts are masked with `maskContacts` (admins are not
- *        masked), then broadcast to the room; browsers cannot publish data themselves (`canPublishData` is off).
+ *      - In-room chat (G4-05): messages go through the server, contacts are masked with `guardText` (names with `maskProfileText`; admins
+ *        are not masked), then broadcast to the room; browsers cannot publish data themselves (`canPublishData` is off).
  *      Opening, ending, muting and sharing changes are audited.
  * @req 4P, S, R, 5, 7, 10
  * @see ADR-0002
  */
 import { randomUUID } from "node:crypto";
 import { recordAudit } from "@ttt/audit";
-import { maskContacts } from "@ttt/contact-guard";
+import { guardText, maskProfileText } from "@ttt/contact-guard";
 import { can, type Actor } from "@ttt/policy";
 import type { Role } from "@ttt/shared";
 import { toActor, type SessionView } from "../accounts";
@@ -722,11 +722,11 @@ export async function sendCallChat(
   if (!can(seat.actor, "call.join", policyContext(seat, ctx)).allowed) return fail("forbidden");
   const room = await repo.findRoomBySession(deps.db, ctx.row.id);
   if (!room || !roomIsLive(room, deps.now())) return fail("not_open");
-  const body = seat.isAdmin ? { text, masked: false } : maskContacts(text);
+  const body = seat.isAdmin ? { text, masked: false } : guardText(text);
   const message: CallChatMessage = {
     id: randomUUID(),
     userId: seat.userId,
-    name: seat.isAdmin ? seat.name : maskContacts(seat.name).text,
+    name: seat.isAdmin ? seat.name : maskProfileText(seat.name),
     host: role === "host",
     text: body.text,
     at: deps.now().toISOString(),
