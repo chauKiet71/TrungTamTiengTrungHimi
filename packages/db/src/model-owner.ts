@@ -102,6 +102,7 @@ export const modelOwner = {
   ImportBatch: "imports",
   ImportItem: "imports",
   Lead: "leads",
+  LeadAppointment: "leads",
   Enrollment: "classes",
   CallRoom: "calls",
   CallParticipantLog: "calls",

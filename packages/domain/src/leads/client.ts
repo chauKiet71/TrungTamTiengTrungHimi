@@ -6,6 +6,17 @@
  * @req Q
  */
 export {
+  APPOINTMENT_KIND_LABEL,
+  APPOINTMENT_KINDS,
+  APPOINTMENT_LIMITS,
+  APPOINTMENT_STATUS_LABEL,
+  APPOINTMENT_STATUSES,
+  type AppointmentFieldIssue,
+  type AppointmentInput,
+  type AppointmentKindId,
+  type AppointmentStatusId,
+} from "./appointment-rules";
+export {
   LEAD_CONSENT_LABEL,
   LEAD_CONSENT_METHODS,
   LEAD_LIMITS,

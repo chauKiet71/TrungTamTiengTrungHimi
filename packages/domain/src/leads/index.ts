@@ -10,6 +10,23 @@ import type { LeadsDeps } from "./service";
 
 export * from "./client";
 export {
+  parseAppointmentInput,
+  reminderText,
+  statusAfterBooking,
+  vnInstant,
+} from "./appointment-rules";
+export {
+  bookAppointment,
+  closeAppointment,
+  leadAppointments,
+  myAppointmentsToday,
+  remindDueAppointments,
+  type AppointmentReminderResult,
+  type AppointmentView,
+  type BookAppointmentResult,
+  type CloseAppointmentResult,
+} from "./appointment-service";
+export {
   foldText,
   matchChoice,
   parseLeadInput,

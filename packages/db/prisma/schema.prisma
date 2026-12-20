@@ -1802,9 +1802,47 @@ model Lead {
   createdById   String            @db.Uuid
   createdAt     DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+  appointments  LeadAppointment[]
 
   @@index([status, lastContactAt])
   @@index([assigneeId, status])
   @@index([phone])
   @@index([email])
+}
+
+/// [VI] Loại lịch hẹn với lead (G2B-02): gọi lại, test xếp lớp, học thử. / [EN] Lead appointment kinds (G2B-02).
+enum LeadAppointmentKind {
+  CALLBACK
+  PLACEMENT_TEST
+  TRIAL_LESSON
+}
+
+/// [VI] Trạng thái lịch hẹn: đã hẹn, đã xong, đã hủy. / [EN] Appointment status: planned, done, cancelled.
+enum LeadAppointmentStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
+/// [VI] Lịch hẹn gọi lại hoặc test/học thử với một lead (mục Q, G2B-02). Worker nhắc người phụ trách trong tài khoản
+///      đúng giờ hẹn (`remindedAt` đặt một lần, không nhắc lại). Xóa theo lead (hết hạn lưu 12 tháng thì mất theo).
+/// [EN] A callback or test/trial appointment with a lead (section Q, G2B-02). The worker reminds the assignee in-app at
+///      the set time (`remindedAt` is set once, never re-sent). Deleted with its lead (the 12-month purge included).
+model LeadAppointment {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  leadId      String                @db.Uuid
+  lead        Lead                  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  kind        LeadAppointmentKind
+  at          DateTime              @db.Timestamptz(3)
+  assigneeId  String                @db.Uuid
+  note        String?               @db.VarChar(300)
+  status      LeadAppointmentStatus @default(PLANNED)
+  remindedAt  DateTime?             @db.Timestamptz(3)
+  closedAt    DateTime?             @db.Timestamptz(3)
+  createdById String                @db.Uuid
+  createdAt   DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@index([status, at])
+  @@index([assigneeId, status, at])
+  @@index([leadId, at])
 }

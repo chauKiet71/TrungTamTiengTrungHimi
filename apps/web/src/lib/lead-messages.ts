@@ -6,7 +6,10 @@
  * @req Q, 10
  */
 import {
+  APPOINTMENT_LIMITS,
   LEAD_LIMITS,
+  type AppointmentFieldIssue,
+  type AppointmentInput,
   type LeadFieldIssue,
   type LeadInput,
   type LeadStatusId,
@@ -84,6 +87,11 @@ export const LEADS_DONE: Record<string, string> = {
   "da-them": "Đã thêm lead. Đổi trạng thái mỗi lần liên hệ để hạn lưu dữ liệu được tính lại.",
   "da-luu": "Đã lưu thay đổi.",
   "da-doi": "Đã cập nhật trạng thái và ghi lần liên hệ.",
+  "da-hen": "Đã đặt lịch hẹn. Người được giao sẽ được nhắc trong tài khoản đúng giờ hẹn.",
+  "da-hen-chuyen":
+    "Đã đặt lịch hẹn và chuyển lead sang “Hẹn test/học thử”. Người được giao sẽ được nhắc đúng giờ.",
+  "hen-xong": "Đã ghi lịch hẹn là xong và ghi lần liên hệ.",
+  "hen-huy": "Đã hủy lịch hẹn.",
 };
 
 const FIELD_LABEL: Record<keyof LeadInput, string> = {
@@ -229,4 +237,95 @@ export function purgeText(purgeOn: Date | null): string {
   return purgeOn
     ? `Tự xóa ngày ${leadDay(purgeOn)} nếu không liên hệ thêm (lưu 12 tháng từ lần liên hệ cuối).`
     : "Đã đăng ký học: thông tin chuyển sang hồ sơ học viên.";
+}
+
+/**
+ * [VI] Câu lỗi dưới một ô của form đặt lịch hẹn (G2B-02). / [EN] The error under one booking field (G2B-02).
+ * @req Q, 10
+ */
+export function appointmentFieldError(
+  field: keyof AppointmentInput,
+  issue: AppointmentFieldIssue,
+): string {
+  switch (issue) {
+    case "required":
+      if (field === "kind") return "Chọn loại lịch hẹn.";
+      if (field === "day") return "Chọn ngày hẹn.";
+      if (field === "time") return "Chọn giờ hẹn.";
+      return "Chọn người được nhắc.";
+    case "past":
+      return "Giờ hẹn đã qua, chọn giờ muộn hơn.";
+    case "too_far":
+      return `Chỉ hẹn trong vòng ${String(APPOINTMENT_LIMITS.daysAhead)} ngày tới.`;
+    case "too_long":
+      return `Ghi chú tối đa ${String(APPOINTMENT_LIMITS.noteMax)} ký tự.`;
+    case "invalid":
+      if (field === "day") return "Ngày hẹn chưa đúng.";
+      if (field === "time") return "Giờ hẹn chưa đúng, ví dụ 18:30.";
+      if (field === "assigneeId") return "Người này không còn là Chủ TT hoặc Giáo vụ.";
+      return "Loại lịch hẹn không hợp lệ.";
+  }
+}
+
+/** [VI] Lý do đặt lịch thất bại. / [EN] Booking failure reasons. */
+export type AppointmentFailureKey =
+  "forbidden" | "not_found" | "locked" | "too_many" | "invalid" | "unavailable";
+
+/**
+ * [VI] Lời báo khi đặt lịch hẹn không được. / [EN] The notice for a failed booking.
+ * @req Q, 10
+ */
+export function noticeForAppointment(reason: AppointmentFailureKey): Notice {
+  switch (reason) {
+    case "invalid":
+      return { tone: "warning", title: "Còn ô cần sửa, xem dòng đỏ bên dưới." };
+    case "too_many":
+      return {
+        tone: "warning",
+        title: `Lead này đã có ${String(APPOINTMENT_LIMITS.plannedPerLead)} lịch đang hẹn.`,
+        body: "Đóng bớt lịch đã xong hoặc không còn cần trước khi đặt thêm.",
+      };
+    case "locked":
+      return { tone: "info", title: "Lead đã đăng ký học, đặt lịch ở hồ sơ học viên." };
+    case "forbidden":
+    case "not_found":
+      return { tone: "danger", title: "Không tìm thấy lead hoặc bạn không có quyền." };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa lưu được, bạn thử lại sau ít phút nhé." };
+  }
+}
+
+/** [VI] Lý do đóng lịch thất bại. / [EN] Close failure reasons. */
+export type AppointmentCloseFailureKey =
+  "forbidden" | "not_found" | "invalid" | "closed" | "unavailable";
+
+/**
+ * [VI] Lời báo khi đóng lịch hẹn không được. / [EN] The notice for a failed close.
+ * @req Q, 10
+ */
+export function noticeForAppointmentClose(reason: AppointmentCloseFailureKey): Notice {
+  switch (reason) {
+    case "closed":
+      return {
+        tone: "warning",
+        title: "Lịch hẹn này đã được đóng trước đó.",
+        body: "Tải lại trang để xem tình trạng mới.",
+      };
+    case "unavailable":
+      return { tone: "danger", title: "Chưa lưu được, bạn thử lại sau ít phút nhé." };
+    case "forbidden":
+    case "not_found":
+    case "invalid":
+      return { tone: "danger", title: "Không đóng được lịch hẹn này." };
+  }
+}
+
+/**
+ * [VI] Giờ mặc định cho lịch hẹn mới: đầu giờ kế tiếp theo giờ VN (ngày, giờ).
+ * [EN] The default slot for a new appointment: the next whole hour in Vietnam time (day, time).
+ * @req Q
+ */
+export function nextHourSlot(now: Date): { day: string; time: string } {
+  const next = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000 + 3_600_000);
+  return { day: vnDay(next), time: vnClock(next) };
 }

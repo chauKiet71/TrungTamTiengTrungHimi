@@ -34,6 +34,7 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   Megaphone,
+  AlarmClock,
   GraduationCap,
   Hourglass,
   ImageIcon,
@@ -58,7 +59,7 @@ import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction
 import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
 import { HOLIDAYS_PAGE } from "@/lib/holiday-messages";
 import { IMPORTS_PAGE } from "@/lib/import-messages";
-import { LEADS_PAGE } from "@/lib/lead-messages";
+import { LEADS_PAGE, leadsHref } from "@/lib/lead-messages";
 import { ACADEMIC_POLICY_PAGE, MAKEUPS_PAGE } from "@/lib/makeup-messages";
 import { monthTrend, rateText, rateTone, vnMonthLabel } from "@/lib/home-messages";
 import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
@@ -259,8 +260,40 @@ export function todayTasks(input: {
    * [EN] Refunds awaiting the owner (passed for owners only), awaiting payout, reservations expiring soon (G2-21).
    */
   academic?: { refundsToDecide: number; refundsToPay: number; expiring: number } | null;
+  /**
+   * [VI] Lịch hẹn tuyển sinh của tôi tới hết hôm nay, số đã quá giờ, lead mới tôi phụ trách (G2B-02).
+   * [EN] My enrolment appointments up to the end of today, how many are overdue, new leads I own (G2B-02).
+   */
+  leads?: { appointments: number; overdue: number; fresh: number } | null;
 }): TodayTask[] {
   const tasks: TodayTask[] = [];
+  if (input.leads && input.leads.appointments > 0) {
+    const { appointments, overdue } = input.leads;
+    tasks.push({
+      key: "lead-appointments",
+      icon: AlarmClock,
+      title: "Lịch hẹn tuyển sinh",
+      body:
+        overdue > 0
+          ? `${String(overdue)} lịch hẹn đã quá giờ chưa ghi kết quả · ${String(appointments)} lịch hôm nay`
+          : `${String(appointments)} lịch gọi lại hoặc học thử hôm nay`,
+      count: appointments,
+      href: LEADS_PAGE,
+      action: "Xem lịch hẹn",
+      urgent: overdue > 0,
+    });
+  }
+  if (input.leads && input.leads.fresh > 0) {
+    tasks.push({
+      key: "lead-new",
+      icon: Megaphone,
+      title: "Lead mới cần liên hệ",
+      body: `${String(input.leads.fresh)} lead mới bạn phụ trách chưa được liên hệ`,
+      count: input.leads.fresh,
+      href: leadsHref({ status: "NEW", mine: true }),
+      action: "Gọi tư vấn",
+    });
+  }
   if (input.academic && input.academic.refundsToDecide > 0) {
     tasks.push({
       key: "refunds-decide",

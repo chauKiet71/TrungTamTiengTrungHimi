@@ -59,6 +59,8 @@ export interface EventJobs {
   sweepImports: () => Promise<{ previews: number; files: number; snapshots: number }>;
   /** [VI] G2B-01: một lượt xóa lead quá hạn lưu. / [EN] G2B-01: one stale-lead purge. */
   sweepLeads: () => Promise<{ deleted: number }>;
+  /** [VI] G2B-02: một lượt nhắc lịch hẹn tuyển sinh. / [EN] G2B-02: one enrolment appointment reminder pass. */
+  remindLeadAppointments: () => Promise<{ reminded: number; checked: number }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -126,5 +128,6 @@ export function createJobWork(
     "push-send": async () => ({ ...(await events.sendPushes()) }),
     "imports-sweep": async () => ({ ...(await events.sweepImports()) }),
     "leads-sweep": async () => ({ ...(await events.sweepLeads()) }),
+    "lead-reminders": async () => ({ ...(await events.remindLeadAppointments()) }),
   };
 }

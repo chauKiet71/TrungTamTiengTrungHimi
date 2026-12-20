@@ -5,6 +5,10 @@
 import { LEAD_STATUSES } from "@ttt/domain/leads/client";
 import { describe, expect, it } from "vitest";
 import {
+  appointmentFieldError,
+  nextHourSlot,
+  noticeForAppointment,
+  noticeForAppointmentClose,
   leadDay,
   leadFieldError,
   leadHref,
@@ -55,5 +59,25 @@ describe("lead messages", () => {
     expect(leadWhen(late)).toBe("01:30 · 21/12/2026");
     expect(purgeText(new Date("2027-12-20T03:00:00Z"))).toContain("20/12/2027");
     expect(purgeText(null)).toContain("Đã đăng ký");
+  });
+
+  it("explains booking errors and failures (G2B-02)", () => {
+    expect(appointmentFieldError("day", "past")).toBe("Giờ hẹn đã qua, chọn giờ muộn hơn.");
+    expect(appointmentFieldError("day", "too_far")).toContain("180 ngày");
+    expect(appointmentFieldError("assigneeId", "required")).toBe("Chọn người được nhắc.");
+    expect(appointmentFieldError("time", "invalid")).toContain("18:30");
+    expect(noticeForAppointment("too_many").title).toContain("10 lịch");
+    expect(noticeForAppointmentClose("closed").tone).toBe("warning");
+  });
+
+  it("suggests the next whole hour in Vietnam time", () => {
+    expect(nextHourSlot(new Date("2026-12-20T03:20:00Z"))).toEqual({
+      day: "2026-12-20",
+      time: "11:00",
+    });
+    expect(nextHourSlot(new Date("2026-12-20T16:59:00Z"))).toEqual({
+      day: "2026-12-21",
+      time: "00:00",
+    });
   });
 });
