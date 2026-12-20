@@ -6,6 +6,8 @@
  *        chung theo loại, không có nội dung. Trình duyệt đã bỏ đăng ký (404/410) hay lỗi 5 lần liền thì bị xóa; lỗi
  *        tạm thì thử lại tối đa 5 lần. Dọn hàng đợi cũ.
  *      - Người dùng tự bật/tắt push trên trình duyệt của mình; chỉ gỡ được đăng ký của chính mình.
+ *      - `queueChatPush`: module chat gọi trong transaction gửi tin, xếp push "Bạn có tin nhắn mới từ [tên]" cho người
+ *        nhận đã bật push. Lúc gửi, nhiều tin của một cuộc trò chuyện gộp thành một push; người nhận đã xem thì bỏ.
  * [EN] Push notifications (4O, I.4, 13, G4-06):
  *      - `pushChannel`: `notify`'s second channel. Inside the caller's transaction it only queues `PushDelivery` rows
  *        for people who turned push on (kind, link, de-dup key); it never calls out (ADR-0003).
@@ -13,6 +15,9 @@
  *        carries only the generic line for its kind, never content. Browsers that unsubscribed (404/410) or failed 5
  *        times in a row are removed; transient errors retry up to 5 times. Old queue rows are purged.
  *      - People turn push on/off on their own browser; they can only remove their own subscriptions.
+ *      - `queueChatPush`: the chat module calls it inside the send transaction to queue "Bạn có tin nhắn mới từ [name]"
+ *        for subscribed recipients. When sending, several messages of one conversation collapse into one push, and
+ *        recipients who already saw them are skipped.
  * @req 4O, I.4, 13, 9
  * @see ADR-0003
  */
@@ -49,6 +54,41 @@ export const pushChannel = {
     );
   },
 };
+
+/** [VI] Tin chat cần báo push. / [EN] A chat message to announce by push. */
+export interface ChatPushInput {
+  conversationId: string;
+  /** [VI] Người nhận (không gồm người gửi). / [EN] Recipients (sender excluded). */
+  recipientIds: readonly string[];
+  /** [VI] Tên người gửi đã che liên lạc. / [EN] The sender name, contacts already masked. */
+  senderName: string;
+}
+
+/**
+ * [VI] Xếp push cho một tin chat mới (gọi trong transaction gửi tin). Chỉ người đã bật push; không khóa chống trùng nên
+ *      hàng đợi được dọn sau 7 ngày. Trả số dòng đã xếp.
+ * [EN] Queues pushes for a new chat message (inside the send transaction). Subscribed recipients only; no de-dup key so
+ *      rows are purged after 7 days. Returns the rows queued.
+ * @req 4O, 13
+ */
+export async function queueChatPush(
+  db: DbClient | TxClient,
+  input: ChatPushInput,
+): Promise<number> {
+  const subscribed = await repo.subscribedUserIds(db, [...new Set(input.recipientIds)]);
+  const senderName = input.senderName.trim().slice(0, PUSH_LIMITS.senderName) || null;
+  return repo.insertDeliveries(
+    db,
+    subscribed.map((userId) => ({
+      userId,
+      kind: "CHAT_MESSAGE" as const,
+      href: `/tin-nhan/${input.conversationId}`,
+      dedupeKey: null,
+      conversationId: input.conversationId,
+      senderName,
+    })),
+  );
+}
 
 /** [VI] Phụ thuộc khi lưu đăng ký. / [EN] Dependencies for saving subscriptions. */
 export interface PushSubscribeDeps {
@@ -90,11 +130,18 @@ export interface PushDeps {
   db: DbClient;
   now: () => Date;
   sender: PushSender;
+  /**
+   * [VI] Người nhận đã xem cuộc trò chuyện từ lúc đó chưa (module chat cung cấp ở worker). Không có thì luôn gửi.
+   * [EN] Whether the recipient has seen the conversation since then (provided by chat in the worker). Absent: always send.
+   */
+  chatSeen?: (userId: string, conversationId: string, since: Date) => Promise<boolean>;
 }
 
 /** [VI] Kết quả một lượt gửi. / [EN] One sending round's outcome. */
 export interface PushRunResult {
   sent: number;
+  /** [VI] Push tin chat bỏ qua (đã xem hoặc gộp vào push mới hơn). / [EN] Chat pushes skipped (seen or collapsed). */
+  skipped: number;
   dropped: number;
   retried: number;
   purged: number;
@@ -109,10 +156,28 @@ export interface PushRunResult {
  */
 export async function sendPendingPushes(deps: PushDeps): Promise<PushRunResult> {
   const now = deps.now();
-  const result: PushRunResult = { sent: 0, dropped: 0, retried: 0, purged: 0 };
+  const result: PushRunResult = { sent: 0, skipped: 0, dropped: 0, retried: 0, purged: 0 };
   const queue = await repo.pendingDeliveries(deps.db, PUSH_LIMITS.batch, PUSH_LIMITS.maxAttempts);
+  // [VI] Tin chat: chỉ giữ push mới nhất của mỗi (người nhận, cuộc trò chuyện). / [EN] Chat: keep the newest per pair.
+  const newest = new Map<string, string>();
   for (const delivery of queue) {
-    const payload = pushPayload(delivery.kind, delivery.href);
+    if (delivery.conversationId)
+      newest.set(`${delivery.userId}:${delivery.conversationId}`, delivery.id);
+  }
+  for (const delivery of queue) {
+    if (delivery.conversationId) {
+      const collapsed = newest.get(`${delivery.userId}:${delivery.conversationId}`) !== delivery.id;
+      const seen =
+        !collapsed &&
+        deps.chatSeen !== undefined &&
+        (await deps.chatSeen(delivery.userId, delivery.conversationId, delivery.createdAt));
+      if (collapsed || seen) {
+        await repo.finishDelivery(deps.db, delivery.id, now);
+        result.skipped += 1;
+        continue;
+      }
+    }
+    const payload = pushPayload(delivery.kind, delivery.href, delivery.senderName);
     let delivered = false;
     let failed = false;
     for (const sub of await repo.subscriptionsOf(deps.db, delivery.userId)) {

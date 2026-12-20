@@ -46,9 +46,11 @@ export {
 } from "./push-rules";
 export {
   pushChannel,
+  queueChatPush,
   removePushSubscription,
   savePushSubscription,
   sendPendingPushes,
+  type ChatPushInput,
   type PushDeps,
   type PushRunResult,
   type PushSubscribeDeps,

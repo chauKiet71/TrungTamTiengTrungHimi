@@ -21,6 +21,7 @@ export const KIND_LABEL: Record<NotificationKindId, string> = {
   SCHEDULE_CHANGED: "Đổi lịch học",
   HOLIDAY_ADDED: "Ngày nghỉ",
   GENERAL: "Thông báo",
+  CHAT_MESSAGE: "Tin nhắn",
 };
 
 /** [VI] Lời báo sau thao tác (`?xong=`). / [EN] Notices after an action (`?xong=`). */

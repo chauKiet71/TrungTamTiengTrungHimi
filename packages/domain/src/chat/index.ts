@@ -13,6 +13,7 @@ import type { ChatDeps, ChatSignal } from "./service";
 export * from "./client";
 export {
   buildMessageViews,
+  chatSeenSince,
   conversationList,
   conversationView,
   isAdminSession,

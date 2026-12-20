@@ -944,6 +944,8 @@ enum NotificationKind {
   SCHEDULE_CHANGED
   HOLIDAY_ADDED
   GENERAL
+  /// [VI] Chỉ dùng cho push tin chat (G4-06). / [EN] Only for chat message pushes (G4-06).
+  CHAT_MESSAGE
 }
 
 /// [VI] Thông báo trong tài khoản (G2-13): mỗi dòng thuộc đúng một người nhận. `dedupeKey` chống gửi trùng (ví dụ nhắc
@@ -986,8 +988,8 @@ model PushSubscription {
   @@index([userId])
 }
 
-/// [VI] Hàng đợi push: kênh push ghi trong transaction của `notify`, worker gửi sau khi commit. Chỉ có loại thông báo
-///      và đường dẫn, không có nội dung (mục 4O, 13).
+/// [VI] Hàng đợi push: kênh push ghi trong transaction của `notify` (và của chat khi có tin mới), worker gửi sau khi
+///      commit. Chỉ có loại thông báo, đường dẫn và tên người gửi tin chat, không có nội dung (mục 4O, 13).
 /// [EN] The push queue: the push channel writes it inside `notify`'s transaction, the worker sends after commit. Only
 ///      the kind and link, never the content (sections 4O, 13).
 model PushDelivery {
@@ -996,6 +998,10 @@ model PushDelivery {
   kind      NotificationKind
   href      String?          @db.VarChar(200)
   dedupeKey String?          @db.VarChar(120)
+  /// [VI] Push tin chat (G4-06): cuộc trò chuyện (gộp nhiều tin, bỏ khi đã xem) và tên người gửi đã che liên lạc.
+  /// [EN] Chat pushes (G4-06): the conversation (to collapse and skip once seen) and the masked sender name.
+  conversationId String?   @db.Uuid
+  senderName     String?   @db.VarChar(80)
   createdAt DateTime         @default(now()) @db.Timestamptz(3)
   sentAt    DateTime?        @db.Timestamptz(3)
   attempts  Int              @default(0)

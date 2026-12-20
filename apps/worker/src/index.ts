@@ -22,7 +22,7 @@ import {
 } from "@ttt/domain/ops";
 import { academicRuntime, sweepReservations } from "@ttt/domain/academic";
 import { callsRuntime, closeExpiredCalls } from "@ttt/domain/calls";
-import { syncClassGroups } from "@ttt/domain/chat";
+import { chatSeenSince, syncClassGroups } from "@ttt/domain/chat";
 import { consumerRoutes, dispatchPending, eventsRuntime, purgeOldEvents } from "@ttt/domain/events";
 import { pushRuntime, sendPendingPushes } from "@ttt/domain/notifications";
 import { importsRuntime, sweepImports } from "@ttt/domain/imports";
@@ -67,7 +67,11 @@ const work = createJobWork(deps, readConfig(), {
   sendPushes: async () => {
     const push = pushRuntime();
     if (!push) return { skipped: true, sent: 0 };
-    return { skipped: false, ...(await sendPendingPushes(push)) };
+    // [VI] Tin chat đã xem thì không push (G4-06). / [EN] Seen chat messages are not pushed (G4-06).
+    const chatSeen = (userId: string, conversationId: string, since: Date) =>
+      chatSeenSince(push.db, userId, conversationId, since);
+    const { skipped: chatSkipped, ...run } = await sendPendingPushes({ ...push, chatSeen });
+    return { skipped: false, chatSkipped, ...run };
   },
   sweepImports: () => sweepImports(importsRuntime()),
   sweepLeads: () => sweepLeads(leadsRuntime()),

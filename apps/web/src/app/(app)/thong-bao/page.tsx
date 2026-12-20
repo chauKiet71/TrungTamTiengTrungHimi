@@ -26,6 +26,7 @@ import {
   ImageIcon,
   ImageOff,
   Landmark,
+  MessageCircle,
   ReceiptText,
   Wallet,
   type LucideIcon,
@@ -55,6 +56,7 @@ const KIND_STYLE: Record<NotificationKindId, { icon: LucideIcon; tone: string }>
   SCHEDULE_CHANGED: { icon: CalendarClock, tone: "bg-info-soft text-info" },
   HOLIDAY_ADDED: { icon: CalendarOff, tone: "bg-warning-soft text-warning" },
   GENERAL: { icon: Bell, tone: "bg-surface-2 text-muted" },
+  CHAT_MESSAGE: { icon: MessageCircle, tone: "bg-brand-soft text-brand" },
 };
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);

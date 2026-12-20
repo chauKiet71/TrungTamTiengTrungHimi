@@ -19,6 +19,8 @@ export const PUSH_LIMITS = {
   /** [VI] Lỗi liên tiếp trước khi bỏ một trình duyệt. / [EN] Consecutive failures before a browser is dropped. */
   maxFailures: 5,
   batch: 100,
+  /** [VI] Độ dài tối đa của tên người gửi tin chat. / [EN] Max length of a chat sender name. */
+  senderName: 60,
   /** [VI] Push còn giá trị trong 1 ngày. / [EN] A push stays worth delivering for 1 day. */
   ttlSeconds: 86_400,
   /** [VI] Giữ hàng đợi đã gửi (không khóa chống trùng) 7 ngày. / [EN] Keep sent rows without a key 7 days. */
@@ -41,6 +43,7 @@ export const PUSH_LINE: Readonly<Record<NotificationKindId, string>> = {
   SCHEDULE_CHANGED: "Lịch học của bạn vừa thay đổi.",
   HOLIDAY_ADDED: "Trung tâm có lịch nghỉ mới.",
   GENERAL: "Bạn có thông báo mới.",
+  CHAT_MESSAGE: "Bạn có tin nhắn mới.",
 };
 
 /** [VI] Trang mở khi bấm push không có đường dẫn. / [EN] Page opened when a push has no link. */
@@ -55,15 +58,21 @@ export interface PushPayload {
 }
 
 /**
- * [VI] Dữ liệu push của một thông báo: câu chung theo loại, đường dẫn trong app (lạ thì về trang thông báo).
+ * [VI] Dữ liệu push của một thông báo: câu chung theo loại, đường dẫn trong app (lạ thì về trang thông báo). Tin chat chỉ
+ *      có "Bạn có tin nhắn mới từ [tên]" (mục 4O), tên đã được che liên lạc ở nơi gọi.
  * [EN] A notification's push payload: the generic line for its kind and an in-app link (anything else falls back to
- *      the notifications page).
+ *      the notifications page). Chat only says "Bạn có tin nhắn mới từ [name]" (section 4O); the caller masks the name.
  * @req 4O, 13
  */
-export function pushPayload(kind: NotificationKindId, href: string | null): PushPayload {
+export function pushPayload(
+  kind: NotificationKindId,
+  href: string | null,
+  senderName: string | null = null,
+): PushPayload {
+  const name = senderName?.trim();
   return {
     title: PUSH_TITLE,
-    body: PUSH_LINE[kind],
+    body: kind === "CHAT_MESSAGE" && name ? `Bạn có tin nhắn mới từ ${name}.` : PUSH_LINE[kind],
     url: href && isInAppHref(href) ? href : PUSH_FALLBACK_URL,
     tag: kind,
   };

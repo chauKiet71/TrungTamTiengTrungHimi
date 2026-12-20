@@ -30,6 +30,7 @@ import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import { liftChatSuspension, recordFlag, suspendChat, type ModerationDeps } from "../moderation";
 import {
   CENTER_TITLE,
+  chatSeenSince,
   conversationList,
   conversationView,
   ensureClassGroup,
@@ -195,6 +196,7 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     await db.chatViolation.deleteMany({ where: { userId: { in: users } } });
     await db.chatSuspension.deleteMany({ where: { userId: { in: users } } });
     await db.notification.deleteMany({ where: { userId: { in: users } } });
+    await db.pushDelivery.deleteMany({ where: { userId: { in: users } } });
     await db.enrollment.deleteMany({ where: { classId: { in: classIds } } });
     await db.classTeacher.deleteMany({ where: { classId: { in: classIds } } });
     await db.class.deleteMany({ where: { id: { in: classIds } } });
@@ -256,6 +258,48 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     const view = await conversationView(deps, alice, directId);
     expect(view?.seenUpTo).not.toBeNull();
     expect(signals.some((item) => item.type === "read" && item.userId === bob.user.id)).toBe(true);
+  });
+
+  it("queues a push with the sender name only, skipped once seen (G4-06)", async () => {
+    const keys = {
+      p256dh:
+        "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+      auth: "tBHItJI5svbpez7KI4CCXg",
+    };
+    for (const who of [bob, teacher]) {
+      await db.pushSubscription.create({
+        data: {
+          userId: who.user.id,
+          endpoint: `https://push.example/${run}/${who.user.id}`,
+          ...keys,
+        },
+      });
+    }
+    const sent = await sendMessage(deps, alice, directId, "Mai học phòng 205 nhé");
+    if (!sent.ok) throw new Error(JSON.stringify(sent));
+    const queued = await db.pushDelivery.findMany({ where: { conversationId: directId } });
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({
+      userId: bob.user.id,
+      kind: "CHAT_MESSAGE",
+      href: `/tin-nhan/${directId}`,
+      senderName: alice.user.displayName,
+    });
+    expect(JSON.stringify(queued)).not.toContain("205");
+    const at = queued[0]?.createdAt ?? new Date();
+    expect(await chatSeenSince(db, bob.user.id, directId, at)).toBe(false);
+    await markRead(deps, bob, directId);
+    expect(await chatSeenSince(db, bob.user.id, directId, at)).toBe(true);
+
+    // [VI] Admin trả lời hộp thư Trung tâm: push hiện "Trung tâm". / [EN] Staff replies show as the centre.
+    const centre = await openCenter(deps, teacher);
+    if (!centre.ok) throw new Error(JSON.stringify(centre));
+    await sendMessage(deps, owner, centre.conversationId, "Trung tâm đã nhận");
+    const reply = await db.pushDelivery.findFirstOrThrow({
+      where: { conversationId: centre.conversationId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(reply).toMatchObject({ userId: teacher.user.id, senderName: CENTER_TITLE });
   });
 
   it("re-masks a phone split over several messages and pushes updates (G3-08)", async () => {

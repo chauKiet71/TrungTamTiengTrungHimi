@@ -26,6 +26,18 @@ describe("Luật push / Push rules", () => {
     }
   });
 
+  it("tin chat chỉ có tên người gửi, không nội dung / chat pushes carry only the sender name", () => {
+    expect(pushPayload("CHAT_MESSAGE", "/tin-nhan/abc", "Cô Lan")).toEqual({
+      title: "Himi Chinese",
+      body: "Bạn có tin nhắn mới từ Cô Lan.",
+      url: "/tin-nhan/abc",
+      tag: "CHAT_MESSAGE",
+    });
+    expect(pushPayload("CHAT_MESSAGE", null, "  ").body).toBe(PUSH_LINE.CHAT_MESSAGE);
+    // [VI] Tên chỉ dùng cho tin chat. / [EN] The name is only used for chat.
+    expect(pushPayload("GENERAL", null, "Cô Lan").body).toBe(PUSH_LINE.GENERAL);
+  });
+
   it("only links inside the app", () => {
     expect(pushPayload("GENERAL", null).url).toBe(PUSH_FALLBACK_URL);
     expect(pushPayload("GENERAL", "https://evil.example/x").url).toBe(PUSH_FALLBACK_URL);

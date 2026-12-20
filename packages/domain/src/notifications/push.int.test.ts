@@ -1,11 +1,13 @@
 /**
  * [VI] Test tích hợp thông báo đẩy (G4-06) với Postgres thật và cổng push giả: chỉ người đã bật push mới có hàng đợi,
  *      chống trùng theo khóa như thông báo trong app, push chỉ có câu chung (không nội dung), trình duyệt đã bỏ đăng ký
- *      bị xóa, lỗi tạm thì thử lại rồi bỏ sau 5 lần, chỉ gỡ được đăng ký của chính mình.
+ *      bị xóa, lỗi tạm thì thử lại rồi bỏ sau 5 lần, chỉ gỡ được đăng ký của chính mình. Push tin chat chỉ có tên người
+ *      gửi, nhiều tin gộp một push, người đã xem thì bỏ.
  * [EN] Push integration tests (G4-06) against a real Postgres and a fake push port: only people with push on get queue
  *      rows, de-duplication by key like in-app notifications, pushes carry only the generic line (no content),
  *      unsubscribed browsers are removed, transient errors retry then give up after 5 tries, people can only remove
- *      their own subscriptions.
+ *      their own subscriptions. Chat pushes carry only the sender name, several messages collapse into one push, and
+ *      seen conversations are skipped.
  * @req 4O, I.4, 13
  */
 import { hashPassword } from "@ttt/crypto";
@@ -24,6 +26,7 @@ import {
   createMemoryPushSender,
   notify,
   PUSH_LINE,
+  queueChatPush,
   removePushSubscription,
   savePushSubscription,
   sendPendingPushes,
@@ -171,5 +174,33 @@ describe.skipIf(!hasInfra)("push (integration)", () => {
       where: { endpoint: endpoint("d") },
     });
     expect(moved.userId).toBe(other.user.id);
+  });
+
+  it("push tin chat: tên người gửi, gộp tin, bỏ khi đã xem / chat pushes: name, collapse, skip seen", async () => {
+    // [VI] Lúc này chỉ `other` còn trình duyệt (endpoint d). / [EN] Only `other` still has a browser (endpoint d).
+    const talk = "01a2a000-0000-7000-8000-000000000001";
+    const seenTalk = "01a2a000-0000-7000-8000-000000000002";
+    const input = { recipientIds: [other.user.id, learner.user.id], senderName: "Cô Lan" };
+    expect(await queueChatPush(db, { ...input, conversationId: talk })).toBe(1);
+    await queueChatPush(db, { ...input, conversationId: talk });
+    await queueChatPush(db, { ...input, conversationId: seenTalk });
+    sender.sent.length = 0;
+    const result = await sendPendingPushes({
+      ...deps,
+      chatSeen: async (_userId, conversationId) => conversationId === seenTalk,
+    });
+    expect(result).toMatchObject({ sent: 1, skipped: 2 });
+    expect(sender.sent).toEqual([
+      {
+        endpoint: endpoint("d"),
+        payload: {
+          title: "Himi Chinese",
+          body: "Bạn có tin nhắn mới từ Cô Lan.",
+          url: `/tin-nhan/${talk}`,
+          tag: "CHAT_MESSAGE",
+        },
+      },
+    ]);
+    expect(await db.pushDelivery.count({ where: { userId: other.user.id, sentAt: null } })).toBe(0);
   });
 });

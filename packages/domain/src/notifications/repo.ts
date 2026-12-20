@@ -156,6 +156,8 @@ export interface PushDeliveryData {
   kind: PreparedNotification["kind"];
   href: string | null;
   dedupeKey: string | null;
+  conversationId?: string | null;
+  senderName?: string | null;
 }
 
 /** [VI] Thêm vào hàng đợi push, bỏ qua trùng (người nhận, khóa). / [EN] Queues pushes, skipping (user, key) dupes. */
@@ -194,7 +196,16 @@ export function pendingDeliveries(db: NotificationsDb, take: number, maxAttempts
     where: { sentAt: null, attempts: { lt: maxAttempts } },
     orderBy: { createdAt: "asc" },
     take,
-    select: { id: true, userId: true, kind: true, href: true, attempts: true },
+    select: {
+      id: true,
+      userId: true,
+      kind: true,
+      href: true,
+      attempts: true,
+      conversationId: true,
+      senderName: true,
+      createdAt: true,
+    },
   });
 }
 

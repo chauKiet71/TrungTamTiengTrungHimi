@@ -7,6 +7,8 @@
  *        nội dung).
  *      - Người nhận chỉ thấy bản đã che; người gửi thấy cảnh báo khi tin bị che. Tin thu hồi hiện câu thu hồi.
  *      - Trong hộp thư Trung tâm, HV/GV thấy tin của admin dưới tên "Trung tâm".
+ *      - G4-06: mỗi tin mới xếp push "Bạn có tin nhắn mới từ [tên]" (tên đã che) cho người nhận đã bật push; worker bỏ
+ *        push khi người nhận đã xem (`chatSeenSince`).
  * [EN] Chat (section 4O, 6.5, G3-07): conversation list, opening 1-1 chats with friends and the centre inbox, reading,
  *      sending text and marking as seen.
  *      - Sending checks access (1-1 needs a live friendship, no block, no age restriction, an active other side; class
@@ -15,6 +17,8 @@
  *        nudges the realtime app through `publish` (ids only, never content).
  *      - Recipients only see the masked text; senders see a warning when masked. Recalled messages show the recall text.
  *      - In centre threads, students and teachers see admin messages as "Trung tâm".
+ *      - G4-06: each new message queues "Bạn có tin nhắn mới từ [name]" (masked name) for subscribed recipients; the
+ *        worker skips it once the recipient has seen it (`chatSeenSince`).
  * @req 4O, 6.5, 5
  */
 import { guardText, maskProfileText } from "@ttt/contact-guard";
@@ -23,6 +27,7 @@ import { can } from "@ttt/policy";
 import { accountSummaries, toActor, userDisplayNames, type SessionView } from "../accounts";
 import { directPairState, orderedPair } from "../friendships";
 import { emitEvent, uuidv7 } from "../kernel/events";
+import { queueChatPush } from "../notifications";
 import { chatSuspensionOf } from "../moderation";
 import type { DbClient, Transact, TxClient } from "../kernel/runtime";
 import { joinSplitContacts } from "./join-service";
@@ -83,6 +88,44 @@ export function isChatId(id: string): boolean {
  */
 export function isAdminSession(session: SessionView): boolean {
   return session.user.roles.includes("OWNER") || session.user.roles.includes("STAFF");
+}
+
+/**
+ * [VI] Xếp push cho tin mới (trong transaction gửi tin): người nhận là thành viên khác đang ở; admin trả lời hộp thư
+ *      Trung tâm hiện tên "Trung tâm", người khác hiện tên đã che liên lạc (G4-06).
+ * [EN] Queues pushes for a new message (inside the send transaction): other live members; staff replying in a centre
+ *      thread show as "Trung tâm", everyone else by their masked name (G4-06).
+ * @req 4O, 6.1
+ */
+export async function queueMessagePush(
+  tx: TxClient,
+  conversation: ConversationRow,
+  session: SessionView,
+  role: ViewerRole,
+): Promise<void> {
+  const members = await repo.liveMembers(tx, conversation.id);
+  const recipientIds = members.map((m) => m.userId).filter((id) => id !== session.user.id);
+  if (recipientIds.length === 0) return;
+  const senderName =
+    conversation.kind === "CENTER" && role === "staff"
+      ? CENTER_TITLE
+      : maskProfileText(session.user.displayName);
+  await queueChatPush(tx, { conversationId: conversation.id, recipientIds, senderName });
+}
+
+/**
+ * [VI] Người nhận đã xem cuộc trò chuyện từ thời điểm đó chưa (hoặc đã rời nhóm). Worker dùng để bỏ push thừa.
+ * [EN] Whether the recipient has seen the conversation since then (or left it). The worker uses it to skip pushes.
+ * @req 4O
+ */
+export async function chatSeenSince(
+  db: DbClient,
+  userId: string,
+  conversationId: string,
+  since: Date,
+): Promise<boolean> {
+  const member = await repo.findLiveMember(db, conversationId, userId);
+  return !member || (member.lastReadAt !== null && member.lastReadAt >= since);
 }
 
 /** [VI] Báo tín hiệu, lỗi thì bỏ qua (realtime là phần thêm). / [EN] Publishes, ignoring failures (best effort). */
@@ -621,6 +664,7 @@ export async function sendMessage(
         occurredAt: now,
       });
     }
+    await queueMessagePush(tx, conversation, session, role);
     return { message: current, updated: remasked.filter((item) => item.id !== id) };
   });
   await signal(deps, { type: "message", conversationId, messageId: id });

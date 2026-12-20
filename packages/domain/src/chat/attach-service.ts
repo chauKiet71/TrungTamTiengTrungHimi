@@ -28,6 +28,7 @@ import * as repo from "./repo";
 import { CHAT_LIMITS, mergeFlags, type MessageFlagId, type SendBlocker } from "./rules";
 import {
   isChatId,
+  queueMessagePush,
   sendState,
   signal,
   toMessageView,
@@ -132,6 +133,7 @@ export async function sendAttachment(
           occurredAt: now,
         });
       }
+      await queueMessagePush(tx, conversation, session, role);
       return message;
     });
     await signal(deps, { type: "message", conversationId, messageId: id });

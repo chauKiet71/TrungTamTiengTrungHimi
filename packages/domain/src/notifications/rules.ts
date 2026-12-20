@@ -17,6 +17,8 @@ export const NOTIFICATION_KINDS = [
   "SCHEDULE_CHANGED",
   "HOLIDAY_ADDED",
   "GENERAL",
+  // [VI] Chỉ dùng cho push tin chat (G4-06). / [EN] Only for chat message pushes (G4-06).
+  "CHAT_MESSAGE",
 ] as const;
 
 /** [VI] Một loại thông báo. / [EN] One notification kind. */
