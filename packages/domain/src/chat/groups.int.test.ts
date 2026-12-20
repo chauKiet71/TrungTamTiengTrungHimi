@@ -23,10 +23,14 @@ import {
   type SessionView,
 } from "../accounts";
 import { blockUser, type FriendshipsDeps } from "../friendships";
+import { createMemoryFileStore } from "../kernel/file-store";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
+  attachmentLink,
   CHAT_CONSUMERS,
   conversationView,
+  mayAttach,
+  sendAttachment,
   mayJoinRoom,
   sendMessage,
   syncClassGroups,
@@ -384,6 +388,58 @@ describe.skipIf(!hasInfra)("class chat groups (integration)", () => {
       ok: false,
       reason: "readOnly",
     });
+  });
+
+  it("teachers send images/files in class groups; students and 1-1 chats are text-only (G3-13)", async () => {
+    const files = createMemoryFileStore();
+    const fileDeps = { ...deps, files };
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const sent = await sendAttachment(fileDeps, teacherB, groupY, {
+      fileName: "bai tap 0912345678.png",
+      file: png,
+      caption: "Ảnh bài tập tuần này",
+    });
+    if (!sent.ok) throw new Error(JSON.stringify(sent));
+    expect(sent.message.kind).toBe("IMAGE");
+    expect(sent.message.file?.name).not.toContain("0912345678");
+    const row = await db.message.findUniqueOrThrow({ where: { id: sent.message.id } });
+    expect(row.flags).toContain("PHONE_MASKED");
+    expect(row.fileKey).toMatch(new RegExp(`^chat/${groupY}/`));
+    expect(await db.outbox.count({ where: { type: "message.flagged", aggregateId: row.id } })).toBe(
+      1,
+    );
+
+    const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
+    const doc = await sendAttachment(fileDeps, teacherB, groupY, {
+      fileName: "de-cuong.pdf",
+      file: pdf,
+    });
+    expect(doc.ok && doc.message.kind).toBe("FILE");
+
+    expect(await sendAttachment(fileDeps, s3, groupY, { fileName: "anh.png", file: png })).toEqual({
+      ok: false,
+      reason: "textOnly",
+    });
+    const group = await db.conversation.findUniqueOrThrow({ where: { id: groupY } });
+    expect(mayAttach({ ...group, kind: "DIRECT" }, teacherB)).toBe(false);
+    expect(mayAttach(group, s3)).toBe(false);
+    expect(
+      await sendAttachment(fileDeps, teacherB, groupY, {
+        fileName: "virus.exe",
+        file: new Uint8Array([0x4d, 0x5a, 0, 0]),
+      }),
+    ).toEqual({ ok: false, reason: "file_type" });
+
+    const link = await attachmentLink(fileDeps, s3, sent.message.id);
+    expect(link.ok).toBe(true);
+    expect(await attachmentLink(fileDeps, outsider, sent.message.id)).toEqual({
+      ok: false,
+      reason: "notFound",
+    });
+    const view = await conversationView(deps, s3, groupY);
+    expect(view?.messages.find((item) => item.id === sent.message.id)?.file?.mime).toBe(
+      "image/png",
+    );
   });
 
   it("the daily sync creates missing groups for live classes and locks ended ones", async () => {

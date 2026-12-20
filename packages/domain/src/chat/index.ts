@@ -6,7 +6,8 @@
  *      (`CHAT_CHANNEL`).
  * @req 4O, 6.5
  */
-import { getChatKey, getDb, getRedis, transactionRunner } from "../kernel/runtime";
+import { getChatKey, getDb, getFileStore, getRedis, transactionRunner } from "../kernel/runtime";
+import type { ChatFileDeps } from "./attach-service";
 import type { ChatDeps, ChatSignal } from "./service";
 
 export * from "./client";
@@ -40,6 +41,15 @@ export {
   type ViewerRole,
 } from "./service";
 
+// [VI] G3-13: ảnh/tệp trong nhóm lớp (chỉ GV). / [EN] G3-13: images/files in class groups (teachers only).
+export {
+  attachmentLink,
+  mayAttach,
+  sendAttachment,
+  type AttachResult,
+  type AttachmentLinkResult,
+  type ChatFileDeps,
+} from "./attach-service";
 // [VI] G3-10: thu hồi tin. / [EN] G3-10: message recall.
 export { recallMessage, type RecallResult } from "./recall-service";
 // [VI] G3-12: Chủ TT giám sát chat (tin bị gắn cờ, đọc chat, xem bản gốc; đều ghi audit). / [EN] G3-12: owner oversight.
@@ -106,4 +116,12 @@ export function chatRuntime(): ChatDeps {
       await redis.publish(CHAT_CHANNEL, JSON.stringify(signal));
     },
   };
+}
+
+/**
+ * [VI] Phụ thuộc thật khi gửi/xem tệp chat: thêm kho tệp S3. / [EN] Real dependencies for chat files: adds S3 storage.
+ * @req 4O
+ */
+export function chatFileRuntime(): ChatFileDeps {
+  return { ...chatRuntime(), files: getFileStore() };
 }
