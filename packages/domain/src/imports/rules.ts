@@ -9,7 +9,14 @@
  */
 
 /** [VI] Loại dữ liệu nhập được. / [EN] What can be imported. */
-export const IMPORT_KINDS = ["STUDENTS", "TEACHERS", "COURSES", "CLASSES", "ENROLLMENTS"] as const;
+export const IMPORT_KINDS = [
+  "STUDENTS",
+  "TEACHERS",
+  "COURSES",
+  "CLASSES",
+  "ENROLLMENTS",
+  "LEADS",
+] as const;
 export type ImportKindId = (typeof IMPORT_KINDS)[number];
 
 /** [VI] Gặp bản ghi trùng thì bỏ qua hay cập nhật. / [EN] Skip or update rows matching an existing record. */
@@ -62,8 +69,10 @@ export interface ImportKindSpec {
 const LEVEL_HINT = "HSK1 … HSK6 hoặc CONVERSATION, có thể để trống";
 
 /**
- * [VI] 5 loại file mẫu. Thứ tự nên nhập: Giáo viên → Khóa học → Lớp → Học viên → Ghi danh (kèm công nợ đầu kỳ).
- * [EN] The 5 templates. Suggested order: teachers → courses → classes → students → enrollments (with opening debt).
+ * [VI] 6 loại file mẫu. Thứ tự nên nhập: Giáo viên → Khóa học → Lớp → Học viên → Ghi danh (kèm công nợ đầu kỳ). Lead
+ *      đang tư vấn (G2B-01) nhập lúc nào cũng được.
+ * [EN] The 6 templates. Suggested order: teachers → courses → classes → students → enrollments (with opening debt).
+ *      Leads in progress (G2B-01) can be imported any time.
  */
 export const IMPORT_SPECS: Readonly<Record<ImportKindId, ImportKindSpec>> = {
   STUDENTS: {
@@ -370,6 +379,82 @@ export const IMPORT_SPECS: Readonly<Record<ImportKindId, ImportKindSpec>> = {
       },
     ],
   },
+  LEADS: {
+    kind: "LEADS",
+    label: "Lead đang tư vấn",
+    description:
+      "Người đang tư vấn chưa đăng ký học. Phải có SĐT hoặc email và cách đã đồng ý cho lưu thông tin. Trùng SĐT hoặc email thì bỏ qua hay cập nhật tùy chọn.",
+    fileName: "mau-nhap-lead.xlsx",
+    updatable: true,
+    columns: [
+      {
+        key: "fullName",
+        header: "Họ và tên",
+        required: true,
+        hint: "2–80 ký tự",
+        example: "Trần Thị Mai",
+      },
+      {
+        key: "phone",
+        header: "Số điện thoại",
+        required: false,
+        hint: "Di động VN; bắt buộc nếu không có email",
+        example: "0912345678",
+        text: true,
+      },
+      {
+        key: "email",
+        header: "Email",
+        required: false,
+        hint: "Bắt buộc nếu không có SĐT",
+        example: "mai@example.com",
+      },
+      {
+        key: "birthYear",
+        header: "Năm sinh",
+        required: false,
+        hint: "4 chữ số, có thể để trống",
+        example: "1998",
+        text: true,
+      },
+      {
+        key: "source",
+        header: "Nguồn",
+        required: true,
+        hint: "Facebook, Zalo, TikTok, Website, Người quen giới thiệu, Đến trực tiếp, Khác",
+        example: "Facebook",
+      },
+      {
+        key: "need",
+        header: "Nhu cầu",
+        required: true,
+        hint: "Thi HSK, Giao tiếp, Du học, Công việc, Khác",
+        example: "Giao tiếp",
+      },
+      {
+        key: "preferredTime",
+        header: "Khung giờ mong muốn",
+        required: false,
+        hint: "Tối đa 120 ký tự",
+        example: "Tối T3, T5 sau 19h",
+      },
+      { key: "note", header: "Ghi chú", required: false, hint: "Có thể để trống", example: "" },
+      {
+        key: "assignee",
+        header: "Người phụ trách",
+        required: false,
+        hint: "Họ tên Chủ TT hoặc Giáo vụ như trong danh sách tài khoản; trống = chưa giao",
+        example: "",
+      },
+      {
+        key: "consentMethod",
+        header: "Cách đồng ý lưu thông tin",
+        required: true,
+        hint: "Điện thoại, Trực tiếp, Form online, Ký phiếu",
+        example: "Điện thoại",
+      },
+    ],
+  },
 };
 
 /**
@@ -667,6 +752,7 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   guardian_required: "dưới 18 tuổi phải có phụ huynh",
   overlap: "trùng giờ",
   order: "sai thứ tự",
+  contact_required: "cần SĐT hoặc email",
 };
 
 /**

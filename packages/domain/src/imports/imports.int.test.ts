@@ -207,6 +207,7 @@ describe.skipIf(!hasInfra)("excel imports (integration)", () => {
     await db.classTeacher.deleteMany({ where: { classId: { in: classIds } } });
     await db.class.deleteMany({ where: { id: { in: classIds } } });
     await db.course.deleteMany({ where: { code: courseCode } });
+    await db.lead.deleteMany({ where: { createdById: { in: users } } });
     const studentUsers = await db.student.findMany({
       where: { OR: [{ id: { in: studentIds } }, { phone: { in: [adultPhone, minorPhone] } }] },
       select: { id: true, userId: true },
@@ -391,6 +392,46 @@ describe.skipIf(!hasInfra)("excel imports (integration)", () => {
     const undone = history.batches.find((b) => b.id === batches.courses);
     expect(undone).toMatchObject({ status: "UNDONE", canUndo: false });
     expect(undone?.code).toMatch(/^NL-\d{6,}$/);
+  });
+
+  it("imports leads by label and assignee name, then undoes them (G2B-01)", async () => {
+    const leadPhone = phone();
+    const rows: Record<string, string>[] = [
+      {
+        fullName: "Lead Nhập Excel",
+        phone: leadPhone,
+        birthYear: "1997",
+        source: "nguoi quen gioi thieu",
+        need: "Giao tiếp",
+        preferredTime: "Sáng thứ 7",
+        assignee: staff.user.displayName,
+        consentMethod: "Điện thoại",
+      },
+      {
+        fullName: "Lead Thiếu Liên Hệ",
+        source: "Facebook",
+        need: "HSK",
+        consentMethod: "Ký phiếu",
+      },
+    ];
+    const failing = await upload("LEADS", rows);
+    const preview = await importDetail(deps, staff, failing);
+    if (!preview.ok) throw new Error(preview.reason);
+    expect(preview.rows.find((row) => row.rowNo === 3)?.messages).toEqual([
+      "Số điện thoại: cần SĐT hoặc email",
+    ]);
+    const { batchId, tally } = await commit("LEADS", rows.slice(0, 1));
+    expect(tally).toMatchObject({ create: 1, error: 0 });
+    expect(await db.lead.findFirstOrThrow({ where: { phone: leadPhone } })).toMatchObject({
+      source: "REFERRAL",
+      need: "COMMUNICATION",
+      consentMethod: "PHONE",
+      birthYear: 1997,
+      assigneeId: staff.user.id,
+      status: "NEW",
+    });
+    expect(await undoImport(deps, staff, batchId)).toEqual({ ok: true });
+    expect(await db.lead.count({ where: { phone: leadPhone } })).toBe(0);
   });
 
   it("sweeps previews older than a day", async () => {

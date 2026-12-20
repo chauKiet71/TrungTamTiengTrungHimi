@@ -99,6 +99,7 @@ export const modelOwner = {
   Reservation: "academic",
   ImportBatch: "imports",
   ImportItem: "imports",
+  Lead: "leads",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

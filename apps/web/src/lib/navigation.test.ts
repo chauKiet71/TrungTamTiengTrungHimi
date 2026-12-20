@@ -28,6 +28,7 @@ describe("navigation", () => {
       "Lịch học",
       "Học viên",
       "Học phí",
+      "Tuyển sinh",
       "Giáo viên",
       "Tài khoản",
       "Tôi",

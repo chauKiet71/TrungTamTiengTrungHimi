@@ -40,6 +40,7 @@ import {
   ShieldCheck,
   Sun,
   UserPlus,
+  Megaphone,
   UserRound,
   Users,
   Wallet,
@@ -75,6 +76,9 @@ const ADMIN_NAV: readonly NavItem[] = [
   { href: "/lich-hoc", label: "Lịch học", icon: CalendarDays },
   { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
   { href: "/quan-tri/hoc-phi", label: "Học phí", icon: Wallet },
+  // [VI] G2B-01: "Tuyển sinh" (lead đang tư vấn); trên điện thoại nằm trong "Thêm".
+  // [EN] G2B-01: "Enrolment" (leads being counselled); on phones it sits under "More".
+  { href: "/quan-tri/tuyen-sinh", label: "Tuyển sinh", icon: Megaphone },
   { href: "/quan-tri/giao-vien", label: "Giáo viên", icon: Presentation },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
   ME,
@@ -259,7 +263,16 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: FileSpreadsheet,
             href: "/quan-tri/nhap-du-lieu",
             keywords:
-              "nhap du lieu excel xlsx file mau hoc vien giao vien khoa hoc lop ghi danh cong no dau ky",
+              "nhap du lieu excel xlsx file mau hoc vien giao vien khoa hoc lop ghi danh cong no dau ky lead",
+          },
+          {
+            // [VI] G2B-01: ghi người vừa hỏi khóa học. / [EN] G2B-01: record someone who just asked about a course.
+            id: "action:new-lead",
+            label: "Thêm lead tuyển sinh",
+            group: "Thao tác",
+            icon: Megaphone,
+            href: "/quan-tri/tuyen-sinh/moi",
+            keywords: "them lead tuyen sinh tu van khach hoi khoa hoc hoc thu dang ky moi",
           },
           {
             id: "action:academic-policy",

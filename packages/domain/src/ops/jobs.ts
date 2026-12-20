@@ -95,6 +95,13 @@ export const JOBS = {
     schedule: { kind: "daily", at: "03:50" },
     lateAfterMinutes: 26 * 60,
   },
+  // [VI] G2B-01: xóa lead chưa đăng ký quá 12 tháng kể từ lần liên hệ cuối (mục 8.1).
+  // [EN] G2B-01: deletes non-enrolled leads 12 months after their last contact (section 8.1).
+  "leads-sweep": {
+    label: "Xóa lead quá hạn lưu",
+    schedule: { kind: "daily", at: "04:00" },
+    lateAfterMinutes: 26 * 60,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

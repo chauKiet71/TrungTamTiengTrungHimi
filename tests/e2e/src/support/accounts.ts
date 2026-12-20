@@ -255,6 +255,9 @@ export async function deleteTestData(): Promise<number> {
   for (const owner of importedOwners) if (owner.userId) userIds.push(owner.userId);
   await deleteScans(batches.flatMap((batch) => (batch.fileKey ? [batch.fileKey] : [])));
   await db.importBatch.deleteMany({ where: { id: { in: batches.map((batch) => batch.id) } } });
+  // [VI] G2B-01: lead không có khóa ngoại tới tài khoản nên xóa theo người tạo (kể cả lead nhập từ Excel).
+  // [EN] G2B-01: leads have no foreign key to accounts, so delete them by creator (imported leads included).
+  await db.lead.deleteMany({ where: { createdById: { in: userIds } } });
   const students = await db.student.findMany({
     where: { userId: { in: userIds } },
     select: { id: true },

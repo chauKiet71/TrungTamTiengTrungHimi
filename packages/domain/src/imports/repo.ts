@@ -100,7 +100,7 @@ export interface ItemInput {
   action: "CREATED" | "UPDATED";
   entityType: string;
   entityId: string;
-  before: Record<string, string | null> | null;
+  before: Record<string, string | number | null> | null;
 }
 
 /**

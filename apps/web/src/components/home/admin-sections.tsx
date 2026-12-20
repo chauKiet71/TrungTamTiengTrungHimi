@@ -33,6 +33,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   FileSpreadsheet,
+  Megaphone,
   GraduationCap,
   Hourglass,
   ImageIcon,
@@ -57,6 +58,7 @@ import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction
 import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
 import { HOLIDAYS_PAGE } from "@/lib/holiday-messages";
 import { IMPORTS_PAGE } from "@/lib/import-messages";
+import { LEADS_PAGE } from "@/lib/lead-messages";
 import { ACADEMIC_POLICY_PAGE, MAKEUPS_PAGE } from "@/lib/makeup-messages";
 import { monthTrend, rateText, rateTone, vnMonthLabel } from "@/lib/home-messages";
 import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
@@ -543,6 +545,8 @@ const TASK_SHORTCUTS: readonly Shortcut[] = [
   { href: HOLIDAYS_PAGE, icon: CalendarOff, label: "Ngày nghỉ lễ" },
   { href: CONFIRM_PAGE, icon: ClipboardCheck, label: "Xác nhận buổi dạy" },
   { href: IMPORTS_PAGE, icon: FileSpreadsheet, label: "Nhập từ Excel" },
+  // [VI] G2B-01: lead đang tư vấn. / [EN] G2B-01: leads being counselled.
+  { href: LEADS_PAGE, icon: Megaphone, label: "Tuyển sinh" },
 ];
 
 /** [VI] Một nhóm lối tắt có tiêu đề nhỏ. / [EN] One titled group of shortcuts. */

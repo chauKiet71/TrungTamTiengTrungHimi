@@ -34,6 +34,22 @@ import { parseVndAmount } from "../kernel/money";
 import type { DbClient, Transact, TxClient } from "../kernel/runtime";
 import { parseIsoDate, vnToday } from "../kernel/vn";
 import {
+  LEAD_CONSENT_LABEL,
+  LEAD_NEED_LABEL,
+  LEAD_SOURCE_LABEL,
+  deleteImportedLead,
+  findLeadForImport,
+  foldText,
+  importAssignees,
+  insertImportedLead,
+  matchChoice,
+  parseLeadInput,
+  restoreImportedLead,
+  updateImportedLead,
+  type LeadConsentMethodId,
+  type LeadFieldsSnapshot,
+} from "../leads";
+import {
   deleteImportedStudent,
   findStudentByContact,
   insertImportedStudent,
@@ -274,7 +290,7 @@ interface ItemDraft {
   action: "CREATED" | "UPDATED";
   entityType: string;
   entityId: string;
-  before: Record<string, string | null> | null;
+  before: Record<string, string | number | null> | null;
 }
 
 interface RunContext {
@@ -308,6 +324,8 @@ function labelOf(kind: ImportKindId, row: SheetRow): string {
       return cell(row, "name");
     case "ENROLLMENTS":
       return [cell(row, "student"), cell(row, "className")].filter(Boolean).join(" → ");
+    case "LEADS":
+      return cell(row, "fullName");
   }
 }
 
@@ -625,6 +643,93 @@ async function runEnrollment(ctx: RunContext, row: SheetRow): Promise<RowRun> {
   });
 }
 
+/**
+ * [VI] Tên ngắn của cách đồng ý trong file mẫu (G2B-01), ngoài nhãn đầy đủ và mã.
+ * [EN] Short consent-method names used in the template (G2B-01), besides the full labels and codes.
+ */
+const CONSENT_SHORT: Readonly<Record<LeadConsentMethodId, string>> = {
+  PHONE: "Điện thoại",
+  IN_PERSON: "Trực tiếp",
+  ONLINE_FORM: "Form online",
+  PAPER: "Ký phiếu",
+};
+
+/**
+ * [VI] Một dòng lead đang tư vấn (G2B-01): đọc nguồn, nhu cầu, cách đồng ý theo nhãn hoặc mã; người phụ trách theo họ
+ *      tên Chủ TT/Giáo vụ (trùng tên thì báo lỗi). Trùng SĐT/email với lead có sẵn thì bỏ qua hay cập nhật.
+ * [EN] One lead-in-progress row (G2B-01): source, goal and consent read by label or code; the assignee by an
+ *      owner's/staff member's name (ambiguous names fail). A phone/email matching an existing lead is skipped or
+ *      updated.
+ */
+async function runLead(ctx: RunContext, row: SheetRow): Promise<RowRun> {
+  const pick = <T extends string>(key: string, labels: Readonly<Record<T, string>>) => {
+    const text = cell(row, key);
+    return text ? (matchChoice(text, labels) ?? "?") : "";
+  };
+  const consent =
+    matchChoice(cell(row, "consentMethod"), CONSENT_SHORT) ??
+    pick("consentMethod", LEAD_CONSENT_LABEL);
+  let assigneeId = "";
+  const assigneeName = cell(row, "assignee");
+  if (assigneeName) {
+    const wanted = foldText(assigneeName);
+    const matches = (await importAssignees(ctx.tx)).filter(
+      (option) => foldText(option.name) === wanted,
+    );
+    const only = matches.length === 1 ? matches[0] : undefined;
+    if (!only) {
+      return failed(row, ctx, [
+        matches.length === 0
+          ? "Người phụ trách: không có Chủ TT hoặc Giáo vụ tên này"
+          : "Người phụ trách: có nhiều người trùng tên, giao trực tiếp trên web",
+      ]);
+    }
+    assigneeId = only.id;
+  }
+  const parsed = parseLeadInput(
+    {
+      fullName: cell(row, "fullName"),
+      phone: cell(row, "phone"),
+      email: cell(row, "email"),
+      birthYear: cell(row, "birthYear"),
+      source: pick("source", LEAD_SOURCE_LABEL),
+      need: pick("need", LEAD_NEED_LABEL),
+      preferredTime: cell(row, "preferredTime"),
+      note: cell(row, "note"),
+      assigneeId,
+      consentMethod: consent,
+    },
+    ctx.today,
+  );
+  if (!parsed.ok) return failed(row, ctx, fieldErrors("LEADS", parsed.errors));
+  const data = parsed.value;
+  const existing = await findLeadForImport(ctx.tx, data);
+  if (existing) {
+    if (ctx.mode === "SKIP") return skipped(row, ctx, "Đã có lead cùng SĐT hoặc email, bỏ qua");
+    if (existing.status === "ENROLLED") {
+      return skipped(row, ctx, "Lead cùng SĐT hoặc email đã đăng ký học, bỏ qua");
+    }
+    const before = await updateImportedLead(ctx.tx, ctx.session, {
+      leadId: existing.id,
+      data,
+      batchId: ctx.batchId,
+    });
+    if (!before) return failed(row, ctx, ["Không tìm thấy lead để cập nhật"]);
+    return done(row, ctx, {
+      action: "UPDATED",
+      entityType: "Lead",
+      entityId: existing.id,
+      before: { ...before },
+    });
+  }
+  const leadId = await insertImportedLead(ctx.tx, ctx.session, {
+    data,
+    batchId: ctx.batchId,
+    now: ctx.now,
+  });
+  return done(row, ctx, { action: "CREATED", entityType: "Lead", entityId: leadId, before: null });
+}
+
 const RUNNERS: Readonly<Record<ImportKindId, (ctx: RunContext, row: SheetRow) => Promise<RowRun>>> =
   {
     STUDENTS: runStudent,
@@ -632,6 +737,7 @@ const RUNNERS: Readonly<Record<ImportKindId, (ctx: RunContext, row: SheetRow) =>
     COURSES: runCourse,
     CLASSES: runClass,
     ENROLLMENTS: runEnrollment,
+    LEADS: runLead,
   };
 
 interface RunOutcome {
@@ -833,10 +939,7 @@ class UndoBlocked extends Error {
 }
 
 const isForeignKeyError = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === "P2003";
+  typeof error === "object" && error !== null && "code" in error && error.code === "P2003";
 
 async function undoItem(
   tx: TxClient,
@@ -849,6 +952,8 @@ async function undoItem(
       await restoreImportedStudent(tx, id, item.before as StudentFieldsSnapshot);
     else if (item.entityType === "Teacher")
       await restoreImportedTeacher(tx, id, item.before as TeacherFieldsSnapshot);
+    else if (item.entityType === "Lead")
+      return restoreImportedLead(tx, id, item.before as LeadFieldsSnapshot);
     else return false;
     return true;
   }
@@ -872,6 +977,8 @@ async function undoItem(
     case "Student":
       if ((await studentEnrollmentCount(tx, id)) > 0) return false;
       return (await deleteImportedStudent(tx, id)) !== "in_use";
+    case "Lead":
+      return (await deleteImportedLead(tx, id)) !== "in_use";
     default:
       return false;
   }

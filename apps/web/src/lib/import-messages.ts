@@ -19,6 +19,7 @@ export const KIND_SLUG: Record<ImportKindId, string> = {
   COURSES: "khoa-hoc",
   CLASSES: "lop-hoc",
   ENROLLMENTS: "ghi-danh",
+  LEADS: "lead",
 };
 
 /**
