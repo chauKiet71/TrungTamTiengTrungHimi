@@ -665,12 +665,37 @@ export async function markRead(
 }
 
 /**
- * [VI] Tổng số tin chưa đọc (huy hiệu trên menu). / [EN] Total unread count (menu badge).
+ * [VI] Tổng số tin chưa đọc (huy hiệu trên thanh trên, gọi ở mọi trang): chỉ đếm ở cuộc trò chuyện có tin mới hơn mốc
+ *      đã xem, nên thường chỉ vài truy vấn.
+ * [EN] Total unread count (top-bar badge, on every page): only conversations with a message newer than the seen mark are
+ *      counted, so it is usually a handful of queries.
  * @req 4O
  */
 export async function unreadTotal(deps: ChatDeps, session: SessionView): Promise<number> {
-  const list = await conversationList(deps, session);
-  return list.reduce((sum, row) => sum + row.unread, 0);
+  const me = session.user.id;
+  const staff =
+    isAdminSession(session) && can(toActor(session, deps.now()), "centerInbox.reply").allowed;
+  const newer = (last: Date | null, seen: Date | null) =>
+    last !== null && (seen === null || last.getTime() > seen.getTime());
+  let total = 0;
+  if (staff) {
+    for (const thread of await repo.centerThreads(deps.db, CHAT_LIMITS.listSize)) {
+      if (!newer(thread.lastMessageAt, thread.staffReadAt)) continue;
+      total += await repo.unreadCount(deps.db, thread.id, {
+        after: thread.staffReadAt,
+        onlySender: thread.ownerUserId ?? "",
+      });
+    }
+    return total;
+  }
+  for (const row of await repo.membershipsOf(deps.db, me, CHAT_LIMITS.listSize)) {
+    if (!newer(row.conversation.lastMessageAt, row.lastReadAt)) continue;
+    total += await repo.unreadCount(deps.db, row.conversation.id, {
+      after: row.lastReadAt,
+      notSender: me,
+    });
+  }
+  return total;
 }
 
 /**

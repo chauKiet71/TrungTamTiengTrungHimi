@@ -38,7 +38,7 @@ export interface ModerationDeps {
 }
 
 /** [VI] Trang Chủ TT xem tin bị gắn cờ. / [EN] The owner's flagged-messages page. */
-export const FLAGGED_PAGE = "/quan-ly/tin-bi-gan-co";
+export const FLAGGED_PAGE = "/quan-tri/giam-sat-chat";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 24 * 60 * 60 * 1000;

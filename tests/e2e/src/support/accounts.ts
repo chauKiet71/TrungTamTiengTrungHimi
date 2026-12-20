@@ -340,6 +340,41 @@ export async function deleteTestData(): Promise<number> {
   // [VI] G2-20: lượt học bù và khách của buổi chặn xóa HV (Restrict). / [EN] G2-20: make-ups and guests block students.
   await db.makeupBooking.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.sessionGuest.deleteMany({ where: { studentId: { in: studentIds } } });
+  // [VI] G3-14: chat của tài khoản e2e (nhóm lớp e2e, 1-1, hộp thư Trung tâm) chặn xóa lớp và tài khoản (Restrict).
+  //      Xóa vi phạm, lần khóa, file đính kèm, tin, sự kiện tin, rồi cuộc trò chuyện (thành viên xóa theo). Lời mời,
+  //      bạn bè, chặn xóa theo tài khoản (Cascade).
+  // [EN] G3-14: chats of e2e accounts (e2e class groups, 1-1s, centre threads) block class and account deletion
+  //      (Restrict). Delete violations, suspensions, attachments, messages, message events, then conversations
+  //      (members cascade). Requests, friendships and blocks cascade with the account.
+  const conversations = await db.conversation.findMany({
+    where: {
+      OR: [
+        { classId: { in: classIds } },
+        { userLowId: { in: userIds } },
+        { userHighId: { in: userIds } },
+        { ownerUserId: { in: userIds } },
+      ],
+    },
+    select: { id: true },
+  });
+  const conversationIds = conversations.map((item) => item.id);
+  const messages = await db.message.findMany({
+    where: { OR: [{ conversationId: { in: conversationIds } }, { senderId: { in: userIds } }] },
+    select: { id: true, fileKey: true },
+  });
+  const messageIds = messages.map((item) => item.id);
+  await db.chatViolation.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { messageId: { in: messageIds } }] },
+  });
+  await db.chatSuspension.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { createdById: { in: userIds } }] },
+  });
+  await deleteScans(messages.flatMap((item) => (item.fileKey ? [item.fileKey] : [])));
+  await db.message.deleteMany({ where: { id: { in: messageIds } } });
+  await db.outbox.deleteMany({
+    where: { aggregateId: { in: [...messageIds, ...conversationIds] } },
+  });
+  await db.conversation.deleteMany({ where: { id: { in: conversationIds } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({

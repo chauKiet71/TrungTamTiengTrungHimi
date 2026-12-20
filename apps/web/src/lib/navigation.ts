@@ -46,6 +46,9 @@ import {
   UserRound,
   Users,
   Wallet,
+  MessageCircle,
+  ShieldAlert,
+  UsersRound,
 } from "lucide-react";
 
 /** [VI] Một mục menu. / [EN] One menu item. */
@@ -391,6 +394,53 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: Bell,
             href: "/thong-bao",
             keywords: "thong bao chuong nhac hoc phi tin moi da doc",
+          },
+        ]
+      : []),
+    // [VI] G3-14: mọi vai trò mở Tin nhắn (nút ở thanh trên). / [EN] G3-14: every role opens Messages (top-bar button).
+    ...(roles.length > 0
+      ? [
+          {
+            id: "action:messages",
+            label: "Tin nhắn",
+            group: "Đi tới",
+            icon: MessageCircle,
+            href: "/tin-nhan",
+            keywords: "tin nhan chat nhom lop hop thu trung tam nhan tin",
+          },
+        ]
+      : []),
+    // [VI] G3-14: GV/HV có trang Bạn bè. / [EN] G3-14: teachers/students have a Friends page.
+    ...(roles.length > 0 && !roles.some(isAdminRole)
+      ? [
+          {
+            id: "action:friends",
+            label: "Bạn bè",
+            group: "Đi tới",
+            icon: UsersRound,
+            href: "/ban-be",
+            keywords: "ban be ket ban loi moi chan nguoi cung lop",
+          },
+        ]
+      : []),
+    // [VI] G3-14: Chủ TT giám sát chat và quan hệ bạn bè. / [EN] G3-14: the owner oversees chats and friendships.
+    ...(roles.includes("OWNER")
+      ? [
+          {
+            id: "action:chat-oversight",
+            label: "Giám sát chat",
+            group: "Thao tác",
+            icon: ShieldAlert,
+            href: "/quan-tri/giam-sat-chat",
+            keywords: "giam sat chat tin bi gan co vi pham khoa chat thu hoi ban goc",
+          },
+          {
+            id: "action:friendship-admin",
+            label: "Quan hệ bạn bè",
+            group: "Thao tác",
+            icon: UsersRound,
+            href: "/quan-tri/ban-be",
+            keywords: "quan he ban be huy ket ban nguong tuoi gv hv nho tuoi",
           },
         ]
       : []),

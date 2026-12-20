@@ -12,6 +12,7 @@
  * @req 3A, 10
  * @see implementation-plan 2A.1
  */
+import { chatRuntime, unreadTotal } from "@ttt/domain/chat";
 import { notificationsRuntime, unreadNotificationCount } from "@ttt/domain/notifications";
 import { Suspense, type ReactNode } from "react";
 import { AppShell, ShellSkeleton } from "@/components/shell/app-shell";
@@ -36,7 +37,14 @@ async function Shell({ children }: { children: ReactNode }) {
   const session = await requireSession();
   // [VI] G2-13: số trên chuông; lỗi DB thì chỉ ẩn số, không làm hỏng khung. / [EN] G2-13: the bell count; a DB error
   //      only hides the number, never the shell.
-  const unread = await unreadNotificationCount(notificationsRuntime(), session).catch(() => 0);
+  // [VI] G3-14: số tin nhắn chưa đọc; chưa cấu hình khóa chat hay lỗi DB thì 0. / [EN] G3-14: unread messages; 0
+  //      when the chat key is missing or the DB fails.
+  const [unread, unreadMessages] = await Promise.all([
+    unreadNotificationCount(notificationsRuntime(), session).catch(() => 0),
+    Promise.resolve()
+      .then(() => unreadTotal(chatRuntime(), session))
+      .catch(() => 0),
+  ]);
   return (
     <AppShell
       user={{
@@ -44,6 +52,7 @@ async function Shell({ children }: { children: ReactNode }) {
         roles: session.user.roles,
         photoId: session.user.photoId ?? null,
         unreadNotifications: unread,
+        unreadMessages,
       }}
       idleTimeoutSeconds={session.idleTimeoutSeconds}
     >
