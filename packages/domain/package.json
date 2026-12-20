@@ -38,7 +38,9 @@
     "./friendships": "./src/friendships/index.ts",
     "./friendships/client": "./src/friendships/client.ts",
     "./chat": "./src/chat/index.ts",
-    "./chat/client": "./src/chat/client.ts"
+    "./chat/client": "./src/chat/client.ts",
+    "./moderation": "./src/moderation/index.ts",
+    "./moderation/client": "./src/moderation/rules.ts"
   },
   "scripts": {
     "lint": "eslint .",

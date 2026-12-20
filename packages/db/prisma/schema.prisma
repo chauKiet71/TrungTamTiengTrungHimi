@@ -159,6 +159,9 @@ model User {
   centerThread           Conversation?        @relation("ConversationOwner")
   conversationMembers    ConversationMember[]
   messagesSent           Message[]            @relation("MessageSender")
+  chatViolations         ChatViolation[]
+  chatSuspensions        ChatSuspension[]     @relation("ChatSuspensionOf")
+  chatSuspensionsMade    ChatSuspension[]     @relation("ChatSuspensionBy")
 }
 
 /// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
@@ -2147,4 +2150,42 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@index([senderId, createdAt])
+}
+
+// ───────────── moderation: vi phạm chat, tạm khóa chat (G3-12) ─────────────
+
+/// [VI] Một lần vi phạm chat (tin bị che SĐT/liên lạc hoặc OCR trúng), ghi từ sự kiện `message.flagged`. Đủ 3 lần trong
+///      7 ngày thì báo Chủ TT một lần (alertedAt). Không khóa ngoại tới Message để dọn tin cũ (mục 13) không bị chặn.
+/// [EN] One chat violation (a message masked for a phone/contact, or an OCR hit), recorded from `message.flagged`. Three
+///      within 7 days alert the owner once (alertedAt). No foreign key to Message so purging old messages is never blocked.
+model ChatViolation {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @db.Uuid
+  messageId  String    @unique @db.Uuid
+  occurredAt DateTime  @db.Timestamptz(3)
+  alertedAt  DateTime? @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, occurredAt])
+}
+
+/// [VI] Tạm khóa chat của một người (Chủ TT, mục 6.5). endsAt rỗng = đến khi mở lại. Mỗi người chỉ một lần khóa còn
+///      hiệu lực (liftedAt rỗng).
+/// [EN] A chat suspension (owner, section 6.5). Null endsAt = until lifted. One unlifted suspension per person.
+model ChatSuspension {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  startsAt    DateTime  @db.Timestamptz(3)
+  endsAt      DateTime? @db.Timestamptz(3)
+  reason      String    @db.VarChar(300)
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  liftedAt    DateTime? @db.Timestamptz(3)
+  liftedById  String?   @db.Uuid
+
+  user      User @relation("ChatSuspensionOf", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy User @relation("ChatSuspensionBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([userId, liftedAt])
 }

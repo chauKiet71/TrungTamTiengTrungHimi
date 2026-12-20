@@ -10,7 +10,7 @@
  * @req 4O, 6.1, 6.5
  */
 import { hashPassword, openSecret } from "@ttt/crypto";
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,18 +27,23 @@ import {
   type FriendshipsDeps,
 } from "../friendships";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
+import { liftChatSuspension, recordFlag, suspendChat, type ModerationDeps } from "../moderation";
 import {
   CENTER_TITLE,
   conversationList,
   conversationView,
+  ensureClassGroup,
+  flaggedOverview,
   markRead,
   mayJoinRoom,
   openCenter,
   openDirect,
+  oversightConversation,
   recallMessage,
   RECALLED_TEXT,
   sendMessage,
   unreadTotal,
+  viewOriginal,
   type ChatDeps,
   type ChatSignal,
 } from "./index";
@@ -176,6 +181,7 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
           { userLowId: { in: users } },
           { ownerUserId: { in: users } },
           { id: { in: conversations } },
+          { classId: { in: classIds } },
         ],
       },
       select: { id: true },
@@ -186,6 +192,9 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     await db.conversation.deleteMany({ where: { id: { in: ids } } });
     await db.friendRequest.deleteMany({ where: { fromUserId: { in: users } } });
     await db.friendship.deleteMany({ where: { userLowId: { in: users } } });
+    await db.chatViolation.deleteMany({ where: { userId: { in: users } } });
+    await db.chatSuspension.deleteMany({ where: { userId: { in: users } } });
+    await db.notification.deleteMany({ where: { userId: { in: users } } });
     await db.enrollment.deleteMany({ where: { classId: { in: classIds } } });
     await db.classTeacher.deleteMany({ where: { classId: { in: classIds } } });
     await db.class.deleteMany({ where: { id: { in: classIds } } });
@@ -419,5 +428,147 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     });
     const inbox = await conversationList(deps, owner);
     expect(inbox.some((row) => row.title.includes("0987654321"))).toBe(true);
+  });
+
+  it("emits message.flagged with boolean flags only for flagged messages (G3-12)", async () => {
+    const flagged = await db.message.findFirstOrThrow({
+      where: { conversationId: directId, flags: { has: "PHONE_MASKED" } },
+      orderBy: { createdAt: "asc" },
+    });
+    const event = await db.outbox.findFirstOrThrow({
+      where: { type: "message.flagged", aggregateId: flagged.id },
+    });
+    expect(event.payload).toMatchObject({
+      messageId: flagged.id,
+      senderUserId: alice.user.id,
+      phoneMasked: true,
+    });
+    expect(JSON.stringify(event.payload)).not.toContain("0912");
+    const clean = await db.message.findFirstOrThrow({
+      where: { conversationId: directId, flags: { isEmpty: true } },
+    });
+    expect(
+      await db.outbox.count({ where: { type: "message.flagged", aggregateId: clean.id } }),
+    ).toBe(0);
+  });
+
+  it("alerts the owners once at 3 violations in 7 days; SUSPICIOUS alone does not count (G3-12)", async () => {
+    const at = new Date();
+    const flag = (extra: Partial<Parameters<typeof recordFlag>[1]> = {}) =>
+      recordFlag(db, {
+        messageId: randomUUID(),
+        senderUserId: stranger.user.id,
+        flaggedAt: at,
+        phoneMasked: true,
+        contactMasked: false,
+        suspicious: false,
+        ocrHit: false,
+        ...extra,
+      });
+    expect(await flag({ phoneMasked: false, suspicious: true })).toBe(false);
+    expect(await flag()).toBe(false);
+    expect(await flag({ phoneMasked: false, contactMasked: true })).toBe(false);
+    expect(await flag()).toBe(true);
+    expect(await flag()).toBe(false);
+    const alerts = await db.notification.count({
+      where: {
+        userId: owner.user.id,
+        dedupeKey: { startsWith: `chat-violation:${stranger.user.id}:` },
+      },
+    });
+    expect(alerts).toBe(1);
+    expect(await db.chatViolation.count({ where: { userId: stranger.user.id } })).toBe(4);
+  });
+
+  it("the owner suspends chat (audited, reason required); groups and 1-1 stop, the centre inbox stays (G3-12)", async () => {
+    const moderation: ModerationDeps = {
+      db,
+      transact: transactionRunner(db),
+      now: () => new Date(),
+    };
+    const group = await ensureClassGroup(db, classIds[0] ?? "", new Date());
+    conversations.push(group.id);
+    expect((await sendMessage(deps, bob, group.id, "Chào cả lớp")).ok).toBe(true);
+
+    expect(
+      await suspendChat(moderation, teacher, bob.user.id, { days: 1, reason: "Gửi SĐT" }),
+    ).toEqual({
+      ok: false,
+      reason: "notPermitted",
+    });
+    expect(
+      await suspendChat(moderation, owner, owner.user.id, { days: 1, reason: "Thử khóa" }),
+    ).toEqual({
+      ok: false,
+      reason: "isAdmin",
+    });
+    expect(await suspendChat(moderation, owner, bob.user.id, { days: 1, reason: "" })).toEqual({
+      ok: false,
+      reason: "reasonRequired",
+    });
+    const done = await suspendChat(moderation, owner, bob.user.id, {
+      days: 1,
+      reason: "Gửi số điện thoại nhiều lần",
+    });
+    expect(done.ok).toBe(true);
+    expect(
+      await db.auditLog.count({ where: { action: "chat.suspended", actorId: owner.user.id } }),
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      await db.notification.count({
+        where: { userId: bob.user.id, title: "Chat của bạn bị tạm khóa" },
+      }),
+    ).toBe(1);
+
+    const view = await conversationView(deps, bob, group.id);
+    expect(view?.canSend).toBe(false);
+    expect(view?.blocker).toBe("suspended");
+    expect(await sendMessage(deps, bob, group.id, "Mình nhắn tiếp")).toEqual({
+      ok: false,
+      reason: "suspended",
+    });
+    const centre = await openCenter(deps, bob);
+    if (!centre.ok) throw new Error(JSON.stringify(centre));
+    expect((await sendMessage(deps, bob, centre.conversationId, "Em xin mở lại chat")).ok).toBe(
+      true,
+    );
+
+    expect(await liftChatSuspension(moderation, owner, bob.user.id)).toMatchObject({ ok: true });
+    expect((await sendMessage(deps, bob, group.id, "Cảm ơn trung tâm")).ok).toBe(true);
+  });
+
+  it("only the owner reviews flagged messages, reads chats and views originals, each audited (G3-12)", async () => {
+    expect(await flaggedOverview(deps, teacher, 1)).toBeNull();
+    expect(await oversightConversation(deps, teacher, directId)).toBeNull();
+    const flagged = await db.message.findFirstOrThrow({
+      where: { conversationId: directId, flags: { has: "PHONE_MASKED" } },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(await viewOriginal(deps, teacher, flagged.id)).toEqual({
+      ok: false,
+      reason: "notPermitted",
+    });
+
+    const before = await db.auditLog.count({ where: { actorId: owner.user.id } });
+    const page = await flaggedOverview(deps, owner, 1);
+    expect(page?.rows.some((row) => row.id === flagged.id)).toBe(true);
+    const read = await oversightConversation(deps, owner, directId);
+    expect(read?.title).toContain("↔");
+    expect(read?.messages.some((row) => row.id === flagged.id)).toBe(true);
+    const original = await viewOriginal(deps, owner, flagged.id);
+    expect(original).toEqual({ ok: true, text: "Gọi mình số 0912345678 nhé" });
+    const actions = await db.auditLog.findMany({
+      where: { actorId: owner.user.id },
+      orderBy: { occurredAt: "desc" },
+      take: 3,
+      select: { action: true, metadata: true },
+    });
+    expect(actions.map((row) => row.action).sort()).toEqual([
+      "chat.flaggedViewed",
+      "chat.read",
+      "message.originalViewed",
+    ]);
+    expect(JSON.stringify(actions)).not.toContain("0912345678");
+    expect(await db.auditLog.count({ where: { actorId: owner.user.id } })).toBe(before + 3);
   });
 });

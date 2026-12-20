@@ -69,6 +69,7 @@ describe("lịch thử lại / retry schedule", () => {
       "chat.groupOnEnrollmentRemoved",
       "chat.groupOnEnrollmentTransferred",
       "chat.groupOnEnrollmentResumed",
+      "moderation.recordFlag",
     ]);
     expect(() => consumerRoutes(CONSUMERS)).not.toThrow();
   });

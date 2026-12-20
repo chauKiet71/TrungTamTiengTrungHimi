@@ -42,6 +42,19 @@ export {
 
 // [VI] G3-10: thu hồi tin. / [EN] G3-10: message recall.
 export { recallMessage, type RecallResult } from "./recall-service";
+// [VI] G3-12: Chủ TT giám sát chat (tin bị gắn cờ, đọc chat, xem bản gốc; đều ghi audit). / [EN] G3-12: owner oversight.
+export {
+  OVERSIGHT_PAGE_SIZE,
+  flaggedOverview,
+  oversightConversation,
+  oversightConversations,
+  viewOriginal,
+  type FlaggedPage,
+  type FlaggedRow,
+  type OriginalResult,
+  type OversightConversation,
+  type OversightView,
+} from "./oversight-service";
 // [VI] G3-09: nhóm chat lớp đồng bộ theo sự kiện lớp. / [EN] G3-09: class groups synced from class events.
 export {
   CHAT_CONSUMERS,

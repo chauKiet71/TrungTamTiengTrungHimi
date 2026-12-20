@@ -114,6 +114,8 @@ export const modelOwner = {
   Conversation: "chat",
   ConversationMember: "chat",
   Message: "chat",
+  ChatViolation: "moderation",
+  ChatSuspension: "moderation",
   Enrollment: "classes",
   AuditLog: "audit",
   Outbox: "kernel",

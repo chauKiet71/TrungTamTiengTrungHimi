@@ -22,7 +22,8 @@ import { sealSecret } from "@ttt/crypto";
 import { can } from "@ttt/policy";
 import { accountSummaries, toActor, userDisplayNames, type SessionView } from "../accounts";
 import { directPairState, orderedPair } from "../friendships";
-import { uuidv7 } from "../kernel/events";
+import { emitEvent, uuidv7 } from "../kernel/events";
+import { chatSuspensionOf } from "../moderation";
 import type { DbClient, Transact, TxClient } from "../kernel/runtime";
 import { joinSplitContacts } from "./join-service";
 import * as repo from "./repo";
@@ -151,8 +152,13 @@ export async function sendState(
 ): Promise<SendState> {
   const blocked = (blocker: SendBlocker): SendState => ({ canSend: false, blocker });
   const actor = toActor(session, now);
+  // [VI] Bị tạm khóa chat (G3-12) thì không gửi 1-1 / nhóm lớp được, vẫn nhắn hộp thư Trung tâm để khiếu nại.
+  // [EN] A chat suspension (G3-12) blocks 1-1 and class groups; the centre inbox stays open for appeals.
+  const suspended = async () =>
+    !isAdminSession(session) && (await chatSuspensionOf(db, session.user.id, now)) !== null;
   if (conversation.kind === "CLASS") {
-    return conversation.readOnlyAt ? blocked("readOnly") : { canSend: true, blocker: null };
+    if (conversation.readOnlyAt) return blocked("readOnly");
+    return (await suspended()) ? blocked("suspended") : { canSend: true, blocker: null };
   }
   if (conversation.kind === "CENTER") {
     const ownerId = conversation.ownerUserId ?? "";
@@ -172,6 +178,7 @@ export async function sendState(
     otherActive: accounts.get(other)?.status === "ACTIVE",
   });
   if (blocker) return blocked(blocker);
+  if (await suspended()) return blocked("suspended");
   const allowed = can(actor, "chat.direct", {
     isFriend: pair.friends,
     ageRestricted: pair.ageRestricted,
@@ -592,6 +599,28 @@ export async function sendMessage(
       : await joinSplitContacts(tx, { conversationId, senderId: session.user.id, now });
     const self = remasked.find((item) => item.id === id);
     const current = self ? ((await repo.findMessage(tx, id)) ?? message) : message;
+    // [VI] Tin bị gắn cờ thì phát `message.flagged` (G3-12) để moderation đếm vi phạm. Chỉ có mã và cờ boolean.
+    // [EN] A flagged message emits `message.flagged` (G3-12) for moderation to count. Ids and boolean flags only.
+    const joined = remasked.length > 0;
+    if (current.flags.length > 0 || joined) {
+      await emitEvent(tx, {
+        type: "message.flagged",
+        aggregateId: id,
+        payload: {
+          messageId: id,
+          conversationId,
+          senderUserId: session.user.id,
+          phoneMasked: current.flags.includes("PHONE_MASKED"),
+          contactMasked: current.flags.includes("CONTACT_MASKED"),
+          suspicious: current.flags.includes("SUSPICIOUS"),
+          ocrHit: current.flags.includes("OCR_HIT"),
+          joined,
+          flaggedAt: now.toISOString(),
+        },
+        actor: { kind: "user", id: session.user.id },
+        occurredAt: now,
+      });
+    }
     return { message: current, updated: remasked.filter((item) => item.id !== id) };
   });
   await signal(deps, { type: "message", conversationId, messageId: id });
