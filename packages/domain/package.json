@@ -42,6 +42,7 @@
   "devDependencies": {
     "@node-rs/argon2": "catalog:",
     "@types/node": "catalog:",
+    "@types/web-push": "catalog:",
     "eslint": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
@@ -59,6 +60,7 @@
     "@ttt/shared": "workspace:*",
     "livekit-server-sdk": "catalog:",
     "redis": "catalog:",
+    "web-push": "catalog:",
     "zod": "catalog:"
   }
 }

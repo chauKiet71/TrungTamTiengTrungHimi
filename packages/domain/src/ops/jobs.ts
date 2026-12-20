@@ -95,6 +95,13 @@ export const JOBS = {
     schedule: { kind: "interval", minutes: 1 },
     lateAfterMinutes: 30,
   },
+  // [VI] G4-06: mỗi phút gửi hàng đợi thông báo đẩy (chưa cấu hình VAPID thì bỏ qua).
+  // [EN] G4-06: every minute, sends the push queue (skipped without VAPID keys).
+  "push-send": {
+    label: "Gửi thông báo đẩy",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

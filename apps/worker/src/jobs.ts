@@ -53,6 +53,8 @@ export interface EventJobs {
   sweepReservations: () => Promise<{ reminded: number; expired: number }>;
   /** [VI] G4-02: đóng phòng gọi video hết giờ. / [EN] G4-02: closes video call rooms past their window. */
   closeExpiredCalls: () => Promise<{ closed: number }>;
+  /** [VI] G4-06: gửi hàng đợi push. / [EN] G4-06: sends the push queue. */
+  sendPushes: () => Promise<{ skipped: boolean; sent: number }>;
   /** [VI] Phát hết hàng chờ outbox. / [EN] Drains the outbox backlog. */
   dispatch: () => Promise<{ events: number; jobs: number }>;
   /** [VI] Dọn bảng sự kiện quá 30 ngày. / [EN] Purges event tables older than 30 days. */
@@ -117,5 +119,6 @@ export function createJobWork(
     "sepay-reconcile": async () => ({ ...(await events.reconcileSepay()) }),
     "academic-sweep": async () => ({ ...(await events.sweepReservations()) }),
     "call-close": async () => ({ ...(await events.closeExpiredCalls()) }),
+    "push-send": async () => ({ ...(await events.sendPushes()) }),
   };
 }

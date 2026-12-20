@@ -133,3 +133,126 @@ export function listByKinds(
     },
   });
 }
+
+// ───────────── Push (G4-06) ─────────────
+
+/** [VI] Những người trong danh sách đã bật push ở ít nhất một trình duyệt. / [EN] Who among them has push on. */
+export async function subscribedUserIds(
+  db: NotificationsDb,
+  userIds: readonly string[],
+): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const rows = await db.pushSubscription.findMany({
+    where: { userId: { in: [...userIds] } },
+    select: { userId: true },
+    distinct: ["userId"],
+  });
+  return rows.map((row) => row.userId);
+}
+
+/** [VI] Một dòng hàng đợi push. / [EN] One push queue row. */
+export interface PushDeliveryData {
+  userId: string;
+  kind: PreparedNotification["kind"];
+  href: string | null;
+  dedupeKey: string | null;
+}
+
+/** [VI] Thêm vào hàng đợi push, bỏ qua trùng (người nhận, khóa). / [EN] Queues pushes, skipping (user, key) dupes. */
+export async function insertDeliveries(
+  db: NotificationsDb,
+  rows: readonly PushDeliveryData[],
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  return (await db.pushDelivery.createMany({ data: [...rows], skipDuplicates: true })).count;
+}
+
+/**
+ * [VI] Lưu đăng ký push; địa chỉ đã có thì gán lại cho người đang đăng nhập (máy dùng chung đổi tài khoản).
+ * [EN] Saves a subscription; a known endpoint is reassigned to the signed-in user (a shared device switching account).
+ */
+export function upsertSubscription(
+  db: NotificationsDb,
+  data: { userId: string; endpoint: string; p256dh: string; auth: string },
+) {
+  return db.pushSubscription.upsert({
+    where: { endpoint: data.endpoint },
+    create: data,
+    update: { userId: data.userId, p256dh: data.p256dh, auth: data.auth, failures: 0 },
+    select: { id: true },
+  });
+}
+
+/** [VI] Gỡ đăng ký push của chính mình. / [EN] Removes one's own subscription. */
+export async function deleteSubscription(db: NotificationsDb, userId: string, endpoint: string) {
+  return (await db.pushSubscription.deleteMany({ where: { userId, endpoint } })).count;
+}
+
+/** [VI] Push chưa gửi, cũ trước. / [EN] Unsent pushes, oldest first. */
+export function pendingDeliveries(db: NotificationsDb, take: number, maxAttempts: number) {
+  return db.pushDelivery.findMany({
+    where: { sentAt: null, attempts: { lt: maxAttempts } },
+    orderBy: { createdAt: "asc" },
+    take,
+    select: { id: true, userId: true, kind: true, href: true, attempts: true },
+  });
+}
+
+/** [VI] Các trình duyệt đã bật push của một người. / [EN] A user's push-enabled browsers. */
+export function subscriptionsOf(db: NotificationsDb, userId: string) {
+  return db.pushSubscription.findMany({
+    where: { userId },
+    select: { id: true, endpoint: true, p256dh: true, auth: true, failures: true },
+  });
+}
+
+/** [VI] Đánh dấu một push đã xong (gửi được hoặc bỏ). / [EN] Marks one push done (sent or given up). */
+export function finishDelivery(db: NotificationsDb, id: string, at: Date) {
+  return db.pushDelivery.update({ where: { id }, data: { sentAt: at }, select: { id: true } });
+}
+
+/** [VI] Cộng một lần thử gửi. / [EN] Counts one more try. */
+export function retryDelivery(db: NotificationsDb, id: string) {
+  return db.pushDelivery.update({
+    where: { id },
+    data: { attempts: { increment: 1 } },
+    select: { attempts: true },
+  });
+}
+
+/** [VI] Một trình duyệt nhận push thành công. / [EN] A browser accepted a push. */
+export function subscriptionSucceeded(db: NotificationsDb, id: string, at: Date) {
+  return db.pushSubscription.update({
+    where: { id },
+    data: { lastSuccessAt: at, failures: 0 },
+    select: { id: true },
+  });
+}
+
+/** [VI] Một trình duyệt gửi lỗi. / [EN] A browser failed to accept a push. */
+export function subscriptionFailed(db: NotificationsDb, id: string) {
+  return db.pushSubscription.update({
+    where: { id },
+    data: { failures: { increment: 1 } },
+    select: { failures: true },
+  });
+}
+
+/** [VI] Bỏ một trình duyệt (hết hạn, lỗi quá nhiều). / [EN] Drops a browser (expired, too many failures). */
+export async function dropSubscription(db: NotificationsDb, id: string) {
+  await db.pushSubscription.deleteMany({ where: { id } });
+}
+
+/**
+ * [VI] Dọn hàng đợi đã gửi: không có khóa thì sau 7 ngày, có khóa thì sau 400 ngày.
+ * [EN] Purges sent rows: unkeyed after 7 days, keyed after 400 days.
+ */
+export async function purgeDeliveries(db: NotificationsDb, unkeyedBefore: Date, keyedBefore: Date) {
+  return (
+    await db.pushDelivery.deleteMany({
+      where: {
+        OR: [{ sentAt: { lt: unkeyedBefore }, dedupeKey: null }, { sentAt: { lt: keyedBefore } }],
+      },
+    })
+  ).count;
+}

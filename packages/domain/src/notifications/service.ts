@@ -1,19 +1,20 @@
 /**
  * [VI] Thông báo trong tài khoản, bản tối thiểu (I.4, 3K, G2-13):
  *      - `notify(tx, …)`: module khác (tuition nhắc học phí G2-14, consumer sự kiện) gửi thông báo trong transaction
- *        của mình. Kênh là adapter: hôm nay chỉ có kênh trong app (lưu dòng `Notification`); G4-06 thêm kênh push vào
- *        `NOTIFICATION_CHANNELS` mà không đổi nơi gọi. Kênh chỉ ghi trong transaction, không gọi dịch vụ ngoài.
+ *        của mình. Kênh là adapter: kênh trong app (lưu dòng `Notification`) và kênh push (G4-06, xếp hàng gửi cho
+ *        người đã bật push). Kênh chỉ ghi trong transaction, không gọi dịch vụ ngoài.
  *      - Người dùng chỉ đọc và đánh dấu thông báo của chính mình; mã của người khác coi như không có.
  * [EN] Minimal in-app notifications (I.4, 3K, G2-13):
  *      - `notify(tx, …)`: other modules (tuition reminders in G2-14, event consumers) notify inside their own
- *        transaction. Channels are adapters: today only the in-app channel (a `Notification` row); G4-06 adds push to
- *        `NOTIFICATION_CHANNELS` without touching callers. Channels only write inside the transaction, never call out.
+ *        transaction. Channels are adapters: the in-app channel (a `Notification` row) and push (G4-06, queues a
+ *        delivery for people who turned push on). Channels only write inside the transaction, never call out.
  *      - Users only read and mark their own notifications; anyone else's id looks missing.
  * @req I.4, 3K, 9
  * @see ADR-0002
  */
 import type { SessionView } from "../accounts";
 import type { DbClient, TxClient } from "../kernel/runtime";
+import { pushChannel } from "./push-service";
 import * as repo from "./repo";
 import {
   cursorOf,
@@ -32,10 +33,10 @@ export interface NotificationsDeps {
 }
 
 /**
- * [VI] Một kênh gửi thông báo. Ghi trong transaction của nơi gọi, trả số dòng đã ghi. Kênh push (G4-06) sẽ ghi hàng
- *      đợi gửi để worker đẩy sau khi commit, không gọi ra ngoài ở đây.
+ * [VI] Một kênh gửi thông báo. Ghi trong transaction của nơi gọi, trả số dòng đã ghi. Kênh push (G4-06) ghi hàng đợi
+ *      gửi để worker đẩy sau khi commit, không gọi ra ngoài ở đây.
  * [EN] One delivery channel. Writes inside the caller's transaction and returns the rows written. The push channel
- *      (G4-06) will queue deliveries for the worker to send after commit, never calling out from here.
+ *      (G4-06) queues deliveries for the worker to send after commit, never calling out from here.
  */
 export interface NotificationChannel {
   readonly name: string;
@@ -49,7 +50,7 @@ export const inAppChannel: NotificationChannel = {
 };
 
 /** [VI] Các kênh đang bật; kênh đầu luôn là trong app. / [EN] Live channels; the first is always in-app. */
-export const NOTIFICATION_CHANNELS: readonly NotificationChannel[] = [inAppChannel];
+export const NOTIFICATION_CHANNELS: readonly NotificationChannel[] = [inAppChannel, pushChannel];
 
 /**
  * [VI] Gửi thông báo tới một hoặc nhiều người qua mọi kênh đang bật. Trả số thông báo trong app thực sự được tạo (trùng

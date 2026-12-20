@@ -58,6 +58,10 @@ catalog:
   typescript-eslint: ^8.76.0
   vite: ^8.0.0
   vitest: ^5.1.2
+  # [VI] Web Push VAPID (G4-06); bản 4 là ESM, kiểu lấy từ @types bản 3 (API không đổi). / [EN] Web Push VAPID (G4-06);
+  #      v4 is ESM, types come from @types v3 (same API).
+  web-push: ^4.0.0
+  "@types/web-push": ^3.6.4
   zod: ^4.6.7
 ignoredBuiltDependencies:
   - sharp

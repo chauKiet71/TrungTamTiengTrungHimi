@@ -9,11 +9,14 @@
  *      bottom bar has no room for one). G2-01: students see their own "Student profile" card (code, birth date, level,
  *      status, contacts, guardians with masked numbers). G2-02: teachers see a "Teacher profile" card (specialisation,
  *      contract, their own pay) linking to the full profile. A later task adds "Notifications" here.
+ * [VI] G4-06: thẻ "Thông báo trên thiết bị này" bật/tắt thông báo đẩy (chỉ hiện khi máy chủ đã có khóa VAPID).
+ * [EN] G4-06: a "Notifications on this device" card toggling push (shown only once the server has VAPID keys).
  * [VI] G2-09: thẻ "Ảnh đại diện" (đổi ảnh, gỡ ảnh, báo đang chờ duyệt hoặc lý do bị từ chối).
  * [EN] G2-09: an "Avatar" card (change, remove, pending notice or the reject reason).
  * @req 3A, 3B, 3C, 6.1, 10
  */
 import { myPhotoState, photoRuntime, type MyPhotoState } from "@ttt/domain/accounts";
+import { pushPublicKey } from "@ttt/domain/notifications";
 import { myStudentProfile, type MyStudentProfileView } from "@ttt/domain/students";
 import { myTeacherProfile, type TeacherProfileView } from "@ttt/domain/teachers";
 import { formatCalendarDate, ROLE_LABEL_VI } from "@ttt/shared";
@@ -22,6 +25,7 @@ import {
   ChevronRight,
   FileText,
   GraduationCap,
+  BellRing,
   Hourglass,
   ImageIcon,
   LogOut,
@@ -32,6 +36,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ChangePhotoForm, RemovePhotoButton } from "@/components/photo/photo-controls";
+import { PushSwitch } from "@/components/push/push-switch";
 import { ThemeChooser } from "@/components/shell/theme-toggle";
 import { signOutAction } from "@/lib/auth-actions";
 import { avatarSrc, PHOTO_DONE } from "@/lib/photo-messages";
@@ -65,6 +70,7 @@ async function MeScreen({ searchParams }: PageProps<"/tai-khoan">) {
   const { user } = session;
   const [photo, query] = await Promise.all([myPhotoState(photoRuntime(), session), searchParams]);
   const photoDone = PHOTO_DONE[first(query.anh) ?? ""];
+  const vapidKey = pushPublicKey();
   const student = user.roles.includes("STUDENT")
     ? await myStudentProfile(await studentsDeps(), session)
     : null;
@@ -108,6 +114,22 @@ async function MeScreen({ searchParams }: PageProps<"/tai-khoan">) {
           <ThemeChooser />
         </div>
       </section>
+
+      {vapidKey ? (
+        <section
+          id="thong-bao-day"
+          aria-labelledby="push-title"
+          className="mt-6 rounded-card border border-line bg-surface p-5 shadow-card sm:p-6"
+        >
+          <h2 id="push-title" className="flex items-center gap-2 font-semibold">
+            <BellRing className="size-5 text-brand" aria-hidden />
+            Thông báo trên thiết bị này
+          </h2>
+          <div className="mt-3">
+            <PushSwitch publicKey={vapidKey} />
+          </div>
+        </section>
+      ) : null}
 
       <nav aria-label="Cài đặt khác" className="mt-6">
         <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">

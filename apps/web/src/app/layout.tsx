@@ -5,12 +5,15 @@
  * [EN] Root HTML shell of the web app: Vietnamese, not indexable, with the Himi identity fonts: Inter (body), Nunito
  *      (headings, standing in for Himi Rounded) and Noto Sans SC (Chinese). Dark mode follows the OS and is applied
  *      before paint to avoid a flash.
+ *      G4-06: đăng ký service worker `/sw.js` (PWA, thông báo đẩy); manifest ở `app/manifest.ts`.
+ *      G4-06: registers the `/sw.js` service worker (PWA, push); the manifest lives in `app/manifest.ts`.
  * @req 9, 10
  * @see implementation-plan 2A.5
  */
 import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_SC, Nunito } from "next/font/google";
 import type { ReactNode } from "react";
+import { ServiceWorkerRegister } from "@/components/push/service-worker";
 import "./globals.css";
 
 const vn = Inter({
@@ -68,7 +71,10 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="min-h-full bg-bg font-sans text-ink">{children}</body>
+      <body className="min-h-full bg-bg font-sans text-ink">
+        {children}
+        <ServiceWorkerRegister />
+      </body>
     </html>
   );
 }

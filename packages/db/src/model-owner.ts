@@ -79,6 +79,8 @@ export const modelOwner = {
   AttendanceSheet: "attendance",
   Material: "materials",
   Notification: "notifications",
+  PushSubscription: "notifications",
+  PushDelivery: "notifications",
   TuitionSettings: "tuition",
   BankAccount: "tuition",
   Charge: "tuition",

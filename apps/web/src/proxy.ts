@@ -20,6 +20,9 @@ const PUBLIC_PATHS = new Set([
   "/dieu-khoan",
   "/api/webhooks/sepay",
   "/api/webhooks/livekit",
+  // [VI] PWA (G4-06): trình duyệt tải manifest và service worker không kèm cookie. / [EN] PWA (G4-06): browsers fetch these without cookies.
+  "/manifest.webmanifest",
+  "/sw.js",
 ]);
 
 /**

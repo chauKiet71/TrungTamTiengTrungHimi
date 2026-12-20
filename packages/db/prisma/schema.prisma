@@ -139,15 +139,16 @@ model User {
   createdAt          DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
-  roleGrants       RoleGrant[]
-  authSessions     AuthSession[]
-  termsAcceptances TermsAcceptance[]
-  totpSecret       TotpSecret?
-  recoveryCodes    TotpRecoveryCode[]
-  profilePhotos    ProfilePhoto[]
-  notifications    Notification[]
-  student          Student?
-  teacher          Teacher?
+  roleGrants        RoleGrant[]
+  authSessions      AuthSession[]
+  termsAcceptances  TermsAcceptance[]
+  totpSecret        TotpSecret?
+  recoveryCodes     TotpRecoveryCode[]
+  profilePhotos     ProfilePhoto[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+  student           Student?
+  teacher           Teacher?
 }
 
 /// [VI] Vai trò của tài khoản. branchId rỗng nghĩa là mọi cơ sở (Chủ TT). Mỗi vai trò cấp một lần cho mỗi tài khoản.
@@ -859,6 +860,42 @@ model Notification {
 
   @@unique([userId, dedupeKey])
   @@index([userId, createdAt])
+}
+
+/// [VI] Một trình duyệt đã bật thông báo đẩy (4O, I.4, G4-06). `endpoint` là địa chỉ của dịch vụ push, coi như bí mật.
+/// [EN] One browser that turned on push (4O, I.4, G4-06). `endpoint` is the push service address, treated as secret.
+model PushSubscription {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @db.Uuid
+  endpoint      String    @unique @db.VarChar(1000)
+  p256dh        String    @db.VarChar(200)
+  auth          String    @db.VarChar(100)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastSuccessAt DateTime? @db.Timestamptz(3)
+  /// [VI] Số lần gửi lỗi liên tiếp; quá ngưỡng thì xóa. / [EN] Consecutive failures; removed past the limit.
+  failures      Int       @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// [VI] Hàng đợi push: kênh push ghi trong transaction của `notify`, worker gửi sau khi commit. Chỉ có loại thông báo
+///      và đường dẫn, không có nội dung (mục 4O, 13).
+/// [EN] The push queue: the push channel writes it inside `notify`'s transaction, the worker sends after commit. Only
+///      the kind and link, never the content (sections 4O, 13).
+model PushDelivery {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @db.Uuid
+  kind      NotificationKind
+  href      String?          @db.VarChar(200)
+  dedupeKey String?          @db.VarChar(120)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  sentAt    DateTime?        @db.Timestamptz(3)
+  attempts  Int              @default(0)
+
+  @@unique([userId, dedupeKey])
+  @@index([sentAt, createdAt])
 }
 
 // ───────────── calls ─────────────
