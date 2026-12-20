@@ -70,6 +70,7 @@ function healthy(over: { metrics?: MetricsDetails; beats?: HeartbeatInput[] } = 
     beat("academic-sweep", { lastSuccessAt: ago(7 * 60) }),
     beat("imports-sweep", { lastSuccessAt: ago(7 * 60) }),
     beat("leads-sweep", { lastSuccessAt: ago(7 * 60) }),
+    beat("lead-reminders", { lastSuccessAt: ago(1), details: { reminded: 0 } }),
     beat("tuition-reminders", { lastSuccessAt: ago(10), details: { reminded: 2 } }),
     beat("sepay-reconcile", {
       lastSuccessAt: ago(5),

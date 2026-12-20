@@ -241,7 +241,12 @@ export async function leadAssignees(
   return assigneeOptions(deps.db);
 }
 
-async function assigneeOptions(db: DbClient | TxClient): Promise<AssigneeOption[]> {
+/**
+ * [VI] Chủ TT và Giáo vụ còn hoạt động, xếp theo tên (dùng chung cho lịch hẹn G2B-02; không xuất qua index).
+ * [EN] Active owners and staff sorted by name (shared with G2B-02 appointments; not exported from the index).
+ * @req Q
+ */
+export async function assigneeOptions(db: DbClient | TxClient): Promise<AssigneeOption[]> {
   const [owners, staff] = await Promise.all([
     accountsWithRole(db, "OWNER", []),
     accountsWithRole(db, "STAFF", []),

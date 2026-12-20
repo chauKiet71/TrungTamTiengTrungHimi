@@ -13,12 +13,16 @@ import {
   LEAD_SOURCE_LABEL,
   LEAD_STATUS_LABEL,
   LEAD_STATUSES,
+  APPOINTMENT_KIND_LABEL,
   leadList,
   leadsRuntime,
+  myAppointmentsToday,
+  type AppointmentView,
   type LeadListRow,
 } from "@ttt/domain/leads";
 import { Badge, cx, FIELD_CLASS } from "@ttt/ui";
 import {
+  AlarmClock,
   ArrowLeft,
   ChevronRight as Go,
   FileSpreadsheet,
@@ -74,7 +78,11 @@ async function LeadsScreen({
     q: (first(params.q) ?? "").trim().slice(0, 80),
     page: Math.max(1, Number.parseInt(first(params.trang) ?? "1", 10) || 1),
   };
-  const result = await leadList(leadsRuntime(), session, filters);
+  const deps = leadsRuntime();
+  const [result, today] = await Promise.all([
+    leadList(deps, session, filters),
+    myAppointmentsToday(deps, session),
+  ]);
   if (!result.ok) notFound();
   const { view } = result;
   const everyone = LEAD_STATUSES.reduce((sum, id) => sum + view.counts[id], 0);
@@ -115,6 +123,8 @@ async function LeadsScreen({
           </Link>
         </div>
       </div>
+
+      {today.length > 0 ? <TodayAppointments items={today} /> : null}
 
       <section aria-label="Bộ lọc" className="mt-8 space-y-3">
         <form action={LEADS_PAGE} role="search" className="relative">
@@ -270,6 +280,46 @@ function LeadRowView({ row }: { row: LeadListRow }) {
       <Badge tone={STATUS_TONE[row.status]}>{LEAD_STATUS_LABEL[row.status]}</Badge>
       <Go className="hidden size-4 shrink-0 text-muted sm:block" aria-hidden />
     </li>
+  );
+}
+
+/**
+ * [VI] G2B-02: lịch hẹn của tôi tới hết hôm nay (lịch quá giờ chưa đóng lên đầu, có nhãn), bấm để mở lead.
+ * [EN] G2B-02: my appointments up to the end of today (overdue open ones first, tagged); each opens the lead.
+ * @req Q, 10
+ */
+function TodayAppointments({ items }: { items: AppointmentView[] }) {
+  return (
+    <section
+      aria-labelledby="today-appointments"
+      className="mt-6 rounded-card border border-brand/30 bg-brand/5 p-4"
+    >
+      <h2 id="today-appointments" className="flex items-center gap-2 font-heading text-lg">
+        <AlarmClock className="size-5 text-brand" aria-hidden />
+        Lịch hẹn hôm nay của bạn
+      </h2>
+      <ul className="mt-2 divide-y divide-line">
+        {items.map((item) => (
+          <li key={item.id} className="relative flex items-center gap-3 py-2.5">
+            <span className="w-12 shrink-0 font-semibold tabular-nums">
+              {leadWhen(item.at).slice(0, 5)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <Link
+                href={leadHref(item.leadId)}
+                className="font-semibold after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-ctl focus-visible:after:outline-2 focus-visible:after:outline-brand"
+              >
+                {item.leadName}
+              </Link>
+              <span className="ml-2 text-sm text-muted">
+                {APPOINTMENT_KIND_LABEL[item.kind]} · {item.leadCode}
+              </span>
+            </div>
+            {item.overdue ? <Badge tone="warning">Quá giờ</Badge> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

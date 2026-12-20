@@ -23,7 +23,7 @@ import {
 import { academicRuntime, sweepReservations } from "@ttt/domain/academic";
 import { consumerRoutes, dispatchPending, eventsRuntime, purgeOldEvents } from "@ttt/domain/events";
 import { importsRuntime, sweepImports } from "@ttt/domain/imports";
-import { leadsRuntime, sweepLeads } from "@ttt/domain/leads";
+import { leadsRuntime, remindDueAppointments, sweepLeads } from "@ttt/domain/leads";
 import { paymentsRuntime, reconcileSepay, sepayApiFromEnv } from "@ttt/domain/payments";
 import { runTuitionReminders, tuitionRuntime } from "@ttt/domain/tuition";
 import { createEventBus } from "./events/bus";
@@ -61,6 +61,7 @@ const work = createJobWork(deps, readConfig(), {
   sweepReservations: () => sweepReservations(academicRuntime()),
   sweepImports: () => sweepImports(importsRuntime()),
   sweepLeads: () => sweepLeads(leadsRuntime()),
+  remindLeadAppointments: () => remindDueAppointments(leadsRuntime()),
 });
 const states = new Map<JobName, JobState>(
   JOB_NAMES.map((job) => [job, { lastStartedAt: null, lastSuccessAt: null }]),

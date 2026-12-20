@@ -1,20 +1,24 @@
 /**
- * [VI] Server action của trang Tuyển sinh (mục Q, G2B-01): thêm/sửa lead (trùng SĐT/email thì trả cảnh báo, bấm "Vẫn
- *      lưu" gửi `allowDuplicate`), đổi trạng thái. Mọi kiểm tra thật (quyền, dữ liệu, trạng thái) nằm trong module leads;
+ * [VI] Server action của trang Tuyển sinh (mục Q, G2B-01, G2B-02): thêm/sửa lead (trùng SĐT/email thì trả cảnh báo,
+ *      bấm "Vẫn lưu" gửi `allowDuplicate`), đổi trạng thái, đặt và đóng lịch hẹn. Mọi kiểm tra thật (quyền, dữ liệu, trạng thái) nằm trong module leads;
  *      ở đây chỉ đọc form, gọi service rồi chuyển trang kèm `xong=...`. Lỗi hệ thống chỉ ghi thông điệp lỗi, không ghi
  *      họ tên, SĐT hay ghi chú.
  * [EN] Server actions of the Enrolment pages (section Q, G2B-01): create/edit a lead (a duplicate phone/email returns
- *      a warning; "Save anyway" sends `allowDuplicate`), change the status. Every real check (permission, data, status)
+ *      a warning; "Save anyway" sends `allowDuplicate`), change the status, book and close appointments. Every real check (permission, data, status)
  *      lives in the leads module; this file reads the form, calls the service, then redirects with `xong=...`. System
  *      errors log only the error message, never names, phones or notes.
  * @req Q
  */
 "use server";
 import {
+  bookAppointment,
   changeLeadStatus,
+  closeAppointment,
   createLead,
   leadsRuntime,
   updateLead,
+  type AppointmentFieldIssue,
+  type AppointmentInput,
   type LeadFieldIssue,
   type LeadInput,
 } from "@ttt/domain/leads";
@@ -23,6 +27,8 @@ import { redirect } from "next/navigation";
 import {
   leadHref,
   LEADS_PAGE,
+  type AppointmentCloseFailureKey,
+  type AppointmentFailureKey,
   type LeadSaveFailureKey,
   type LeadStatusFailureKey,
 } from "./lead-messages";
@@ -123,4 +129,82 @@ export async function changeLeadStatusAction(
   }
   revalidatePath(LEADS_PAGE, "layout");
   redirect(leadHref(leadId, "da-doi"));
+}
+
+/** [VI] Trạng thái form đặt lịch hẹn. / [EN] Booking form state. */
+export interface AppointmentFormState {
+  attempt: number;
+  failure?: AppointmentFailureKey;
+  errors?: Partial<Record<keyof AppointmentInput, AppointmentFieldIssue>>;
+}
+
+/** [VI] Trạng thái nút đóng lịch hẹn. / [EN] Close button state. */
+export interface AppointmentCloseState {
+  attempt: number;
+  failure?: AppointmentCloseFailureKey;
+}
+
+/**
+ * [VI] Đặt lịch hẹn cho lead (G2B-02). Xong thì về trang lead kèm lời báo (có nói nếu lead đã tự chuyển trạng thái).
+ * [EN] Books an appointment (G2B-02). Then returns to the lead page with a notice (saying so if the status moved).
+ * @req Q
+ */
+export async function bookAppointmentAction(
+  previous: AppointmentFormState,
+  form: FormData,
+): Promise<AppointmentFormState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const leadId = field(form, "leadId");
+  let moved = false;
+  try {
+    const result = await bookAppointment(leadsRuntime(), session, leadId, {
+      kind: field(form, "kind"),
+      day: field(form, "day"),
+      time: field(form, "time"),
+      note: field(form, "note"),
+      assigneeId: field(form, "assigneeId"),
+    });
+    if (!result.ok) {
+      if (result.reason === "invalid")
+        return { attempt, failure: "invalid", errors: result.errors };
+      return { attempt, failure: result.reason };
+    }
+    moved = result.movedTo !== null;
+  } catch (error) {
+    logFailure("appointment", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(LEADS_PAGE, "layout");
+  redirect(leadHref(leadId, moved ? "da-hen-chuyen" : "da-hen"));
+}
+
+/**
+ * [VI] Đóng lịch hẹn: "Xong" (ghi lần liên hệ) hoặc "Hủy hẹn" (G2B-02).
+ * [EN] Closes an appointment: "Done" (records a contact) or "Cancel" (G2B-02).
+ * @req Q
+ */
+export async function closeAppointmentAction(
+  previous: AppointmentCloseState,
+  form: FormData,
+): Promise<AppointmentCloseState> {
+  const attempt = previous.attempt + 1;
+  const session = await requireSession();
+  const outcome = field(form, "result");
+  let leadId: string;
+  try {
+    const result = await closeAppointment(
+      leadsRuntime(),
+      session,
+      field(form, "appointmentId"),
+      outcome,
+    );
+    if (!result.ok) return { attempt, failure: result.reason };
+    leadId = result.leadId;
+  } catch (error) {
+    logFailure("appointment close", error);
+    return { attempt, failure: "unavailable" };
+  }
+  revalidatePath(LEADS_PAGE, "layout");
+  redirect(leadHref(leadId, outcome === "DONE" ? "hen-xong" : "hen-huy"));
 }

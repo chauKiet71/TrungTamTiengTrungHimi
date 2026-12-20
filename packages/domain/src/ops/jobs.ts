@@ -102,6 +102,14 @@ export const JOBS = {
     schedule: { kind: "daily", at: "04:00" },
     lateAfterMinutes: 26 * 60,
   },
+  // [VI] G2B-02: nhắc lịch hẹn tuyển sinh mỗi phút để đúng giờ hẹn. 30 phút không chạy được thì ô tình trạng đỏ.
+  // [EN] G2B-02: enrolment appointment reminders every minute to hit the set time. 30 minutes without a successful run
+  //      turns the health tile red.
+  "lead-reminders": {
+    label: "Nhắc lịch hẹn tuyển sinh",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

@@ -41,6 +41,7 @@ import {
 import { classesRuntime, upcomingSessions } from "@ttt/domain/classes";
 import { holidayImpactCount, scheduleRuntime } from "@ttt/domain/schedule";
 import { academicRuntime, expiringReservationCount, makeupTaskCounts } from "@ttt/domain/academic";
+import { leadsRuntime, myAppointmentsToday, myNewLeadCount } from "@ttt/domain/leads";
 import { materialsRuntime, myMaterialClasses } from "@ttt/domain/materials";
 import {
   homeNotices,
@@ -170,6 +171,8 @@ async function Home({ done }: { done: string | null }) {
     makeupCounts,
     refundCounts,
     expiringCount,
+    leadAppointments,
+    freshLeads,
   ] = await Promise.all([
     countAwaitingConsent(session),
     systemHealth(opsRuntime(), session),
@@ -191,6 +194,9 @@ async function Home({ done }: { done: string | null }) {
     isAdmin ? makeupTaskCounts(academicRuntime(), session).catch(() => null) : null,
     isAdmin ? refundTaskCounts(tuitionRuntime().db).catch(() => null) : null,
     isAdmin ? expiringReservationCount(academicRuntime().db, now).catch(() => null) : null,
+    // [VI] G2B-02: lịch hẹn và lead mới của tôi. / [EN] G2B-02: my appointments and new leads.
+    isAdmin ? myAppointmentsToday(leadsRuntime(), session).catch(() => null) : null,
+    isAdmin ? myNewLeadCount(leadsRuntime(), session).catch(() => null) : null,
   ]);
   // [VI] Chủ TT nhận danh sách (G1-11); người khác nhận rỗng. / [EN] Owners get the list (G1-11); others [].
   const lockedAdmins = isAdmin ? await lockedAdminAccounts(await accountsRuntime(), session) : [];
@@ -203,6 +209,14 @@ async function Home({ done }: { done: string | null }) {
     consent: consentWaiting,
     holidays: holidayCount,
     makeups: makeupCounts,
+    leads:
+      leadAppointments || freshLeads
+        ? {
+            appointments: leadAppointments?.length ?? 0,
+            overdue: leadAppointments?.filter((item) => item.overdue).length ?? 0,
+            fresh: freshLeads ?? 0,
+          }
+        : null,
     academic:
       refundCounts || expiringCount
         ? {

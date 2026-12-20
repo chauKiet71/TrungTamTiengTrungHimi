@@ -1,9 +1,12 @@
 /**
- * [VI] Truy cập DB của module leads (mục Q, G2B-01): chỉ bảng Lead. Chỉ service của module gọi file này.
- * [EN] DB access of the leads module (section Q, G2B-01): the Lead table only. Only the module's services call it.
+ * [VI] Truy cập DB của module leads (mục Q, G2B-01, G2B-02): bảng Lead và LeadAppointment. Chỉ service của module
+ *      gọi file này.
+ * [EN] DB access of the leads module (section Q, G2B-01, G2B-02): the Lead and LeadAppointment tables. Only the
+ *      module's services call it.
  * @req Q, 8.1
  */
 import type { ModuleDb } from "../kernel/runtime";
+import type { AppointmentKindId, AppointmentStatusId } from "./appointment-rules";
 import type {
   LeadConsentMethodId,
   LeadLostReasonId,
@@ -233,4 +236,167 @@ export async function deleteStaleLeads(db: LeadsDb, cutoff: Date): Promise<numbe
 export async function deleteNewLead(db: LeadsDb, id: string): Promise<number> {
   const result = await db.lead.deleteMany({ where: { id, status: "NEW", studentId: null } });
   return result.count;
+}
+
+/** [VI] Một lịch hẹn kèm mã và tên lead. / [EN] One appointment with its lead's code and name. */
+export interface AppointmentRow {
+  id: string;
+  leadId: string;
+  kind: AppointmentKindId;
+  at: Date;
+  assigneeId: string;
+  note: string | null;
+  status: AppointmentStatusId;
+  remindedAt: Date | null;
+  closedAt: Date | null;
+  lead: { number: number; fullName: string; status: LeadStatusId };
+}
+
+const APPOINTMENT_SELECT = {
+  id: true,
+  leadId: true,
+  kind: true,
+  at: true,
+  assigneeId: true,
+  note: true,
+  status: true,
+  remindedAt: true,
+  closedAt: true,
+  lead: { select: { number: true, fullName: true, status: true } },
+} as const;
+
+/**
+ * [VI] Thêm một lịch hẹn mới cho lead. / [EN] Inserts an appointment.
+ * @req Q
+ */
+export async function insertAppointment(
+  db: LeadsDb,
+  data: {
+    leadId: string;
+    kind: AppointmentKindId;
+    at: Date;
+    assigneeId: string;
+    note: string | null;
+    createdById: string;
+  },
+): Promise<{ id: string }> {
+  return db.leadAppointment.create({ data, select: { id: true } });
+}
+
+/**
+ * [VI] Một lịch hẹn theo id. / [EN] One appointment by id.
+ * @req Q
+ */
+export async function findAppointment(db: LeadsDb, id: string): Promise<AppointmentRow | null> {
+  return db.leadAppointment.findUnique({ where: { id }, select: APPOINTMENT_SELECT });
+}
+
+/**
+ * [VI] Lịch hẹn của một lead: đang hẹn trước (sớm nhất trước), rồi đã đóng (mới nhất trước), tối đa 50.
+ * [EN] A lead's appointments: planned first (soonest first), then closed (newest first), at most 50.
+ * @req Q
+ */
+export async function appointmentsOfLead(db: LeadsDb, leadId: string): Promise<AppointmentRow[]> {
+  const [planned, closed] = await Promise.all([
+    db.leadAppointment.findMany({
+      where: { leadId, status: "PLANNED" },
+      select: APPOINTMENT_SELECT,
+      orderBy: { at: "asc" },
+      take: 20,
+    }),
+    db.leadAppointment.findMany({
+      where: { leadId, status: { not: "PLANNED" } },
+      select: APPOINTMENT_SELECT,
+      orderBy: { at: "desc" },
+      take: 30,
+    }),
+  ]);
+  return [...planned, ...closed];
+}
+
+/**
+ * [VI] Số lịch đang hẹn của một lead. / [EN] How many planned appointments a lead has.
+ * @req Q
+ */
+export async function countPlanned(db: LeadsDb, leadId: string): Promise<number> {
+  return db.leadAppointment.count({ where: { leadId, status: "PLANNED" } });
+}
+
+/**
+ * [VI] Lịch đang hẹn của một người trước mốc `before` (gồm cả lịch đã qua giờ chưa đóng), sớm nhất trước.
+ * [EN] One person's planned appointments before `before` (overdue ones included), soonest first.
+ * @req Q
+ */
+export async function plannedFor(
+  db: LeadsDb,
+  assigneeId: string,
+  before: Date,
+  take: number,
+): Promise<AppointmentRow[]> {
+  return db.leadAppointment.findMany({
+    where: { assigneeId, status: "PLANNED", at: { lt: before } },
+    select: APPOINTMENT_SELECT,
+    orderBy: { at: "asc" },
+    take,
+  });
+}
+
+/**
+ * [VI] Đóng lịch đang hẹn (xong/hủy); trả 0 nếu lịch đã đóng trước đó.
+ * [EN] Closes a planned appointment (done/cancelled); 0 when it was already closed.
+ * @req Q
+ */
+export async function closeAppointmentRow(
+  db: LeadsDb,
+  id: string,
+  status: "DONE" | "CANCELLED",
+  at: Date,
+): Promise<number> {
+  const result = await db.leadAppointment.updateMany({
+    where: { id, status: "PLANNED" },
+    data: { status, closedAt: at },
+  });
+  return result.count;
+}
+
+/**
+ * [VI] Ghi lần liên hệ cuối của lead (lùi hạn xóa 12 tháng), trừ lead đã đăng ký.
+ * [EN] Records a lead's last contact (pushing the 12-month purge back), except for enrolled leads.
+ * @req Q, 8.1
+ */
+export async function touchLead(db: LeadsDb, id: string, at: Date): Promise<void> {
+  await db.lead.updateMany({
+    where: { id, status: { not: "ENROLLED" } },
+    data: { lastContactAt: at },
+  });
+}
+
+/**
+ * [VI] Lịch đang hẹn đã tới giờ mà chưa nhắc, sớm nhất trước. / [EN] Due planned appointments not yet reminded.
+ * @req Q
+ */
+export async function dueAppointments(
+  db: LeadsDb,
+  now: Date,
+  take: number,
+): Promise<AppointmentRow[]> {
+  return db.leadAppointment.findMany({
+    where: { status: "PLANNED", remindedAt: null, at: { lte: now } },
+    select: APPOINTMENT_SELECT,
+    orderBy: { at: "asc" },
+    take,
+  });
+}
+
+/**
+ * [VI] Giữ chỗ nhắc một lịch (chỉ một lần); trả false nếu lịch đã được nhắc hoặc đã đóng.
+ * [EN] Claims one reminder (once only); false when it was already reminded or closed.
+ * @req Q
+ */
+export async function claimReminder(db: LeadsDb, id: string, at: Date): Promise<boolean> {
+  const result = await db.leadAppointment.updateMany({
+    where: { id, status: "PLANNED", remindedAt: null },
+    data: { remindedAt: at },
+  });
+  return result.count === 1;
 }

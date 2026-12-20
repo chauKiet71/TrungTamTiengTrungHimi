@@ -13,6 +13,7 @@ import {
   LEAD_NEED_LABEL,
   LEAD_SOURCE_LABEL,
   LEAD_STATUS_LABEL,
+  leadAppointments,
   leadAssignees,
   leadDetail,
   leadsRuntime,
@@ -24,12 +25,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { LeadAppointments } from "@/components/leads/lead-appointments";
 import { LeadForm } from "@/components/leads/lead-form";
 import { LeadStatusForm } from "@/components/leads/lead-status-form";
 import {
   LEADS_DONE,
   LEADS_PAGE,
   leadDay,
+  nextHourSlot,
   leadHref,
   leadWhen,
   purgeText,
@@ -70,11 +73,12 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
   const session = await requireSession();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const deps = leadsRuntime();
-  const [result, assignees] = await Promise.all([
+  const [result, assignees, appointments] = await Promise.all([
     leadDetail(deps, session, id),
     leadAssignees(deps, session),
+    leadAppointments(deps, session, id),
   ]);
-  if (!result.ok || !assignees) notFound();
+  if (!result.ok || !assignees || !appointments) notFound();
   const { lead } = result;
   const done = LEADS_DONE[first(query.xong) ?? ""];
 
@@ -144,6 +148,27 @@ async function LeadScreen({ params, searchParams }: PageProps<"/quan-tri/tuyen-s
       </section>
 
       <ConsentCard lead={lead} />
+
+      {/* [VI] G2B-02: lịch gọi lại, test, học thử và nhắc đúng giờ. / [EN] G2B-02: callbacks, tests, trials, reminders. */}
+      <section
+        aria-labelledby="lead-appointments"
+        className="mt-6 rounded-card border border-line bg-surface p-5 shadow-card"
+      >
+        <h2 id="lead-appointments" className="font-heading text-xl">
+          Lịch hẹn
+        </h2>
+        <p className="mt-1 mb-4 text-sm text-muted">
+          Người được nhắc nhận thông báo trong tài khoản đúng giờ hẹn.
+        </p>
+        <LeadAppointments
+          leadId={lead.id}
+          items={appointments}
+          assignees={assignees}
+          selfId={session.user.id}
+          slot={nextHourSlot(new Date())}
+          canBook={lead.editable}
+        />
+      </section>
 
       {lead.studentId ? (
         <Link
