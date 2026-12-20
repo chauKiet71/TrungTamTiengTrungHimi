@@ -9,6 +9,7 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
+import type { ChineseLevel as CourseLevel } from "@ttt/db";
 import type { ClassData, ClassStatusId, LeftReasonId, SlotData } from "./rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
@@ -463,6 +464,54 @@ export function openClassesWithSeats(db: ClassesDb, exceptClassId: string | null
   });
 }
 
+/**
+ * [VI] G2B-03: lớp đang tuyển/đang học còn chỗ, chưa kết thúc, có khóa đúng trình độ, kèm lịch tuần (tối đa 20).
+ * [EN] G2B-03: open classes with seats, not yet over, whose course has the level, with weekly slots (at most 20).
+ */
+export function openClassesForLevel(db: ClassesDb, level: CourseLevel, today: Date) {
+  return db.class.findMany({
+    where: {
+      status: { in: ["RECRUITING", "ACTIVE"] },
+      enrolledCount: { lt: db.class.fields.maxStudents },
+      endsOn: { gte: today },
+      course: { level },
+    },
+    select: { ...MOVE_TARGET_SELECT, slots: { select: SLOT_SELECT, orderBy: SLOT_ORDER } },
+    orderBy: [{ status: "asc" }, { startsOn: "asc" }, { name: "asc" }],
+    take: 20,
+  });
+}
+
+/**
+ * [VI] Lớp nhận đăng ký (G2B-05): đang tuyển/đang học, chưa kết thúc, kể cả lớp đã đầy (để vào danh sách chờ).
+ * [EN] Classes taking enrolments (G2B-05): recruiting/active, not over, full ones included (for the waiting list).
+ * @req Q
+ */
+export function enrolmentClasses(db: ClassesDb, today: Date) {
+  return db.class.findMany({
+    where: { status: { in: ["RECRUITING", "ACTIVE"] }, endsOn: { gte: today } },
+    select: {
+      ...MOVE_TARGET_SELECT,
+      minStudents: true,
+      course: { select: { name: true, level: true } },
+      slots: { select: SLOT_SELECT, orderBy: SLOT_ORDER },
+    },
+    orderBy: [{ status: "asc" }, { startsOn: "asc" }, { name: "asc" }],
+    take: 80,
+  });
+}
+
+/**
+ * [VI] Sĩ số của nhiều lớp (G2B-05: báo danh sách chờ khi có chỗ). / [EN] Seats of several classes (G2B-05).
+ * @req Q
+ */
+export function classSeats(db: ClassesDb, ids: readonly string[]) {
+  return db.class.findMany({
+    where: { id: { in: [...ids] } },
+    select: { id: true, name: true, status: true, maxStudents: true, enrolledCount: true },
+  });
+}
+
 /** [VI] Một lớp để kiểm trước khi chuyển vào. / [EN] One class to check before moving in. */
 export function classForMove(db: ClassesDb, id: string) {
   return db.class.findUnique({ where: { id }, select: MOVE_TARGET_SELECT });
@@ -479,4 +528,101 @@ export function activeEnrollmentIn(db: ClassesDb, classId: string, studentId: st
 /** [VI] Số lớp HV đang học. / [EN] How many classes the student is active in. */
 export function activeEnrollmentCount(db: ClassesDb, studentId: string) {
   return db.enrollment.count({ where: { studentId, status: "ACTIVE" } });
+}
+
+// ───────────── G2-22: nhập Excel / Excel import ─────────────
+
+/**
+ * [VI] Lớp chưa hủy theo tên (không phân biệt hoa thường), lớp mới nhất trước. / [EN] A non-cancelled class by name.
+ * @req T
+ */
+export function classByName(db: ClassesDb, name: string) {
+  return db.class.findFirst({
+    where: { name: { equals: name, mode: "insensitive" }, status: { not: "CANCELLED" } },
+    select: { id: true, status: true, branchId: true },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/** [VI] Số lượt học (mọi trạng thái) của HV. / [EN] A student's enrollments, any status. */
+export function countEnrollmentsOfStudent(db: ClassesDb, studentId: string) {
+  return db.enrollment.count({ where: { studentId } });
+}
+
+/** [VI] Số lượt học (mọi trạng thái) của lớp. / [EN] A class's enrollments, any status. */
+export function countEnrollmentsOfClass(db: ClassesDb, classId: string) {
+  return db.enrollment.count({ where: { classId } });
+}
+
+/** [VI] Số lớp từng giao cho GV. / [EN] Classes ever assigned to a teacher. */
+export function countClassesOfTeacher(db: ClassesDb, teacherId: string) {
+  return db.classTeacher.count({ where: { teacherId } });
+}
+
+/** [VI] Số lớp dùng khóa. / [EN] Classes using a course. */
+export function countClassesOfCourse(db: ClassesDb, courseId: string) {
+  return db.class.count({ where: { courseId } });
+}
+
+/**
+ * [VI] Xóa lớp (phân công GV xóa trước; lịch tuần xóa theo). / [EN] Deletes a class (teacher rows first; slots cascade).
+ * @req T
+ */
+export async function deleteClass(db: ClassesDb, classId: string): Promise<void> {
+  await db.classTeacher.deleteMany({ where: { classId } });
+  await db.class.delete({ where: { id: classId } });
+}
+
+/** [VI] Xóa một lượt học. / [EN] Deletes one enrollment. */
+export async function deleteEnrollment(db: ClassesDb, id: string): Promise<void> {
+  await db.enrollment.delete({ where: { id } });
+}
+
+/**
+ * [VI] HV đang học (lượt ghi danh ACTIVE) của nhiều lớp (G3-05, G3-09). / [EN] Active enrollments of several classes.
+ * @req 4N, 5
+ */
+export function activeEnrollmentsOfClasses(db: ClassesDb, classIds: readonly string[]) {
+  if (classIds.length === 0) return Promise.resolve([]);
+  return db.enrollment.findMany({
+    where: { classId: { in: [...classIds] }, status: "ACTIVE" },
+    select: { classId: true, studentId: true },
+  });
+}
+
+/**
+ * [VI] GV đang phụ trách nhiều lớp (G3-05, G3-09). / [EN] Current teachers of several classes.
+ * @req 4N, 5
+ */
+export function currentTeachersOfClasses(db: ClassesDb, classIds: readonly string[]) {
+  if (classIds.length === 0) return Promise.resolve([]);
+  return db.classTeacher.findMany({
+    where: { classId: { in: [...classIds] }, unassignedAt: null },
+    select: { classId: true, teacherId: true },
+  });
+}
+
+/**
+ * [VI] Lớp còn đang chạy (đang tuyển hoặc đang học) trong các lớp cho trước. / [EN] The live (recruiting or active)
+ *      classes among the given ones.
+ * @req 4N, 5
+ */
+export function liveClassIds(db: ClassesDb, classIds: readonly string[]) {
+  if (classIds.length === 0) return Promise.resolve([]);
+  return db.class.findMany({
+    where: { id: { in: [...classIds] }, status: { in: ["RECRUITING", "ACTIVE"] } },
+    select: { id: true, name: true, status: true },
+  });
+}
+
+/**
+ * [VI] Mọi lớp còn chạy (đang tuyển, đang học) để đồng bộ nhóm chat (G3-09). / [EN] Every live (recruiting, active)
+ *      class, for class-group sync (G3-09).
+ * @req 5
+ */
+export function allLiveClasses(db: ClassesDb) {
+  return db.class.findMany({
+    where: { status: { in: ["RECRUITING", "ACTIVE"] } },
+    select: { id: true, name: true },
+  });
 }

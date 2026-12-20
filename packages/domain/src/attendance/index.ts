@@ -40,6 +40,7 @@ export {
   confirmationQueue,
   confirmSessions,
   confirmedSessionsBetween,
+  hasAttendanceInClass,
   myAttendance,
   saveAttendance,
   sessionAttendanceSummary,

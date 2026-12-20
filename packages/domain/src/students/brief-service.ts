@@ -37,6 +37,18 @@ export async function studentBriefs(
 }
 
 /**
+ * [VI] Họ tên phụ huynh đầu tiên của HV, null khi không có (G2B-07: hóa đơn ghi người mua là phụ huynh).
+ * [EN] The student's first guardian name, null when none (G2B-07: invoices made out to the guardian).
+ * @req U
+ */
+export async function firstGuardianName(
+  db: repo.StudentsDb,
+  studentId: string,
+): Promise<string | null> {
+  return (await repo.findFirstGuardian(db, studentId))?.fullName ?? null;
+}
+
+/**
  * [VI] Tìm HV theo tên (không dấu) hoặc mã, tối đa `take` người. Dưới 2 ký tự thì không tìm.
  * [EN] Finds students by name (accent-free) or code, at most `take`. Fewer than 2 characters finds nothing.
  * @req 3D
@@ -57,4 +69,22 @@ export async function searchStudentBriefs(
  */
 export async function studentIdOfUser(db: repo.StudentsDb, userId: string): Promise<string | null> {
   return (await repo.findStudentByUser(db, userId))?.id ?? null;
+}
+
+/**
+ * [VI] Ngày sinh của HV theo mã tài khoản (G3-05): GV không kết bạn, chat 1-1 với HV dưới ngưỡng tuổi. Tài khoản không
+ *      phải HV thì không có trong Map.
+ * [EN] Students' birth dates by account id (G3-05): teachers may not befriend or chat 1-1 with students under the age
+ *      threshold. Accounts that are not students are absent from the map.
+ * @req 4N
+ */
+export async function birthDatesOfUsers(
+  db: repo.StudentsDb,
+  userIds: readonly string[],
+): Promise<Map<string, Date>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await repo.findBirthDatesByUsers(db, [...new Set(userIds)]);
+  return new Map(
+    rows.flatMap((row) => (row.userId ? [[row.userId, row.dateOfBirth] as const] : [])),
+  );
 }

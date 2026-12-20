@@ -9,6 +9,8 @@
  *      are sent to the "Classes" page. G2-06: students see their own attendance rate per class (present, late, absent
  *      counts and the 5 latest sessions).
  * [VI] G2-08: mỗi lớp có lối vào "Tài liệu của lớp". / [EN] G2-08: each class links to its materials.
+ * [VI] G6-01: mỗi lớp có lối vào bảng điểm (GV) hoặc điểm của mình (HV). / [EN] G6-01: each class links to its
+ *      gradebook (teachers) or the student's own grades.
  * @req 3D, 3F, 3H, 7, 10
  */
 import { attendanceRuntime, myAttendance, type ClassAttendance } from "@ttt/domain/attendance";
@@ -18,6 +20,7 @@ import { formatCalendarDate, isAdminRole } from "@ttt/shared";
 import {
   ArrowLeft,
   ChevronRight,
+  ClipboardList,
   FolderOpen,
   MapPin,
   School,
@@ -31,6 +34,7 @@ import { Suspense } from "react";
 import { ClassStatusBadge, ScheduleLine } from "@/components/class/class-bits";
 import { breakdownLine, MARK_LOOK, rateText, rateTone } from "@/lib/attendance-messages";
 import { CLASS_MODE, CLASSES_PAGE } from "@/lib/class-messages";
+import { GRADES_PAGE, gradebookHref } from "@/lib/grade-messages";
 import { classMaterialsHref } from "@/lib/material-messages";
 import { sessionHref, shortWhen, TIMETABLE_PAGE } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
@@ -188,6 +192,14 @@ function MyClassCard({
         <span className="flex-1">
           {isTeacher ? "Tài liệu của lớp, tải lên" : "Tài liệu của lớp"}
         </span>
+        <ChevronRight className="size-4 shrink-0" aria-hidden />
+      </Link>
+      <Link
+        href={isTeacher ? gradebookHref(row.id) : GRADES_PAGE}
+        className="flex min-h-11 items-center gap-2 border-t border-line pt-3 text-[15px] font-semibold text-brand hover:underline"
+      >
+        <ClipboardList className="size-5 shrink-0" aria-hidden />
+        <span className="flex-1">{isTeacher ? "Bảng điểm, nhập điểm" : "Điểm và nhận xét"}</span>
         <ChevronRight className="size-4 shrink-0" aria-hidden />
       </Link>
     </li>

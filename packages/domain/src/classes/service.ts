@@ -1205,7 +1205,11 @@ export async function myClasses(deps: ClassesDeps, session: SessionView): Promis
     OPEN_STATUSES.includes(row.status),
   );
   rows.sort((a, b) => a.startsOn.getTime() - b.startsOn.getTime());
-  return toRows(deps.db, rows);
+  const built = await toRows(deps.db, rows);
+  // [VI] G2-11: tên GV là hồ sơ công khai; ma trận "teacher.viewPublicProfile" cần học/dạy chung lớp, ở đây luôn đúng.
+  // [EN] G2-11: the teacher name is the public profile; "teacher.viewPublicProfile" needs a shared class, true here.
+  if (allows(deps, session, "teacher.viewPublicProfile", { sharesClass: true })) return built;
+  return built.map((row) => ({ ...row, teacher: null }));
 }
 
 /**

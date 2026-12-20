@@ -68,7 +68,12 @@ export {
   type FileLinkResult,
   type RemoveQualificationResult,
 } from "./documents-service";
-export { setPayRate, type SetPayRateResult } from "./pay-service";
+export {
+  payRateHistory,
+  setPayRate,
+  type PayRateEntry,
+  type SetPayRateResult,
+} from "./pay-service";
 export {
   activeTeacherBriefs,
   teacherBriefs,
@@ -89,3 +94,15 @@ export function teachersRuntime(): TeachersDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), files: getFileStore(), now: () => new Date() };
 }
+
+// [VI] Nhập dữ liệu giáo viên từ file Excel (G2-22). / [EN] Teacher import helpers (G2-22).
+export {
+  deleteImportedTeacher,
+  findTeacherByContact,
+  insertImportedTeacher,
+  parseTeacherImport,
+  restoreImportedTeacher,
+  updateImportedTeacher,
+  type TeacherFieldsSnapshot,
+  type TeacherImportInput,
+} from "./import-service";

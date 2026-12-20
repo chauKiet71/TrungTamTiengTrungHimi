@@ -64,3 +64,33 @@ export async function setPayRate(
   });
   return { ok: true, replaced };
 }
+
+/** [VI] Một mức lương trong lịch sử. / [EN] One pay rate in history. */
+export interface PayRateEntry {
+  unit: "HOUR" | "SESSION";
+  amountVnd: number;
+  effectiveFrom: Date;
+}
+
+/**
+ * [VI] Lịch sử mức lương (áp dụng tới ngày `until`) của nhiều GV, mới trước, cho module payroll (G6-02) tính lương. Hàm
+ *      nhận DB và không kiểm quyền: chỉ payroll gọi, sau khi đã kiểm `payroll.view`/`payroll.manage`.
+ * [EN] Pay rate history (effective up to `until`) of several teachers, newest first, for payroll (G6-02). Takes the DB
+ *      and checks no rights: only payroll calls it, after checking `payroll.view`/`payroll.manage`.
+ * @req 3J
+ */
+export async function payRateHistory(
+  db: repo.TeachersDb,
+  teacherIds: readonly string[],
+  until: Date,
+): Promise<Map<string, PayRateEntry[]>> {
+  const out = new Map<string, PayRateEntry[]>();
+  if (teacherIds.length === 0) return out;
+  const rows = await repo.listPayRatesFor(db, [...new Set(teacherIds)], until);
+  for (const row of rows) {
+    const list = out.get(row.teacherId) ?? [];
+    list.push({ unit: row.unit, amountVnd: row.amountVnd, effectiveFrom: row.effectiveFrom });
+    out.set(row.teacherId, list);
+  }
+  return out;
+}

@@ -389,7 +389,11 @@ export async function balanceLedger(
   let studentId: string | null = null;
   if (isAdmin && input.studentId) studentId = input.studentId;
   else if (session.user.roles.includes("STUDENT")) {
-    studentId = await studentIdOfUser(deps.db, session.user.id);
+    // [VI] G2-11: số dư do chuyển lớp, bảo lưu sinh ra; ma trận "academic.view" cho HV xem của mình.
+    // [EN] G2-11: the balance comes from transfers and reservations; "academic.view" lets a student see their own.
+    const own = await studentIdOfUser(deps.db, session.user.id);
+    if (own && can(actor, "academic.view", { ownerUserId: session.user.id }).allowed)
+      studentId = own;
   }
   if (!studentId) return { ok: false, reason: "forbidden" };
   const [balanceVnd, rows] = await Promise.all([

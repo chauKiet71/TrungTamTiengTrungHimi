@@ -73,6 +73,23 @@ export {
   type TeacherHistoryEntry,
 } from "./service";
 export { studentClassDirectory, teacherClassDirectory } from "./directory-service";
+// [VI] G3-05/G3-09: thành viên lớp theo tài khoản cho kết bạn và nhóm chat. / [EN] Account-based membership for friendships and chat.
+export {
+  allLiveClassRefs,
+  classMemberRefs,
+  liveClassesOfUser,
+  type ClassMemberRef,
+  type LiveClassRef,
+} from "./membership-service";
+// [VI] G2B-03: gợi ý lớp theo trình độ cho test xếp lớp. / [EN] G2B-03: level-based class suggestions.
+export {
+  classesForLevel,
+  classSeatsOf,
+  enrolmentClassChoices,
+  type ClassSeatFacts,
+  type EnrolmentClassChoice,
+  type LevelClassSuggestion,
+} from "./placement-service";
 export {
   activeClassCount,
   announceReservation,
@@ -129,3 +146,16 @@ export function classesRuntime(): ClassesDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), now: () => new Date() };
 }
+
+// [VI] Nhập lớp và lượt ghi danh từ file Excel (G2-22). / [EN] Class and enrollment import helpers (G2-22).
+export {
+  classByName,
+  courseClassCount,
+  deleteImportedClass,
+  deleteImportedEnrollment,
+  enrollmentRef,
+  importEnrollment,
+  studentEnrollmentCount,
+  teacherClassCount,
+  type ImportEnrollResult,
+} from "./import-service";

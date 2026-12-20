@@ -75,6 +75,8 @@ export {
   approvalQueue,
   billEnrollment,
   billOpenedClass,
+  dropUnpaidCharge,
+  insertOpeningDebt,
   chargeDetail,
   debtList,
   decideApproval,

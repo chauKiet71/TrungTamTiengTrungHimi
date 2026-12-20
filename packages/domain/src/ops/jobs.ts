@@ -88,6 +88,40 @@ export const JOBS = {
     schedule: { kind: "daily", at: "03:40" },
     lateAfterMinutes: 26 * 60,
   },
+  // [VI] G2-22: dọn lô nhập Excel hằng ngày (lô chỉ xem trước quá 1 ngày, file gốc quá 30 ngày, giá trị cũ quá 7 ngày).
+  // [EN] G2-22: the daily import cleanup (preview-only batches after 1 day, originals after 30 days, old values after 7).
+  "imports-sweep": {
+    label: "Dọn lô nhập Excel",
+    schedule: { kind: "daily", at: "03:50" },
+    lateAfterMinutes: 26 * 60,
+  },
+  // [VI] G2B-01: xóa lead chưa đăng ký quá 12 tháng kể từ lần liên hệ cuối (mục 8.1).
+  // [EN] G2B-01: deletes non-enrolled leads 12 months after their last contact (section 8.1).
+  "leads-sweep": {
+    label: "Xóa lead quá hạn lưu",
+    schedule: { kind: "daily", at: "04:00" },
+    lateAfterMinutes: 26 * 60,
+  },
+  // [VI] G2B-02: nhắc lịch hẹn tuyển sinh mỗi phút để đúng giờ hẹn. 30 phút không chạy được thì ô tình trạng đỏ.
+  // [EN] G2B-02: enrolment appointment reminders every minute to hit the set time. 30 minutes without a successful run
+  //      turns the health tile red.
+  "lead-reminders": {
+    label: "Nhắc lịch hẹn tuyển sinh",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
+  // [VI] G3-09: tạo bù nhóm chat cho lớp còn chạy chưa có nhóm, khóa nhóm của lớp đã kết thúc (lưới an toàn cho sự kiện).
+  // [EN] G3-09: creates missing class chat groups and locks groups of ended classes (a safety net for events).
+  "chat-sync": {
+    label: "Đồng bộ nhóm chat lớp",
+    schedule: { kind: "daily", at: "04:10" },
+    lateAfterMinutes: 26 * 60,
+  },
+  "invoice-issue": {
+    label: "Phát hành hóa đơn điện tử",
+    schedule: { kind: "interval", minutes: 1 },
+    lateAfterMinutes: 30,
+  },
 } as const satisfies Record<string, JobDefinition>;
 
 /** [VI] Tên một tác vụ. / [EN] A job name. */

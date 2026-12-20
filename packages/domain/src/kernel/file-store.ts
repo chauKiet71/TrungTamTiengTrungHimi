@@ -25,10 +25,12 @@ export interface FileStore {
   /** [VI] Xóa một file (dọn khi ghi DB thất bại). / [EN] Deletes one file (cleanup when the DB write fails). */
   delete(key: string): Promise<void>;
   /**
-   * [VI] Đọc nội dung file (worker quét ảnh/file, G5-01); không có thì null. Đọc quá `maxBytes` thì báo lỗi.
-   * [EN] Reads a file's bytes (the worker's scanner, G5-01); null when missing. Fails past `maxBytes`.
+   * [VI] Đọc nội dung một file ở máy chủ (G2-22 đọc lại file Excel đã tải lên, worker quét ảnh/file G5-01); không có thì
+   *      null. Có `maxBytes` thì đọc quá giới hạn sẽ báo lỗi.
+   * [EN] Reads a file on the server (G2-22 re-reads an uploaded Excel file, the G5-01 scanner); null when missing. With
+   *      `maxBytes`, reading past the limit fails.
    */
-  get(key: string, maxBytes: number): Promise<Uint8Array | null>;
+  get(key: string, maxBytes?: number): Promise<Uint8Array | null>;
   /** [VI] Link tạm để xem file. / [EN] Temporary link for viewing the file. */
   signedUrl(key: string, options: { downloadName: string }): Promise<string>;
 }
@@ -64,7 +66,7 @@ export function createS3FileStore(config: S3Config): FileStore {
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
-    async get(key, maxBytes) {
+    async get(key, maxBytes = Number.POSITIVE_INFINITY) {
       try {
         const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
         if ((out.ContentLength ?? 0) > maxBytes) {
@@ -115,7 +117,7 @@ export function createMemoryFileStore(): MemoryFileStore {
       objects.delete(key);
       return Promise.resolve();
     },
-    get(key, maxBytes) {
+    get(key, maxBytes = Number.POSITIVE_INFINITY) {
       const body = objects.get(key)?.body ?? null;
       if (body && body.byteLength > maxBytes) {
         return Promise.reject(new Error("[files] file quá lớn / file too large"));

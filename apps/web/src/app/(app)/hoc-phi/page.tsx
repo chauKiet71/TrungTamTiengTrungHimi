@@ -17,13 +17,16 @@ import {
   tuitionRuntime,
   type ChargeView,
 } from "@ttt/domain/tuition";
+import { invoicingRuntime, myInvoices } from "@ttt/domain/invoicing";
 import { Badge, buttonClass, cx } from "@ttt/ui";
-import { CalendarClock, CircleCheck, QrCode, ReceiptText, Wallet } from "lucide-react";
+import { CalendarClock, CircleCheck, FileText, QrCode, ReceiptText, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BalanceLedger } from "@/components/academic/balance-ledger";
+import { BuyerForm } from "@/components/invoicing/invoice-forms";
+import { invoiceHref, invoiceXmlHref } from "@/lib/invoice-messages";
 import { transferHref } from "@/lib/payment-messages";
 import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
@@ -69,9 +72,10 @@ async function MyTuitionScreen() {
   const deps = tuitionRuntime();
   const result = await myTuition(deps, session);
   if (!result.ok) notFound();
-  const [options, ledger] = await Promise.all([
+  const [options, ledger, invoices] = await Promise.all([
     paymentOptions(deps),
     balanceLedger(deps, session, {}),
+    myInvoices(invoicingRuntime(), session),
   ]);
   const canTransfer = options.bank !== null;
   const refunds = ledger.ok ? await studentRefunds(deps.db, ledger.view.studentId) : [];
@@ -190,6 +194,68 @@ async function MyTuitionScreen() {
           </ul>
         )}
       </section>
+
+      {invoices ? (
+        <section id="hoa-don" aria-labelledby="invoices-title" className="mt-8">
+          <h2 id="invoices-title" className="font-heading text-xl">
+            Hóa đơn điện tử
+          </h2>
+          {invoices.issued.length === 0 ? (
+            <p className="mt-2 text-muted">
+              {invoices.pending > 0
+                ? `Có ${String(invoices.pending)} hóa đơn đang chờ phát hành.`
+                : "Chưa có hóa đơn nào. Mỗi lần đóng học phí sẽ có một hóa đơn."}
+            </p>
+          ) : (
+            <>
+              {invoices.pending > 0 ? (
+                <p className="mt-2 text-sm text-muted">
+                  Còn {invoices.pending} hóa đơn đang chờ phát hành.
+                </p>
+              ) : null}
+              <ul className="mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
+                {invoices.issued.map((invoice) => (
+                  <li
+                    key={invoice.id}
+                    className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-3 sm:px-5"
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
+                      <FileText className="size-5" aria-hidden />
+                    </span>
+                    <Link href={invoiceHref(invoice.id)} className="min-w-0 flex-1 hover:underline">
+                      <span className="block font-semibold break-words">{invoice.description}</span>
+                      <span className="block text-sm text-muted">
+                        Số {invoice.providerNumber}
+                        {invoice.issuedAt ? ` · ${dayText(vnDay(invoice.issuedAt))}` : ""}
+                      </span>
+                    </Link>
+                    <span className="font-semibold tabular-nums">
+                      {invoice.kind === "ADJUSTMENT" ? "−" : ""}
+                      {formatVnd(invoice.amountVnd)}
+                    </span>
+                    <a
+                      href={invoiceXmlHref(invoice.id)}
+                      download
+                      className={buttonClass({ variant: "ghost", size: "sm" })}
+                    >
+                      Tải XML
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <details className="mt-4 rounded-card border border-line bg-surface p-4 shadow-card sm:p-5">
+            <summary className="cursor-pointer font-semibold">Thông tin xuất hóa đơn</summary>
+            <p className="mt-2 text-sm text-muted">
+              Chọn người đứng tên hóa đơn: bạn, phụ huynh, hoặc công ty trả học phí cho bạn.
+            </p>
+            <div className="mt-4">
+              <BuyerForm values={invoices.buyer} hasGuardian={invoices.hasGuardian} />
+            </div>
+          </details>
+        </section>
+      ) : null}
     </div>
   );
 }

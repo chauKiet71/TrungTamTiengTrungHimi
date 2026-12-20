@@ -215,6 +215,8 @@ export const RULES = {
     },
   },
   "friendship.revokeOthers": { enforcedBy: "G3-05", roles: { OWNER: { audit: true } } },
+  // [VI] Ngưỡng tuổi GV ↔ HV (mặc định 16), chỉ Chủ TT đổi (4N). / [EN] Teacher ↔ minor age threshold, owner only (4N).
+  "friendshipSettings.update": { enforcedBy: "G3-05", roles: { OWNER: { audit: true } } },
   "chat.direct": {
     enforcedBy: "G3-06",
     roles: {
@@ -225,6 +227,11 @@ export const RULES = {
   "centerInbox.send": { enforcedBy: "G3-06", roles: { TEACHER: ALWAYS, STUDENT: ALWAYS } },
   "centerInbox.reply": { enforcedBy: "G3-06", roles: ADMINS },
   "chat.readOthers": { enforcedBy: "G3-12", roles: { OWNER: { audit: true } } },
+  // [VI] Tạm khóa / mở khóa chat của người vi phạm (mục 6.5, G3-12). / [EN] Suspend / lift someone's chat (6.5).
+  "chat.suspend": {
+    enforcedBy: "G3-12",
+    roles: { OWNER: { audit: true, requireReason: true } },
+  },
   "message.recallOwn": {
     enforcedBy: "G3-10",
     roles: { OWNER: OWN, STAFF: OWN, TEACHER: OWN, STUDENT: OWN },

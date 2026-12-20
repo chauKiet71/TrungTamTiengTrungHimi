@@ -44,7 +44,7 @@ describe("lịch thử lại / retry schedule", () => {
     expect(eventIdOfJob(null, undefined)).toBeNull();
   });
 
-  it("registry lists every consumer with unique names (G2-07, G2-13, G2-19, G2-20, G5-04)", () => {
+  it("registry lists the tuition and notification consumers with unique names (G2-07, G2-13, G2-19, G2B-05, G2B-07, G3-09, G5-04)", () => {
     expect(CONSUMERS.map((consumer) => consumer.name)).toEqual([
       "tuition.createCharge",
       "tuition.billOpenedClass",
@@ -55,6 +55,21 @@ describe("lịch thử lại / retry schedule", () => {
       "notifications.holidayAdded",
       "academic.recheckMakeups",
       "academic.reviewMovedMakeups",
+      "leads.waitlistSeatFreed",
+      "leads.waitlistSeatFreedByTransfer",
+      "leads.waitlistSeatFreedByReservation",
+      "invoicing.draftForPayment",
+      "invoicing.adjustmentForRefund",
+      "chat.groupOnClassCreated",
+      "chat.groupOnClassEnded",
+      "chat.groupOnClassCancelled",
+      "chat.groupOnTeacherAssigned",
+      "chat.groupOnTeacherUnassigned",
+      "chat.groupOnEnrollmentAdded",
+      "chat.groupOnEnrollmentRemoved",
+      "chat.groupOnEnrollmentTransferred",
+      "chat.groupOnEnrollmentResumed",
+      "moderation.recordFlag",
       "scans.scanProfilePhoto",
     ]);
     expect(() => consumerRoutes(CONSUMERS)).not.toThrow();

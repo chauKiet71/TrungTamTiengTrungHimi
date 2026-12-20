@@ -41,6 +41,8 @@ import {
   type LeaveReasonKey,
   type OpenBlockerKey,
 } from "@/lib/class-messages";
+import { waitlistStudentAction } from "@/lib/lead-actions";
+import { noticeForWaitlist, type WaitlistFailureKey } from "@/lib/lead-messages";
 import { STUDENT_STATUS } from "@/lib/student-messages";
 import { useKeptSubmit } from "@/components/kept-form";
 import { AcceptClashesButton, ClashList } from "@/components/schedule/clash-list";
@@ -386,24 +388,41 @@ export function AddStudentsButton({ classId, seatsLeft }: { classId: string; sea
         description={
           seatsLeft > 0
             ? `Còn ${String(seatsLeft)} chỗ. Chỉ thêm được HV đang học và đã có tài khoản.`
-            : "Lớp đã đủ sĩ số tối đa. Tăng sĩ số tối đa trong “Sửa lớp” để nhận thêm."
+            : "Lớp đã đủ sĩ số tối đa. Đưa HV vào danh sách chờ (bạn được báo khi có chỗ) hoặc tăng sĩ số tối đa trong “Sửa lớp”."
         }
         wide
       >
-        {open ? <AddStudentsPanel classId={classId} onDone={() => setOpen(false)} /> : null}
+        {open ? (
+          <AddStudentsPanel
+            classId={classId}
+            full={seatsLeft === 0}
+            onDone={() => setOpen(false)}
+          />
+        ) : null}
       </Dialog>
     </>
   );
 }
 
 /** [VI] Nội dung hộp thêm HV. / [EN] The add-students dialog body. */
-function AddStudentsPanel({ classId, onDone }: { classId: string; onDone: () => void }) {
+function AddStudentsPanel({
+  classId,
+  full,
+  onDone,
+}: {
+  classId: string;
+  /** [VI] Lớp đã đầy: nút "Thêm" thành "Vào danh sách chờ" (G2B-05). / [EN] Full class: waitlist instead. */
+  full: boolean;
+  onDone: () => void;
+}) {
   const [text, setText] = useState("");
   const [results, setResults] = useState<CandidateResult[] | null>(null);
   const [searching, startSearch] = useTransition();
   const [adding, setAdding] = useState<string | null>(null);
   const [added, setAdded] = useState<string[]>([]);
   const [failure, setFailure] = useState<ClassFailure | undefined>();
+  const [waited, setWaited] = useState<string[]>([]);
+  const [waitFailure, setWaitFailure] = useState<WaitlistFailureKey | undefined>();
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
 
@@ -428,11 +447,21 @@ function AddStudentsPanel({ classId, onDone }: { classId: string; onDone: () => 
   const add = async (studentId: string) => {
     setAdding(studentId);
     setFailure(undefined);
+    setWaitFailure(undefined);
+    if (full) {
+      // [VI] G2B-05: lớp đầy thì đưa vào danh sách chờ. / [EN] G2B-05: a full class waitlists instead.
+      const waiting = await waitlistStudentAction({ classId, studentId });
+      setAdding(null);
+      if (waiting.ok) setWaited((current) => [...current, studentId]);
+      else setWaitFailure(waiting.failure);
+      return;
+    }
     const result = await addStudentAction({ classId, studentId });
     setAdding(null);
     if (result.ok) setAdded((current) => [...current, studentId]);
     else setFailure(result.failure);
   };
+  const waitNotice = waitFailure ? noticeForWaitlist(waitFailure) : undefined;
 
   return (
     <div className="space-y-4">
@@ -457,6 +486,7 @@ function AddStudentsPanel({ classId, onDone }: { classId: string; onDone: () => 
         />
       </div>
       <FailureNotice failure={failure} />
+      {waitNotice ? <NoticeBox tone={waitNotice.tone} title={waitNotice.title} live /> : null}
       <div aria-live="polite" className="min-h-24">
         {query.length < 2 ? (
           <p className="px-1 text-sm text-muted">Gõ ít nhất 2 ký tự để tìm.</p>
@@ -488,6 +518,11 @@ function AddStudentsPanel({ classId, onDone }: { classId: string; onDone: () => 
                       <CircleCheck className="size-4" aria-hidden />
                       Trong lớp
                     </span>
+                  ) : waited.includes(student.id) ? (
+                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-muted">
+                      <CircleCheck className="size-4" aria-hidden />
+                      Đang chờ
+                    </span>
                   ) : (
                     <Button
                       type="button"
@@ -497,9 +532,13 @@ function AddStudentsPanel({ classId, onDone }: { classId: string; onDone: () => 
                       disabled={blocked || (adding !== null && adding !== student.id)}
                       loading={adding === student.id}
                       onClick={() => void add(student.id)}
-                      aria-label={`Thêm ${student.fullName} vào lớp`}
+                      aria-label={
+                        full
+                          ? `Đưa ${student.fullName} vào danh sách chờ`
+                          : `Thêm ${student.fullName} vào lớp`
+                      }
                     >
-                      Thêm
+                      {full ? "Chờ" : "Thêm"}
                     </Button>
                   )}
                 </li>

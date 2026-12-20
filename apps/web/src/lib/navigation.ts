@@ -22,8 +22,12 @@ import {
   CalendarHeart,
   CalendarOff,
   CalendarPlus,
+  ChartColumn,
   ClipboardCheck,
+  ClipboardList,
+  FileSpreadsheet,
   FileSignature,
+  FileText,
   GraduationCap,
   History,
   Home,
@@ -39,9 +43,13 @@ import {
   ShieldCheck,
   Sun,
   UserPlus,
+  Megaphone,
   UserRound,
   Users,
   Wallet,
+  MessageCircle,
+  ShieldAlert,
+  UsersRound,
 } from "lucide-react";
 
 /** [VI] Một mục menu. / [EN] One menu item. */
@@ -74,17 +82,22 @@ const ADMIN_NAV: readonly NavItem[] = [
   { href: "/lich-hoc", label: "Lịch học", icon: CalendarDays },
   { href: "/quan-tri/hoc-vien", label: "Học viên", icon: GraduationCap },
   { href: "/quan-tri/hoc-phi", label: "Học phí", icon: Wallet },
+  // [VI] G2B-01: "Tuyển sinh" (lead đang tư vấn); trên điện thoại nằm trong "Thêm".
+  // [EN] G2B-01: "Enrolment" (leads being counselled); on phones it sits under "More".
+  { href: "/quan-tri/tuyen-sinh", label: "Tuyển sinh", icon: Megaphone },
   { href: "/quan-tri/giao-vien", label: "Giáo viên", icon: Presentation },
   { href: "/quan-tri/tai-khoan", label: "Tài khoản", icon: Users },
   ME,
 ];
 
-// [VI] Chủ TT có thêm "Hệ thống" (G1-15, chỉ Chủ TT xem). 7 mục: trên điện thoại "Giáo viên", "Tài khoản" và "Hệ thống"
+// [VI] Chủ TT có thêm "Lương" (G6-02) và "Hệ thống" (G1-15, chỉ Chủ TT xem). Trên điện thoại các mục cuối
 //      vào "Thêm".
-// [EN] Owners also get "System" (G1-15, owner only). 7 items: on phones "Teachers", "Accounts" and "System" go under
+// [EN] Owners also get "Pay" (G6-02) and "System" (G1-15, owner only). On phones the last items go under
 //      "More".
 const OWNER_NAV: readonly NavItem[] = [
   ...ADMIN_NAV.slice(0, -1),
+  // [VI] G6-02: "Lương" giáo viên theo tháng (chốt, mở lại). / [EN] G6-02: monthly teacher "Pay" (close, reopen).
+  { href: "/quan-tri/luong", label: "Lương", icon: Banknote },
   { href: "/quan-tri/he-thong", label: "Hệ thống", icon: Activity },
   ME,
 ];
@@ -251,6 +264,33 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
               "hoc vu chuyen lop bao luu quay lai nghi hoc hoan phi hoan tien so du phieu hoan",
           },
           {
+            // [VI] G2-22: nhập dữ liệu cũ từ Excel. / [EN] G2-22: importing legacy data from Excel.
+            id: "action:imports",
+            label: "Nhập dữ liệu từ Excel",
+            group: "Thao tác",
+            icon: FileSpreadsheet,
+            href: "/quan-tri/nhap-du-lieu",
+            keywords:
+              "nhap du lieu excel xlsx file mau hoc vien giao vien khoa hoc lop ghi danh cong no dau ky lead",
+          },
+          {
+            // [VI] G2B-01: ghi người vừa hỏi khóa học. / [EN] G2B-01: record someone who just asked about a course.
+            id: "action:new-lead",
+            label: "Thêm lead tuyển sinh",
+            group: "Thao tác",
+            icon: Megaphone,
+            href: "/quan-tri/tuyen-sinh/moi",
+            keywords: "them lead tuyen sinh tu van khach hoi khoa hoc hoc thu dang ky moi",
+          },
+          {
+            id: "action:enrolment-report",
+            label: "Báo cáo tuyển sinh",
+            group: "Thao tác",
+            icon: ChartColumn,
+            href: "/quan-tri/tuyen-sinh/bao-cao",
+            keywords: "bao cao tuyen sinh ty le chuyen doi nguon lead ly do khong dang ky thong ke",
+          },
+          {
             id: "action:academic-policy",
             label: "Quy định học vụ",
             group: "Thao tác",
@@ -275,6 +315,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             href: "/quan-tri/hoc-phi/giao-dich",
             keywords:
               "giao dich ngan hang chua khop can xu ly chuyen khoan thua hoan tien sepay sao ke",
+          },
+          {
+            // [VI] G2B-07: hóa đơn điện tử (nháp, lỗi, đã phát hành). / [EN] G2B-07: e-invoices.
+            id: "action:invoices",
+            label: "Hóa đơn điện tử",
+            group: "Thao tác",
+            icon: FileText,
+            href: "/quan-tri/hoa-don",
+            keywords: "hoa don dien tu xuat hoa don vat phat hanh lai loi misa viettel vnpt",
           },
           {
             id: "action:reminder-history",
@@ -314,6 +363,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             href: "/quan-tri/hoc-phi/cai-dat",
             keywords: "cai dat hoc phi bang gia tai khoan ngan hang nhac han chia dot giam gia",
           },
+          {
+            id: "action:invoice-settings",
+            label: "Cài đặt hóa đơn điện tử",
+            group: "Thao tác",
+            icon: Settings,
+            href: "/quan-tri/hoa-don/cai-dat",
+            keywords:
+              "cai dat hoa don dien tu nha cung cap ma so thue ky hieu thue suat tu phat hanh",
+          },
         ]
       : []),
     // [VI] G2-08: HV mở tài liệu qua lệnh này (menu HV đã đủ 5 nút). / [EN] G2-08: students open materials from here.
@@ -339,6 +397,79 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: Bell,
             href: "/thong-bao",
             keywords: "thong bao chuong nhac hoc phi tin moi da doc",
+          },
+        ]
+      : []),
+    // [VI] G3-14: mọi vai trò mở Tin nhắn (nút ở thanh trên). / [EN] G3-14: every role opens Messages (top-bar button).
+    ...(roles.length > 0
+      ? [
+          {
+            id: "action:messages",
+            label: "Tin nhắn",
+            group: "Đi tới",
+            icon: MessageCircle,
+            href: "/tin-nhan",
+            keywords: "tin nhan chat nhom lop hop thu trung tam nhan tin",
+          },
+        ]
+      : []),
+    // [VI] G3-14: GV/HV có trang Bạn bè. / [EN] G3-14: teachers/students have a Friends page.
+    ...(roles.length > 0 && !roles.some(isAdminRole)
+      ? [
+          {
+            id: "action:friends",
+            label: "Bạn bè",
+            group: "Đi tới",
+            icon: UsersRound,
+            href: "/ban-be",
+            keywords: "ban be ket ban loi moi chan nguoi cung lop",
+          },
+        ]
+      : []),
+    // [VI] G6-01: GV chấm điểm, HV xem điểm của mình. / [EN] G6-01: teachers grade, students see their own grades.
+    ...(roles.length > 0 && !roles.some(isAdminRole)
+      ? [
+          {
+            id: "action:grades",
+            label: roles.includes("TEACHER") ? "Chấm điểm" : "Điểm của tôi",
+            group: "Đi tới",
+            icon: ClipboardList,
+            href: "/diem",
+            keywords: "diem so nhan xet bai kiem tra thi thu hsk giua ky cuoi ky bang diem",
+          },
+        ]
+      : []),
+    // [VI] G6-02: GV xem lương theo tháng của mình. / [EN] G6-02: teachers see their own monthly pay.
+    ...(roles.includes("TEACHER")
+      ? [
+          {
+            id: "action:my-pay",
+            label: "Lương của tôi",
+            group: "Đi tới",
+            icon: Banknote,
+            href: "/tai-khoan/luong",
+            keywords: "luong thu nhap buoi day da xac nhan chot luong thang",
+          },
+        ]
+      : []),
+    // [VI] G3-14: Chủ TT giám sát chat và quan hệ bạn bè. / [EN] G3-14: the owner oversees chats and friendships.
+    ...(roles.includes("OWNER")
+      ? [
+          {
+            id: "action:chat-oversight",
+            label: "Giám sát chat",
+            group: "Thao tác",
+            icon: ShieldAlert,
+            href: "/quan-tri/giam-sat-chat",
+            keywords: "giam sat chat tin bi gan co vi pham khoa chat thu hoi ban goc",
+          },
+          {
+            id: "action:friendship-admin",
+            label: "Quan hệ bạn bè",
+            group: "Thao tác",
+            icon: UsersRound,
+            href: "/quan-tri/ban-be",
+            keywords: "quan he ban be huy ket ban nguong tuoi gv hv nho tuoi",
           },
         ]
       : []),

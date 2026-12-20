@@ -110,6 +110,8 @@ export interface HealthInput {
   recentErrorGroups: number;
   /** [VI] Dead-letter chưa xử lý (G2-04). / [EN] Unresolved dead-letters (G2-04). */
   deadLetters: { unresolved: number; oldestFailedAt: Date | null };
+  /** [VI] Hóa đơn lỗi phát hành quá 24 giờ (G2B-07). / [EN] Invoices failed for over 24 hours (G2B-07). */
+  invoices: { failedOverDay: number; oldestFailedSince: Date | null };
 }
 
 /** [VI] Khóa của từng mục trên ô. / [EN] Keys of the tile items. */
@@ -125,6 +127,7 @@ export type HealthItemKey =
   | "jobs"
   | "tuitionReminders"
   | "sepay"
+  | "invoices"
   | "errors"
   | "deadLetters";
 
@@ -556,6 +559,27 @@ function deadLettersItem(stats: HealthInput["deadLetters"], now: Date): HealthIt
 }
 
 /**
+ * [VI] Mục "Hóa đơn điện tử" (G2B-07, mục 9.1): đỏ khi có hóa đơn "Lỗi phát hành" quá 24 giờ.
+ * [EN] The "E-invoices" item (G2B-07, section 9.1): red when an invoice has been "failed" for over 24 hours.
+ */
+function invoicesItem(input: HealthInput["invoices"]): HealthItem {
+  const key = "invoices";
+  const label = "Hóa đơn điện tử";
+  if (input.failedOverDay === 0) {
+    return { key, label, level: "ok", summary: "Không có hóa đơn lỗi phát hành quá 24 giờ." };
+  }
+  const since = input.oldestFailedSince
+    ? ` (cũ nhất từ ${formatVnDateTime(input.oldestFailedSince)})`
+    : "";
+  return {
+    key,
+    label,
+    level: "critical",
+    summary: `${String(input.failedOverDay)} hóa đơn lỗi phát hành quá 24 giờ${since}. Mở trang Hóa đơn để phát hành lại.`,
+  };
+}
+
+/**
  * [VI] Tính tình trạng hệ thống từ nhịp chạy và số liệu. Mức chung là mức xấu nhất của các mục có số liệu; worker
  *      ngừng gửi số liệu thì chính mục "Tác vụ nền" đỏ, các mục tài nguyên chuyển "chưa có số liệu".
  * [EN] Computes system health from heartbeats and measurements. The overall level is the worst among items with data;
@@ -602,6 +626,7 @@ export function evaluateHealth(input: HealthInput): HealthReport {
     jobsItem(input),
     tuitionRemindersItem(findBeat(input, "tuition-reminders"), now),
     sepayItem(findBeat(input, "sepay-reconcile"), now),
+    invoicesItem(input.invoices),
     errorsItem(input.recentErrorGroups),
     deadLettersItem(input.deadLetters, now),
   ];

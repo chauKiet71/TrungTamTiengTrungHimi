@@ -32,12 +32,17 @@ import {
   CalendarOff,
   ChevronRight,
   ClipboardCheck,
+  FileSpreadsheet,
+  Megaphone,
+  AlarmClock,
   GraduationCap,
   Hourglass,
   ImageIcon,
   PauseCircle,
   Presentation,
   Receipt,
+  Repeat,
+  Scale,
   School,
   ShieldCheck,
   UserRoundCheck,
@@ -53,7 +58,9 @@ import { CONFIRM_PAGE } from "@/lib/attendance-messages";
 import { BANK_PAGE, bankHref, bankTransactionHref } from "@/lib/bank-transaction-messages";
 import { CLASSES_PAGE, COURSES_PAGE } from "@/lib/class-messages";
 import { HOLIDAYS_PAGE } from "@/lib/holiday-messages";
-import { MAKEUPS_PAGE } from "@/lib/makeup-messages";
+import { IMPORTS_PAGE } from "@/lib/import-messages";
+import { LEADS_PAGE, leadsHref } from "@/lib/lead-messages";
+import { ACADEMIC_POLICY_PAGE, MAKEUPS_PAGE } from "@/lib/makeup-messages";
 import { monthTrend, rateText, rateTone, vnMonthLabel } from "@/lib/home-messages";
 import { PHOTO_REVIEW_PAGE } from "@/lib/photo-messages";
 import { TIMETABLE_PAGE } from "@/lib/schedule-messages";
@@ -253,8 +260,40 @@ export function todayTasks(input: {
    * [EN] Refunds awaiting the owner (passed for owners only), awaiting payout, reservations expiring soon (G2-21).
    */
   academic?: { refundsToDecide: number; refundsToPay: number; expiring: number } | null;
+  /**
+   * [VI] Lịch hẹn tuyển sinh của tôi tới hết hôm nay, số đã quá giờ, lead mới tôi phụ trách (G2B-02).
+   * [EN] My enrolment appointments up to the end of today, how many are overdue, new leads I own (G2B-02).
+   */
+  leads?: { appointments: number; overdue: number; fresh: number } | null;
 }): TodayTask[] {
   const tasks: TodayTask[] = [];
+  if (input.leads && input.leads.appointments > 0) {
+    const { appointments, overdue } = input.leads;
+    tasks.push({
+      key: "lead-appointments",
+      icon: AlarmClock,
+      title: "Lịch hẹn tuyển sinh",
+      body:
+        overdue > 0
+          ? `${String(overdue)} lịch hẹn đã quá giờ chưa ghi kết quả · ${String(appointments)} lịch hôm nay`
+          : `${String(appointments)} lịch gọi lại hoặc học thử hôm nay`,
+      count: appointments,
+      href: LEADS_PAGE,
+      action: "Xem lịch hẹn",
+      urgent: overdue > 0,
+    });
+  }
+  if (input.leads && input.leads.fresh > 0) {
+    tasks.push({
+      key: "lead-new",
+      icon: Megaphone,
+      title: "Lead mới cần liên hệ",
+      body: `${String(input.leads.fresh)} lead mới bạn phụ trách chưa được liên hệ`,
+      count: input.leads.fresh,
+      href: leadsHref({ status: "NEW", mine: true }),
+      action: "Gọi tư vấn",
+    });
+  }
   if (input.academic && input.academic.refundsToDecide > 0) {
     tasks.push({
       key: "refunds-decide",
@@ -510,8 +549,15 @@ export function ClassesSection({
   );
 }
 
-/** [VI] Lối tắt quản trị. / [EN] Admin shortcuts. */
-const SHORTCUTS: readonly { href: string; icon: LucideIcon; label: string }[] = [
+/** [VI] Một lối tắt. / [EN] One shortcut. */
+interface Shortcut {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+}
+
+/** [VI] Lối tắt tới danh mục quản trị. / [EN] Shortcuts to the admin lists. */
+const SHORTCUTS: readonly Shortcut[] = [
   { href: "/quan-tri/hoc-vien", icon: GraduationCap, label: "Học viên" },
   { href: "/quan-tri/giao-vien", icon: Presentation, label: "Giáo viên" },
   { href: CLASSES_PAGE, icon: School, label: "Lớp học" },
@@ -522,16 +568,25 @@ const SHORTCUTS: readonly { href: string; icon: LucideIcon; label: string }[] = 
 ];
 
 /**
- * [VI] Hàng lối tắt tới các trang quản trị; Chủ TT có thêm "Hệ thống".
- * [EN] Shortcut row to the admin pages; owners also get "System".
- * @req 10
+ * [VI] G2-23: lối tắt nghiệp vụ. Trước đây các trang này chỉ mở được bằng Tìm nhanh hoặc thẻ việc (chỉ hiện khi có
+ *      việc), người mới không biết chỗ. / [EN] G2-23: task shortcuts. These pages used to open only from quick search
+ *      or a task card (shown only when there is work), so newcomers could not find them.
  */
-export function ShortcutsRow({ owner }: { owner: boolean }) {
-  const items = owner
-    ? [...SHORTCUTS, { href: "/quan-tri/he-thong", icon: ShieldCheck, label: "Hệ thống" }]
-    : SHORTCUTS;
+const TASK_SHORTCUTS: readonly Shortcut[] = [
+  { href: ACADEMIC_DESK_PAGE, icon: PauseCircle, label: "Học vụ" },
+  { href: MAKEUPS_PAGE, icon: Repeat, label: "Học bù" },
+  { href: HOLIDAYS_PAGE, icon: CalendarOff, label: "Ngày nghỉ lễ" },
+  { href: CONFIRM_PAGE, icon: ClipboardCheck, label: "Xác nhận buổi dạy" },
+  { href: IMPORTS_PAGE, icon: FileSpreadsheet, label: "Nhập từ Excel" },
+  // [VI] G2B-01: lead đang tư vấn. / [EN] G2B-01: leads being counselled.
+  { href: LEADS_PAGE, icon: Megaphone, label: "Tuyển sinh" },
+];
+
+/** [VI] Một nhóm lối tắt có tiêu đề nhỏ. / [EN] One titled group of shortcuts. */
+function ShortcutGroup({ title, items }: { title: string; items: readonly Shortcut[] }) {
   return (
-    <nav aria-label="Lối tắt" className="mt-6">
+    <div>
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {items.map(({ href, icon: Icon, label }) => (
           <li key={href}>
@@ -548,6 +603,27 @@ export function ShortcutsRow({ owner }: { owner: boolean }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * [VI] Lối tắt tới các trang quản trị, chia hai nhóm "Danh mục" và "Nghiệp vụ"; Chủ TT có thêm "Hệ thống" và
+ *      "Quy định học vụ".
+ * [EN] Shortcuts to the admin pages in two groups, "Lists" and "Tasks"; owners also get "System" and "Academic rules".
+ * @req 10
+ */
+export function ShortcutsRow({ owner }: { owner: boolean }) {
+  const lists = owner
+    ? [...SHORTCUTS, { href: "/quan-tri/he-thong", icon: ShieldCheck, label: "Hệ thống" }]
+    : SHORTCUTS;
+  const tasks = owner
+    ? [...TASK_SHORTCUTS, { href: ACADEMIC_POLICY_PAGE, icon: Scale, label: "Quy định học vụ" }]
+    : TASK_SHORTCUTS;
+  return (
+    <nav aria-label="Lối tắt" className="mt-6 space-y-4">
+      <ShortcutGroup title="Danh mục" items={lists} />
+      <ShortcutGroup title="Nghiệp vụ" items={tasks} />
     </nav>
   );
 }

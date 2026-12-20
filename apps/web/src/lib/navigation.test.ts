@@ -28,6 +28,7 @@ describe("navigation", () => {
       "Lịch học",
       "Học viên",
       "Học phí",
+      "Tuyển sinh",
       "Giáo viên",
       "Tài khoản",
       "Tôi",
@@ -108,6 +109,16 @@ describe("navigation", () => {
     expect(ids(["TEACHER"])).toContain("nav:/tai-lieu");
     expect(ids(["TEACHER"])).not.toContain("action:materials");
     expect(ids(["STAFF"])).not.toContain("action:materials");
+    // [VI] G3-14: Tin nhắn cho mọi vai trò, Bạn bè cho GV/HV, giám sát cho Chủ TT. / [EN] G3-14 commands.
+    for (const role of ["OWNER", "STAFF", "TEACHER", "STUDENT"] as const) {
+      expect(ids([role])).toContain("action:messages");
+    }
+    expect(ids(["STUDENT"])).toContain("action:friends");
+    expect(ids(["TEACHER"])).toContain("action:friends");
+    expect(ids(["STAFF"])).not.toContain("action:friends");
+    expect(ids(["OWNER"])).toContain("action:chat-oversight");
+    expect(ids(["OWNER"])).toContain("action:friendship-admin");
+    expect(ids(["STAFF"])).not.toContain("action:chat-oversight");
     expect(
       commandsFor(["TEACHER"]).every((c) => c.href !== undefined || c.id.startsWith("theme:")),
     ).toBe(true);

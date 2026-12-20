@@ -26,6 +26,8 @@ catalog:
   "@types/react-dom": ^19.2.0
   dependency-cruiser: ^18.9.1
   eslint: ^10.17.0
+  # [VI] Đọc file Excel nhập dữ liệu và tạo file mẫu (G2-22). / [EN] Reads Excel import files and builds templates (G2-22).
+  exceljs: ^4.4.0
   eslint-config-next: 16.5.3
   # [VI] Luật hook React cho packages/ui (cùng bản eslint-config-next đang dùng). / [EN] React hooks rules for packages/ui (same version eslint-config-next uses).
   eslint-plugin-react-hooks: ^7.1.1
@@ -58,6 +60,11 @@ catalog:
   fflate: ^0.8.4
   server-only: ^0.0.1
   simple-git-hooks: ^2.14.0
+  # [VI] Chat thời gian thực (G3-07): máy chủ, adapter Redis cho nhiều tiến trình, client trên trình duyệt.
+  # [EN] Realtime chat (G3-07): server, Redis adapter for several processes, browser client.
+  socket.io: ^4.8.1
+  "@socket.io/redis-adapter": ^8.3.0
+  socket.io-client: ^4.8.1
   tailwindcss: 4.3.5
   tsup: ^9.0.0
   tsx: ^4.23.16

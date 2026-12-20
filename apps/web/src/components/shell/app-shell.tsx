@@ -6,6 +6,7 @@
  *      quick search and the light/dark button, a "Skip to main content" link for keyboard users, the toast region and
  *      the idle sign-out guard. Child pages render only their content.
  * [VI] G2-13: chuông thông báo cạnh nút sáng/tối. / [EN] G2-13: the notification bell next to the theme button.
+ * [VI] G3-14: nút Tin nhắn có số chưa đọc cạnh chuông. / [EN] G3-14: the Messages button with an unread badge.
  * @req 10, 3A
  * @see implementation-plan 2A.1
  */
@@ -15,6 +16,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { IdleGuard } from "@/components/idle-guard";
 import { BottomNav } from "./bottom-nav";
+import { ChatButton } from "./chat-button";
 import { CommandSearch } from "./command-search";
 import { NotificationBell } from "./notification-bell";
 import { avatarSrc } from "@/lib/photo-messages";
@@ -29,6 +31,8 @@ export interface ShellUser {
   photoId?: string | null;
   /** [VI] Số thông báo chưa đọc (G2-13). / [EN] Unread notification count (G2-13). */
   unreadNotifications?: number;
+  /** [VI] Số tin nhắn chưa đọc (G3-14). / [EN] Unread message count (G3-14). */
+  unreadMessages?: number;
 }
 
 /**
@@ -72,6 +76,7 @@ export function AppShell({
               <div className="flex flex-1 justify-end sm:justify-start lg:justify-start">
                 <CommandSearch roles={user.roles} canSearchServer={user.roles.some(isAdminRole)} />
               </div>
+              <ChatButton unread={user.unreadMessages ?? 0} />
               <NotificationBell unread={user.unreadNotifications ?? 0} />
               <ThemeToggle />
             </div>

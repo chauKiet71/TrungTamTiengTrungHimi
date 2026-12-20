@@ -23,6 +23,7 @@ import {
   ArrowLeft,
   Banknote,
   ChevronRight,
+  FileText,
   History,
   Hourglass,
   Search,
@@ -39,6 +40,7 @@ import { DecideButtons } from "@/components/tuition/charge-actions";
 import { BANK_PAGE, REMINDER_HISTORY_PAGE } from "@/lib/bank-transaction-messages";
 import { vnDay } from "@/lib/schedule-messages";
 import { requireSession } from "@/lib/session";
+import { INVOICE_PAGE } from "@/lib/invoice-messages";
 import { TUITION_SETTINGS_PAGE } from "@/lib/tuition-settings-messages";
 import {
   approvalSummary,
@@ -128,6 +130,10 @@ async function TuitionScreen({ searchParams }: PageProps<"/quan-tri/hoc-phi">) {
           >
             <History className="size-4" aria-hidden />
             Lịch sử nhắc
+          </Link>
+          <Link href={INVOICE_PAGE} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <FileText className="size-4" aria-hidden />
+            Hóa đơn điện tử
           </Link>
           {isOwner ? (
             <Link

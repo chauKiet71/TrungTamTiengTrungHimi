@@ -10,7 +10,7 @@
  * @req 11
  * @see ADR-0001, ADR-0002
  */
-import { parseEncryptionKey } from "@ttt/crypto";
+import { loadEncryptionKey, parseEncryptionKey } from "@ttt/crypto";
 import { createDbClient, Prisma, type DbClient, type ModuleDb } from "@ttt/db";
 import { createClient } from "redis";
 import { createS3FileStore, type FileStore } from "./file-store";
@@ -22,6 +22,7 @@ interface RuntimeCache {
   db?: DbClient;
   files?: FileStore;
   redis?: Promise<RedisClient>;
+  chatKey?: Buffer;
 }
 
 const cache = ((globalThis as { __tttRuntime?: RuntimeCache }).__tttRuntime ??= {});
@@ -57,6 +58,23 @@ export function getDb(): DbClient {
  */
 export function getTwoFactorKey(): Buffer {
   return parseEncryptionKey(requireEnv("TWO_FACTOR_ENCRYPTION_KEY"));
+}
+
+/**
+ * [VI] Khóa mã hóa bản gốc tin nhắn chat (G3-04, mục 6.5), tách riêng khóa 2FA. Đọc từ file CHAT_ENCRYPTION_KEY_FILE
+ *      (secret trên máy chủ, khuyến nghị) hoặc biến CHAT_ENCRYPTION_KEY (base64, 32 byte). Khóa không nằm trong DB
+ *      và không có trong bản sao lưu; mất khóa thì không đọc lại được bản gốc.
+ * [EN] The chat original-text encryption key (G3-04, section 6.5), separate from the 2FA key. Read from the
+ *      CHAT_ENCRYPTION_KEY_FILE server secret (preferred) or CHAT_ENCRYPTION_KEY (base64, 32 bytes). The key is not
+ *      in the database nor in backups; losing it makes the originals unreadable.
+ * @req 6, 9
+ */
+export function getChatKey(): Buffer {
+  cache.chatKey ??= loadEncryptionKey(
+    { value: process.env.CHAT_ENCRYPTION_KEY, file: process.env.CHAT_ENCRYPTION_KEY_FILE },
+    "CHAT_ENCRYPTION_KEY",
+  );
+  return cache.chatKey;
 }
 
 /**
@@ -104,8 +122,10 @@ export type Transact = <T>(work: (tx: TxClient) => Promise<T>) => Promise<T>;
  * @req 11
  * @see ADR-0002
  */
-export function transactionRunner(db: DbClient): Transact {
-  return (work) => db.$transaction((tx) => work(tx));
+export function transactionRunner(db: DbClient, options?: { timeoutMs?: number }): Transact {
+  // [VI] Mặc định của Prisma là 5 giây; nhập Excel (G2-22) cần lâu hơn. / [EN] Prisma defaults to 5 s; Excel imports need longer.
+  const settings = options?.timeoutMs ? { timeout: options.timeoutMs, maxWait: 10_000 } : undefined;
+  return (work) => db.$transaction((tx) => work(tx), settings);
 }
 
 /**

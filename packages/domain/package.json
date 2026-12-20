@@ -15,6 +15,9 @@
     "./schedule/client": "./src/schedule/client.ts",
     "./attendance": "./src/attendance/index.ts",
     "./attendance/client": "./src/attendance/client.ts",
+    "./grades": "./src/grades/index.ts",
+    "./grades/client": "./src/grades/client.ts",
+    "./payroll": "./src/payroll/index.ts",
     "./tuition": "./src/tuition/index.ts",
     "./tuition/client": "./src/tuition/client.ts",
     "./materials": "./src/materials/index.ts",
@@ -29,7 +32,19 @@
     "./scans": "./src/scans/index.ts",
     "./courses/client": "./src/courses/client.ts",
     "./classes": "./src/classes/index.ts",
-    "./classes/client": "./src/classes/client.ts"
+    "./classes/client": "./src/classes/client.ts",
+    "./imports": "./src/imports/index.ts",
+    "./imports/client": "./src/imports/client.ts",
+    "./leads": "./src/leads/index.ts",
+    "./leads/client": "./src/leads/client.ts",
+    "./invoicing": "./src/invoicing/index.ts",
+    "./invoicing/client": "./src/invoicing/client.ts",
+    "./friendships": "./src/friendships/index.ts",
+    "./friendships/client": "./src/friendships/client.ts",
+    "./chat": "./src/chat/index.ts",
+    "./chat/client": "./src/chat/client.ts",
+    "./moderation": "./src/moderation/index.ts",
+    "./moderation/client": "./src/moderation/rules.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -57,6 +72,7 @@
     "@ttt/db": "workspace:*",
     "@ttt/policy": "workspace:*",
     "@ttt/shared": "workspace:*",
+    "exceljs": "catalog:",
     "redis": "catalog:",
     "zod": "catalog:"
   }

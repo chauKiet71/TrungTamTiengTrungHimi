@@ -7,6 +7,7 @@
  * @see ADR-0002
  */
 import type { ModuleDb } from "../kernel/runtime";
+import type { ChineseLevelId } from "./profile-rules";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
 export type StudentsDb = ModuleDb<"students">;
@@ -158,6 +159,12 @@ export function insertStudent(
     createdById: string;
     now: Date;
     guardian: { fullName: string; relationship: string; phone: string } | null;
+    /** [VI] G2B-05: liên lạc và trình độ lấy từ lead. / [EN] G2B-05: contacts and level taken from a lead. */
+    profile?: {
+      phone: string | null;
+      email: string | null;
+      level: "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6" | "CONVERSATION" | null;
+    };
   },
 ) {
   return db.student.create({
@@ -166,6 +173,7 @@ export function insertStudent(
       code: data.code,
       fullName: data.fullName,
       dateOfBirth: data.dateOfBirth,
+      ...(data.profile ?? {}),
       statusChangedAt: data.now,
       createdAt: data.now,
       statusChanges: {
@@ -445,6 +453,18 @@ const BRIEF_SELECT = {
 } as const;
 
 /**
+ * [VI] Phụ huynh đầu tiên của HV (G2B-07: người mua trên hóa đơn). / [EN] The student's first guardian (G2B-07).
+ * @req U
+ */
+export function findFirstGuardian(db: StudentsDb, studentId: string) {
+  return db.guardian.findFirst({
+    where: { studentId, student: { anonymizedAt: null } },
+    orderBy: { createdAt: "asc" },
+    select: { fullName: true },
+  });
+}
+
+/**
  * [VI] Thông tin tối thiểu của nhiều HV (G2-03: module classes hiện danh sách lớp). Không có liên lạc.
  * [EN] Minimal data for several students (G2-03: the classes module shows class rosters). No contacts.
  * @req 3B, 3D
@@ -453,6 +473,17 @@ export function findStudentBriefs(db: StudentsDb, ids: readonly string[]) {
   return db.student.findMany({
     where: { id: { in: [...ids] }, anonymizedAt: null },
     select: BRIEF_SELECT,
+  });
+}
+
+/**
+ * [VI] Ngày sinh của HV theo tài khoản (G3-05, ngưỡng tuổi GV ↔ HV). / [EN] Students' birth dates by account (G3-05).
+ * @req 4N
+ */
+export function findBirthDatesByUsers(db: StudentsDb, userIds: readonly string[]) {
+  return db.student.findMany({
+    where: { userId: { in: [...userIds] }, anonymizedAt: null },
+    select: { userId: true, dateOfBirth: true },
   });
 }
 
@@ -474,4 +505,60 @@ export function searchStudentBriefs(db: StudentsDb, search: string, take: number
     orderBy: [{ status: "asc" }, { fullName: "asc" }],
     take,
   });
+}
+
+// ───────────── G2-22: nhập Excel / Excel import ─────────────
+
+/**
+ * [VI] HV còn hồ sơ có cùng SĐT hoặc email. / [EN] A non-anonymised student with the same phone or email.
+ * @req T
+ */
+export function findStudentByContact(
+  db: StudentsDb,
+  contact: { phone: string | null; email: string | null },
+) {
+  const or = [
+    ...(contact.phone ? [{ phone: contact.phone }] : []),
+    ...(contact.email ? [{ email: contact.email }] : []),
+  ];
+  if (or.length === 0) return Promise.resolve(null);
+  return db.student.findFirst({
+    where: { anonymizedAt: null, OR: or },
+    select: { id: true, userId: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+/** [VI] Các ô nhập file có thể sửa, kèm tài khoản. / [EN] Import-editable fields plus the account. */
+export function importedFieldsOf(db: StudentsDb, studentId: string) {
+  return db.student.findUnique({
+    where: { id: studentId },
+    select: { userId: true, phone: true, email: true, address: true, level: true, note: true },
+  });
+}
+
+/** [VI] Ghi các ô liên lạc/hồ sơ từ file. / [EN] Writes the contact/profile fields from the file. */
+export async function setImportedFields(
+  db: StudentsDb,
+  studentId: string,
+  data: {
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    level: string | null;
+    note: string | null;
+  },
+): Promise<void> {
+  await db.student.update({
+    where: { id: studentId },
+    data: { ...data, level: data.level as ChineseLevelId | null },
+  });
+}
+
+/**
+ * [VI] Xóa hồ sơ HV (phụ huynh, lịch sử trạng thái, đồng ý xóa theo). / [EN] Deletes a student profile (cascades).
+ * @req T
+ */
+export async function deleteStudent(db: StudentsDb, studentId: string): Promise<void> {
+  await db.student.delete({ where: { id: studentId } });
 }

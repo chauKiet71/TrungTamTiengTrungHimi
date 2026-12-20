@@ -223,6 +223,41 @@ export async function deleteTestData(): Promise<number> {
   });
   const userIds = users.map((user) => user.id);
   if (userIds.length === 0) return 0;
+  // [VI] G2-22: tài khoản HV/GV nhập từ Excel không có tiền tố "e2e-"; lấy qua lô nhập do tài khoản e2e tạo rồi dọn
+  //      cùng. Xóa file gốc trong kho và lô nhập (bản ghi của lô xóa theo).
+  // [EN] G2-22: students/teachers imported from Excel lack the "e2e-" prefix; find them through batches created by e2e
+  //      accounts and clean them up too. Delete the stored originals and the batches (items cascade).
+  const batches = await db.importBatch.findMany({
+    where: { createdById: { in: userIds } },
+    select: {
+      id: true,
+      fileKey: true,
+      items: { select: { entityType: true, entityId: true, action: true } },
+    },
+  });
+  const created = batches.flatMap((batch) =>
+    batch.items.filter((item) => item.action === "CREATED"),
+  );
+  const importedOwners = [
+    ...(await db.student.findMany({
+      where: {
+        id: { in: created.filter((i) => i.entityType === "Student").map((i) => i.entityId) },
+      },
+      select: { userId: true },
+    })),
+    ...(await db.teacher.findMany({
+      where: {
+        id: { in: created.filter((i) => i.entityType === "Teacher").map((i) => i.entityId) },
+      },
+      select: { userId: true },
+    })),
+  ];
+  for (const owner of importedOwners) if (owner.userId) userIds.push(owner.userId);
+  await deleteScans(batches.flatMap((batch) => (batch.fileKey ? [batch.fileKey] : [])));
+  await db.importBatch.deleteMany({ where: { id: { in: batches.map((batch) => batch.id) } } });
+  // [VI] G2B-01: lead không có khóa ngoại tới tài khoản nên xóa theo người tạo (kể cả lead nhập từ Excel).
+  // [EN] G2B-01: leads have no foreign key to accounts, so delete them by creator (imported leads included).
+  await db.lead.deleteMany({ where: { createdById: { in: userIds } } });
   const students = await db.student.findMany({
     where: { userId: { in: userIds } },
     select: { id: true },
@@ -250,6 +285,11 @@ export async function deleteTestData(): Promise<number> {
   //      bảo lưu không có khóa ngoại nên xóa theo HV.
   // [EN] G2-21: balances, refunds, reservations and transfers of e2e students (balances/refunds block student
   //      deletion). Transfers and reservations have no foreign keys, so delete them by student.
+  // [VI] Hóa đơn điện tử (G2B-07): điều chỉnh trước, gốc sau. / [EN] E-invoices (G2B-07): adjustments first.
+  await db.invoice.deleteMany({
+    where: { studentId: { in: studentIds }, originalId: { not: null } },
+  });
+  await db.invoice.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.balanceEntry.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.refund.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.reservation.deleteMany({ where: { studentId: { in: studentIds } } });
@@ -300,6 +340,46 @@ export async function deleteTestData(): Promise<number> {
   // [VI] G2-20: lượt học bù và khách của buổi chặn xóa HV (Restrict). / [EN] G2-20: make-ups and guests block students.
   await db.makeupBooking.deleteMany({ where: { studentId: { in: studentIds } } });
   await db.sessionGuest.deleteMany({ where: { studentId: { in: studentIds } } });
+  // [VI] G3-14: chat của tài khoản e2e (nhóm lớp e2e, 1-1, hộp thư Trung tâm) chặn xóa lớp và tài khoản (Restrict).
+  //      Xóa vi phạm, lần khóa, file đính kèm, tin, sự kiện tin, rồi cuộc trò chuyện (thành viên xóa theo). Lời mời,
+  //      bạn bè, chặn xóa theo tài khoản (Cascade).
+  // [EN] G3-14: chats of e2e accounts (e2e class groups, 1-1s, centre threads) block class and account deletion
+  //      (Restrict). Delete violations, suspensions, attachments, messages, message events, then conversations
+  //      (members cascade). Requests, friendships and blocks cascade with the account.
+  const conversations = await db.conversation.findMany({
+    where: {
+      OR: [
+        { classId: { in: classIds } },
+        { userLowId: { in: userIds } },
+        { userHighId: { in: userIds } },
+        { ownerUserId: { in: userIds } },
+      ],
+    },
+    select: { id: true },
+  });
+  const conversationIds = conversations.map((item) => item.id);
+  const messages = await db.message.findMany({
+    where: { OR: [{ conversationId: { in: conversationIds } }, { senderId: { in: userIds } }] },
+    select: { id: true, fileKey: true },
+  });
+  const messageIds = messages.map((item) => item.id);
+  await db.chatViolation.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { messageId: { in: messageIds } }] },
+  });
+  await db.chatSuspension.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { createdById: { in: userIds } }] },
+  });
+  await deleteScans(messages.flatMap((item) => (item.fileKey ? [item.fileKey] : [])));
+  await db.message.deleteMany({ where: { id: { in: messageIds } } });
+  await db.outbox.deleteMany({
+    where: { aggregateId: { in: [...messageIds, ...conversationIds] } },
+  });
+  await db.conversation.deleteMany({ where: { id: { in: conversationIds } } });
+  // [VI] G6-01: bài đánh giá giữ lớp và điểm giữ HV (Restrict); xóa điểm của HV thử rồi bài của lớp thử (điểm theo bài
+  //      tự xóa theo). / [EN] G6-01: assessments hold classes and grades hold students (Restrict); delete test
+  //      students' grades, then test classes' assessments (their grades cascade).
+  await db.grade.deleteMany({ where: { studentId: { in: studentIds } } });
+  await db.assessment.deleteMany({ where: { classId: { in: classIds } } });
   await db.class.deleteMany({ where: { id: { in: classIds } } });
   await db.course.deleteMany({ where: { createdById: { in: userIds } } });
   const consents = await db.parentalConsent.findMany({
@@ -328,6 +408,10 @@ export async function deleteTestData(): Promise<number> {
       ...teacher.contracts.map((item) => item.fileKey),
     ]),
   );
+  // [VI] G6-02: dòng lương đã chốt giữ hồ sơ GV (Restrict). / [EN] G6-02: frozen payroll lines hold teachers (Restrict).
+  await db.payrollLine.deleteMany({
+    where: { teacherId: { in: teachers.map((teacher) => teacher.id) } },
+  });
   await db.teacher.deleteMany({ where: { id: { in: teachers.map((teacher) => teacher.id) } } });
   // [VI] G2-09: dòng ảnh đại diện xóa theo tài khoản (Cascade), nhưng file trong kho phải xóa riêng.
   // [EN] G2-09: avatar rows cascade with the account, but the stored files must be deleted separately.
