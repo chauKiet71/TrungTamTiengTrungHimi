@@ -40,6 +40,8 @@ export {
   type ViewerRole,
 } from "./service";
 
+// [VI] G3-10: thu hồi tin. / [EN] G3-10: message recall.
+export { recallMessage, type RecallResult } from "./recall-service";
 // [VI] G3-09: nhóm chat lớp đồng bộ theo sự kiện lớp. / [EN] G3-09: class groups synced from class events.
 export {
   CHAT_CONSUMERS,

@@ -35,6 +35,8 @@ import {
   mayJoinRoom,
   openCenter,
   openDirect,
+  recallMessage,
+  RECALLED_TEXT,
   sendMessage,
   unreadTotal,
   type ChatDeps,
@@ -332,5 +334,71 @@ describe.skipIf(!hasInfra)("chat (integration)", () => {
     const staffView = await conversationView(deps, owner, opened.conversationId);
     expect(staffView?.role).toBe("staff");
     expect(staffView?.messages.at(-1)?.senderName).not.toBe(CENTER_TITLE);
+  });
+
+  it("recalls: own within 24 hours, never someone else's, original kept (G3-10)", async () => {
+    const opened = await openCenter(deps, teacher);
+    if (!opened.ok) throw new Error(JSON.stringify(opened));
+    const sent = await sendMessage(deps, teacher, opened.conversationId, "Nhầm lớp, em xin lỗi");
+    if (!sent.ok) throw new Error(JSON.stringify(sent));
+    expect(await recallMessage(deps, alice, sent.message.id)).toEqual({
+      ok: false,
+      reason: "notPermitted",
+    });
+    expect(await recallMessage(deps, teacher, sent.message.id)).toEqual({ ok: true });
+    expect(await recallMessage(deps, teacher, sent.message.id)).toEqual({
+      ok: false,
+      reason: "alreadyRecalled",
+    });
+    expect(signals).toContainEqual({
+      type: "update",
+      conversationId: opened.conversationId,
+      messageId: sent.message.id,
+    });
+    const staffView = await conversationView(deps, owner, opened.conversationId);
+    const shown = staffView?.messages.find((row) => row.id === sent.message.id);
+    expect(shown?.text).toBe(RECALLED_TEXT);
+    expect(shown?.recalled).toBe(true);
+    const row = await db.message.findUniqueOrThrow({ where: { id: sent.message.id } });
+    expect(row.flags).toContain("RECALLED");
+    expect(row.recallReason).toBeNull();
+    expect(openSecret(row.originalBox ?? "", deps.chatKey, row.id)).toBe("Nhầm lớp, em xin lỗi");
+
+    const old = await sendMessage(deps, teacher, opened.conversationId, "Tin cũ hôm qua");
+    if (!old.ok) throw new Error(JSON.stringify(old));
+    await db.message.update({
+      where: { id: old.message.id },
+      data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+    });
+    expect(await recallMessage(deps, teacher, old.message.id)).toEqual({
+      ok: false,
+      reason: "tooLate",
+    });
+  });
+
+  it("the owner recalls any message with a reason, audited (G3-10)", async () => {
+    const page = await db.message.findFirstOrThrow({
+      where: { conversationId: directId, senderId: alice.user.id, recalledAt: null },
+    });
+    expect(await recallMessage(deps, owner, page.id)).toEqual({
+      ok: false,
+      reason: "reasonRequired",
+    });
+    expect(await recallMessage(deps, owner, page.id, "ngắn")).toEqual({
+      ok: false,
+      reason: "reasonRequired",
+    });
+    expect(await recallMessage(deps, owner, page.id, "Tin có nội dung không phù hợp")).toEqual({
+      ok: true,
+    });
+    const row = await db.message.findUniqueOrThrow({ where: { id: page.id } });
+    expect(row.recallReason).toBe("Tin có nội dung không phù hợp");
+    expect(row.recalledById).toBe(owner.user.id);
+    const audit = await db.auditLog.findFirst({
+      where: { action: "message.recalled", resourceId: page.id },
+    });
+    expect(audit?.actorId).toBe(owner.user.id);
+    const bobView = await conversationView(deps, bob, directId);
+    expect(bobView?.messages.find((item) => item.id === page.id)?.text).toBe(RECALLED_TEXT);
   });
 });
