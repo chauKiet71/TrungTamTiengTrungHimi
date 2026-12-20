@@ -1,5 +1,6 @@
 /**
- * [VI] Bộ trích chữ của tài liệu (G5-03, cách lách 18): PDF, Word (.docx), Excel (.xlsx). Chữ trích ra được chấm bằng
+ * [VI] Bộ trích chữ của tài liệu (G5-03, cách lách 18): PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx, G5-04
+ *      cho tệp chat). Chữ trích ra được chấm bằng
  *      cùng bộ lọc `contact-guard` với tin nhắn; tên file được quét ở `engine.ts`.
  *      - PDF (unpdf, bản pdfjs không cần canvas): chữ từng trang, link ẩn dưới chữ (chú thích liên kết), và ảnh nhúng
  *        ở 10 trang đầu được OCR như ảnh thường (PDF scan, ảnh chụp danh thiếp dán vào PDF). PDF có trang mà không đọc
@@ -7,9 +8,11 @@
  *      - Word/Excel: giải nén bằng fflate (giới hạn số mục và dung lượng để chặn "bom zip") rồi đọc thẳng XML, nên bắt
  *        được cả đầu/chân trang, chú thích, hộp chữ, ghi chú ô, tên sheet, thuộc tính tài liệu, link, và ảnh dán trong
  *        file (OCR). Ô số 9 chữ số bắt đầu bằng 3/5/7/8/9 (Excel bỏ mất số 0 đầu của SĐT) được đọc thêm dạng có số 0.
- *        Các ô cách nhau bằng " | " để số ở các ô cạnh nhau không bị ghép nhầm thành SĐT.
+ *        Các ô cách nhau bằng " | "; bộ phát hiện của contact-guard vẫn ghép SĐT bị tách mỗi ô một chữ số (cách lách).
+ *      - PowerPoint: chữ trang chiếu, ghi chú, bình luận, link và ảnh dán (OCR), cùng cách đọc XML.
  *      File .doc/.xls đời cũ không hỗ trợ: ghi FAILED để người duyệt.
- * [EN] The document text extractor (G5-03, evasion 18): PDF, Word (.docx), Excel (.xlsx). The text is judged by the
+ * [EN] The document text extractor (G5-03, evasion 18): PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx, G5-04 for
+ *      chat files). The text is judged by the
  *      same `contact-guard` filter as chat; the file name is scanned in `engine.ts`.
  *      - PDF (unpdf, the canvas-free pdfjs build): each page's text, links hidden under text (link annotations), and
  *        images embedded in the first 10 pages, OCR'd like any image (scanned PDFs, a business-card photo pasted into a
@@ -18,7 +21,9 @@
  *      - Word/Excel: unzipped with fflate (entry count and size caps against zip bombs), then the XML is read directly,
  *        catching headers/footers, comments, text boxes, cell notes, sheet names, document properties, links, and
  *        pasted images (OCR). A 9-digit number cell starting with 3/5/7/8/9 (Excel drops a phone's leading zero) is
- *        also read with the zero. Cells are joined with " | " so numbers in neighbouring cells never merge into a phone.
+ *        also read with the zero. Cells are joined with " | "; contact-guard still rejoins a phone split one digit per
+ *        cell (a dodge).
+ *      - PowerPoint: slide text, notes, comments, links and pasted images (OCR), read the same way.
  *      Legacy .doc/.xls files are unsupported: FAILED for review.
  * @req 6.3.6
  */
@@ -32,6 +37,7 @@ export const DOCUMENT_TYPES = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 } as const;
 
 /** [VI] Số trang PDF có ảnh được OCR. / [EN] PDF pages whose images are OCR'd. */
@@ -176,8 +182,12 @@ const WORD_PART =
   /^(?:word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml|docProps\/(?:core|app)\.xml)$/u;
 const EXCEL_PART =
   /^(?:xl\/(?:sharedStrings|workbook)\.xml|xl\/worksheets\/sheet\d+\.xml|xl\/comments\d*\.xml|xl\/drawings\/drawing\d+\.xml|docProps\/(?:core|app)\.xml)$/u;
-const RELS = /^(?:word|xl)\/(?:worksheets\/|drawings\/)?_rels\/[^/]+\.rels$/u;
-const MEDIA = /^(?:word|xl)\/media\/[^/]+$/u;
+const POWERPOINT_PART =
+  /^(?:ppt\/(?:slides\/slide\d+|notesSlides\/notesSlide\d+|comments\/[^/]+|slideMasters\/slideMaster\d+)\.xml|docProps\/(?:core|app)\.xml)$/u;
+const RELS =
+  /^(?:word|xl|ppt)\/(?:worksheets\/|drawings\/|slides\/|notesSlides\/)?_rels\/[^/]+\.rels$/u;
+const MEDIA = /^(?:word|xl|ppt)\/media\/[^/]+$/u;
+const OFFICE_PART = { docx: WORD_PART, xlsx: EXCEL_PART, pptx: POWERPOINT_PART } as const;
 
 /** [VI] Link ngoài trong file .rels (link chèn trong Word/Excel). / [EN] External links in a .rels file. */
 function relsLinks(xml: string): string[] {
@@ -207,11 +217,11 @@ async function scanImages(
 }
 
 /**
- * [VI] Tạo bộ trích chữ cho Word/Excel. / [EN] Builds the Word/Excel extractor.
+ * [VI] Tạo bộ trích chữ cho Word/Excel/PowerPoint. / [EN] Builds the Word/Excel/PowerPoint extractor.
  * @req 6.3.6
  */
-export function createOfficeExtractor(kind: "docx" | "xlsx", image: Extractor): Extractor {
-  const part = kind === "docx" ? WORD_PART : EXCEL_PART;
+export function createOfficeExtractor(kind: "docx" | "xlsx" | "pptx", image: Extractor): Extractor {
+  const part = OFFICE_PART[kind];
   return async (input) => {
     const files = unzipBounded(
       input.bytes,

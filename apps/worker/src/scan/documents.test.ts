@@ -18,7 +18,7 @@ import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { DOCUMENT_TYPES, sheetText, unzipBounded, xmlText } from "./documents";
 import { createExtractors, extractText, UnsupportedFileError } from "./engine";
-import { buildDocx, buildPdf, buildXlsx } from "./fixtures/documents";
+import { buildDocx, buildPdf, buildPptx, buildXlsx } from "./fixtures/documents";
 import { createOcrEngine } from "./ocr";
 
 const ocr = createOcrEngine();
@@ -140,14 +140,41 @@ describe("Excel", () => {
     expect((await judge(note, DOCUMENT_TYPES.xlsx)).findings).toEqual(["phone"]);
   }, 60_000);
 
-  it("never glues neighbouring number cells into a phone", async () => {
+  it("keeps a score sheet clean but catches a phone split one digit per cell", async () => {
     const scores = buildXlsx({
       rows: [
-        [0, 9, 1, 2, 3, 4, 5, 6, 7, 8],
-        [1500000, 210, 300],
+        [{ inline: "Họ tên" }, { inline: "Nghe" }, { inline: "Đọc" }, { inline: "Tổng" }],
+        [{ inline: "Lan" }, 8, 9, 7.5, 24.5],
+        [1500000, 210, 300, { inline: "17/12/2026" }],
       ],
     });
     expect(await judge(scores, DOCUMENT_TYPES.xlsx)).toEqual({ verdict: "clean", findings: [] });
+    // [VI] Mỗi ô một chữ số là cách lách (ca 18): vẫn bị bắt. / [EN] One digit per cell is a dodge (case 18): caught.
+    const split = buildXlsx({ rows: [[0, 9, 1, 2, 3, 4, 5, 6, 7, 8]] });
+    expect((await judge(split, DOCUMENT_TYPES.xlsx)).findings).toContain("phone");
+  }, 60_000);
+});
+
+describe("PowerPoint and audio (G5-04 chat files)", () => {
+  it("reads slide text and speaker notes", async () => {
+    expect(await judge(buildPptx({ slides: ["Bài 3: 你好"] }), DOCUMENT_TYPES.pptx)).toEqual({
+      verdict: "clean",
+      findings: [],
+    });
+    const notes = buildPptx({ slides: ["Bài 3"], notes: "Liên hệ cô Lan 0912 345 678" });
+    expect((await judge(notes, DOCUMENT_TYPES.pptx)).findings).toContain("phone");
+  }, 60_000);
+
+  it("checks only the name of an audio file", async () => {
+    const mp3 = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]);
+    expect(await judge(mp3, "audio/mpeg", "bai-nghe-3.mp3")).toEqual({
+      verdict: "clean",
+      findings: [],
+    });
+    expect((await judge(mp3, "audio/mpeg", "goi-0912345678.mp3")).findings).toEqual([
+      "phone",
+      "file_name",
+    ]);
   }, 60_000);
 });
 

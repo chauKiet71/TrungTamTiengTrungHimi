@@ -235,8 +235,6 @@ export function recordScanFailure(
  *      one, for the system health tile.
  * @req 6.3.6, 9.1
  */
-export function scanBacklog(
-  deps: ScanDeps,
-): Promise<{ count: number; oldestAt: Date | null }> {
+export function scanBacklog(deps: ScanDeps): Promise<{ count: number; oldestAt: Date | null }> {
   return repo.pendingStats(deps.db);
 }

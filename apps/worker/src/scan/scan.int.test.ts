@@ -12,12 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import {
-  createMemoryFileStore,
-  scansRuntime,
-  requestScan,
-  type ScanDeps,
-} from "@ttt/domain/scans";
+import { createMemoryFileStore, scansRuntime, requestScan, type ScanDeps } from "@ttt/domain/scans";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queueName } from "../events/bus";
 import { SCAN_QUEUE } from "./queue";

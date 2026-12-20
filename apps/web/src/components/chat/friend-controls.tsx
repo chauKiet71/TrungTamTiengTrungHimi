@@ -8,13 +8,19 @@
 "use client";
 import { FRIEND_LIMITS } from "@ttt/domain/friendships/client";
 import { Button, ConfirmDialog, describedBy, Field, FIELD_CLASS } from "@ttt/ui";
-import { Ban, LockOpen, UserMinus, UserX } from "lucide-react";
+import { Ban, Eye, LockOpen, UserMinus, UserX } from "lucide-react";
 import { useActionState, useState, useTransition, type ReactNode } from "react";
 import { ageThresholdAction, type ThresholdFormState } from "@/lib/friend-actions";
 
 /** [VI] Biểu tượng theo tên (trang máy chủ không truyền được component sang client). / [EN] Icons by name (server pages
  *      cannot pass components to client components). */
-const ICONS = { unfriend: UserMinus, block: Ban, revoke: UserX, lift: LockOpen } as const;
+const ICONS = {
+  unfriend: UserMinus,
+  block: Ban,
+  revoke: UserX,
+  lift: LockOpen,
+  show: Eye,
+} as const;
 
 /**
  * [VI] Nút bấm rồi hỏi lại, đồng ý thì gửi `fields` tới `action`. / [EN] A button that confirms, then posts `fields`

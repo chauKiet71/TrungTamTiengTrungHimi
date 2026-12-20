@@ -29,6 +29,7 @@ import {
   RotateCcw,
   SendHorizontal,
   ShieldAlert,
+  ShieldCheck,
   Undo2,
   UsersRound,
   X,
@@ -57,6 +58,7 @@ import {
   CONVERSATION_KIND_LABEL,
   dayKey,
   dayLabel,
+  FILE_STATE_TEXT,
   messageTime,
   sendFailureText,
 } from "@/lib/chat-messages";
@@ -538,6 +540,10 @@ function Bubble({ message }: { message: MessageView }) {
   const tone = message.mine
     ? "rounded-br-md bg-primary text-primary-fg"
     : "rounded-bl-md bg-surface text-ink shadow-sm ring-1 ring-line";
+  // [VI] G5-04: tệp chưa quét xong hoặc bị giữ thì người khác chỉ thấy câu báo; người gửi vẫn thấy tệp của mình.
+  // [EN] G5-04: a file not yet scanned or held shows others only a notice; the sender still sees their own file.
+  const fileState = message.file?.state ?? "ready";
+  const fileOpen = fileState === "ready" || message.mine;
   return (
     <div
       className={cx(
@@ -545,7 +551,16 @@ function Bubble({ message }: { message: MessageView }) {
         tone,
       )}
     >
-      {message.kind === "IMAGE" && message.file ? (
+      {message.file && !fileOpen ? (
+        <p
+          className="flex items-center gap-2 bg-surface-2 px-3.5 py-2.5 text-sm text-muted"
+          data-testid="file-hidden"
+        >
+          <ShieldCheck className="size-5 shrink-0" aria-hidden />
+          {FILE_STATE_TEXT[fileState === "held" ? "held" : "checking"]}
+        </p>
+      ) : null}
+      {message.kind === "IMAGE" && message.file && fileOpen ? (
         <a href={attachmentHref(message.id)} target="_blank" rel="noopener" className="block">
           {/* [VI] Ảnh qua link tạm của máy chủ, không tối ưu được bằng next/image. / [EN] Images come through a
               short-lived server link, so next/image cannot optimise them. */}
@@ -558,7 +573,7 @@ function Bubble({ message }: { message: MessageView }) {
           />
         </a>
       ) : null}
-      {message.kind === "FILE" && message.file ? (
+      {message.kind === "FILE" && message.file && fileOpen ? (
         <a
           href={attachmentHref(message.id)}
           target="_blank"
@@ -575,13 +590,18 @@ function Bubble({ message }: { message: MessageView }) {
           </span>
         </a>
       ) : null}
+      {message.file && fileOpen && fileState !== "ready" ? (
+        <p className="px-3.5 pt-1.5 text-xs opacity-80" data-testid="file-state">
+          {FILE_STATE_TEXT[fileState]}
+        </p>
+      ) : null}
       {message.text ? <p className="px-3.5 py-2">{message.text}</p> : null}
     </div>
   );
 }
 
-/** [VI] Ô soạn tin, nút gửi tệp (GV ở nhóm lớp), hoặc lý do không gửi được. / [EN] The composer, the attach button
- *      (teachers in class groups), or why sending is blocked. */
+/** [VI] Ô soạn tin, nút gửi tệp (ai gửi tin được đều gửi tệp được, G5-04), hoặc lý do không gửi được. / [EN] The
+ *      composer, the attach button (anyone who may send, G5-04), or why sending is blocked. */
 function Composer({
   conversationId,
   canSend,
@@ -761,8 +781,8 @@ function AttachDialog({
     <Dialog
       open={file !== null}
       onClose={close}
-      title="Gửi tệp vào nhóm lớp"
-      description="Cả lớp xem được. Số điện thoại, link liên lạc trong tên tệp và chú thích sẽ được che."
+      title="Gửi ảnh hoặc tệp"
+      description="Tệp được kiểm tra tự động trước khi người khác mở được. Tệp có số điện thoại, mã QR hay link liên lạc sẽ bị giữ lại chờ Chủ trung tâm duyệt."
       footer={
         <>
           <Button type="button" variant="secondary" onClick={close} disabled={busy}>

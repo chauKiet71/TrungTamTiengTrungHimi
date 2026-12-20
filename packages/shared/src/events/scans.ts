@@ -11,24 +11,26 @@ import { z } from "zod";
 const Id = z.uuid();
 
 /**
- * [VI] Loại đối tượng được quét. Hôm nay có ảnh đại diện (G5-04); file chat thêm ở G3-13.
- * [EN] Kinds of scanned subjects. Today: avatars (G5-04); chat files arrive with G3-13.
+ * [VI] Loại đối tượng được quét: ảnh đại diện và ảnh/tệp gửi trong chat (G5-04).
+ * [EN] Kinds of scanned subjects: avatars and images/files sent in chat (G5-04).
  */
-export const SCAN_SUBJECTS = ["profilePhoto"] as const;
+export const SCAN_SUBJECTS = ["profilePhoto", "chatMessage"] as const;
 
 /** [VI] Kết luận của một lần quét. / [EN] The verdict of one scan. */
 export const SCAN_VERDICTS = ["clean", "hit", "failed"] as const;
 
 /**
- * [VI] Loại phát hiện: SĐT, email, `@tên`/ID, link liên lạc, mã QR, liên lạc trong tên file, file không đọc được chữ.
- * [EN] Finding kinds: phone, email, handle/ID, contact link, QR code, contact in the file name, file without readable
- *      text.
+ * [VI] Loại phát hiện: SĐT, email, `@tên`/ID, link liên lạc, liên lạc mã hóa (Base64/hex), mã QR, liên lạc trong tên
+ *      file, file không đọc được chữ.
+ * [EN] Finding kinds: phone, email, handle/ID, contact link, encoded contact (Base64/hex), QR code, contact in the file
+ *      name, file without readable text.
  */
 export const SCAN_FINDINGS = [
   "phone",
   "email",
   "handle",
   "link",
+  "encoded",
   "qr",
   "file_name",
   "unreadable",

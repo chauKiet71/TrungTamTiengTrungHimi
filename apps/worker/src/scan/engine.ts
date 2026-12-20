@@ -25,15 +25,23 @@ export {
 /** [VI] Tối đa chừng này ký tự chữ mỗi file (đủ để bắt liên lạc, chặn file "bom chữ"). / [EN] Text cap per file. */
 export const MAX_TEXT_CHARS = 2_000_000;
 
+/**
+ * [VI] Âm thanh (mp3/m4a): không có chữ để đọc, chỉ quét tên file (không chuyển giọng nói thành chữ, mục 6.3.6).
+ * [EN] Audio (mp3/m4a): no text to read, only the file name is scanned (no speech-to-text, section 6.3.6).
+ */
+const AUDIO_TYPES = ["audio/mpeg", "audio/mp4"] as const;
+const nameOnly: Extractor = () => Promise.resolve({ parts: [] });
+
 const plainText: Extractor = (input) =>
   Promise.resolve({
     parts: [{ source: "document", text: new TextDecoder("utf-8").decode(input.bytes) }],
   });
 
 /**
- * [VI] Bảng loại file → bộ trích: chữ thường, ảnh (OCR + QR, G5-02), PDF/Word/Excel (G5-03, ảnh nhúng cũng được OCR).
+ * [VI] Bảng loại file → bộ trích: chữ thường, ảnh (OCR + QR, G5-02), PDF/Word/Excel (G5-03, ảnh nhúng cũng được OCR),
+ *      PowerPoint và âm thanh (G5-04, để quét mọi loại tệp chat gửi được).
  * [EN] File type → extractor table: plain text, images (OCR + QR, G5-02), PDF/Word/Excel (G5-03, embedded images are
- *      OCR'd too).
+ *      OCR'd too), PowerPoint and audio (G5-04, so every file type chat accepts can be scanned).
  * @req 6.3.6
  */
 export function createExtractors(ocr: OcrEngine): Readonly<Record<string, Extractor>> {
@@ -44,6 +52,8 @@ export function createExtractors(ocr: OcrEngine): Readonly<Record<string, Extrac
     [DOCUMENT_TYPES.pdf]: createPdfExtractor(image),
     [DOCUMENT_TYPES.docx]: createOfficeExtractor("docx", image),
     [DOCUMENT_TYPES.xlsx]: createOfficeExtractor("xlsx", image),
+    [DOCUMENT_TYPES.pptx]: createOfficeExtractor("pptx", image),
+    ...Object.fromEntries(AUDIO_TYPES.map((type) => [type, nameOnly])),
   };
 }
 

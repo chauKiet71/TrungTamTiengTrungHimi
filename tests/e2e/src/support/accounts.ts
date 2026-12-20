@@ -370,6 +370,10 @@ export async function deleteTestData(): Promise<number> {
     where: { OR: [{ userId: { in: userIds } }, { createdById: { in: userIds } }] },
   });
   await deleteScans(messages.flatMap((item) => (item.fileKey ? [item.fileKey] : [])));
+  // [VI] G5-04: yêu cầu quét của tệp chat (không có khóa ngoại tới tin). / [EN] G5-04: chat file scan requests.
+  await db.scanRequest.deleteMany({
+    where: { subjectType: "chatMessage", subjectId: { in: messageIds } },
+  });
   await db.message.deleteMany({ where: { id: { in: messageIds } } });
   await db.outbox.deleteMany({
     where: { aggregateId: { in: [...messageIds, ...conversationIds] } },
@@ -420,6 +424,10 @@ export async function deleteTestData(): Promise<number> {
     select: { id: true, fileKey: true },
   });
   await deleteScans(photos.map((item) => item.fileKey));
+  // [VI] G5-04: yêu cầu quét ảnh đại diện. / [EN] G5-04: avatar scan requests.
+  await db.scanRequest.deleteMany({
+    where: { subjectType: "profilePhoto", subjectId: { in: photos.map((item) => item.id) } },
+  });
   // [VI] G2-13: sự kiện duyệt ảnh và đổi tài khoản ngân hàng của người thử; thông báo xóa theo tài khoản (Cascade).
   // [EN] G2-13: avatar review and bank change events of test users; notifications cascade with the account.
   await db.outbox.deleteMany({

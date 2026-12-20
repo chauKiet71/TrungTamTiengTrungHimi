@@ -68,7 +68,7 @@ export const FLAG_LABEL: Record<MessageFlagId, string> = {
   PHONE_MASKED: "Che số điện thoại",
   CONTACT_MASKED: "Che liên lạc",
   SUSPICIOUS: "Nghi lách luật",
-  OCR_HIT: "Chữ trong ảnh",
+  OCR_HIT: "Liên lạc trong ảnh/tệp",
   RECALLED: "Đã thu hồi",
 };
 
@@ -170,6 +170,16 @@ export const OVERSIGHT_DONE: Record<string, string> = {
   "da-mo-khoa": "Đã mở lại chat và báo cho người được mở.",
   "da-huy-ban": "Đã hủy quan hệ bạn bè. Cuộc trò chuyện 1-1 chỉ còn để đọc.",
   "da-luu-tuoi": "Đã lưu ngưỡng tuổi mới.",
+  "da-hien-tep": "Đã cho hiện tệp. Mọi người trong cuộc trò chuyện mở được tệp này.",
+};
+
+/**
+ * [VI] Câu hiện thay tệp chưa mở được (G5-04). / [EN] Wording shown instead of a file that cannot open yet (G5-04).
+ * @req 6.3.6
+ */
+export const FILE_STATE_TEXT: Record<"checking" | "held", string> = {
+  checking: "Đang kiểm tra tệp…",
+  held: "Tệp đang chờ Chủ trung tâm duyệt",
 };
 
 /** [VI] Câu lỗi khi tạm khóa / mở khóa không được. / [EN] Wording when a suspension action fails. */
@@ -177,6 +187,7 @@ export const SUSPEND_FAILURE_TEXT: Record<string, string> = {
   notPermitted: "Chỉ Chủ TT tạm khóa hoặc mở khóa chat được.",
   notFound: "Không tìm thấy người này hoặc họ không bị khóa.",
   isAdmin: "Không tạm khóa chat của tài khoản quản trị.",
+  fileNotHeld: "Tệp này không còn chờ duyệt.",
   days: "Hãy chọn thời gian khóa.",
   reasonRequired: "Hãy ghi lý do (5–300 ký tự).",
   unavailable: "Chưa làm được, hãy thử lại sau ít phút.",

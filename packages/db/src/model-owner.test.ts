@@ -67,7 +67,9 @@ describe("ModuleDb", () => {
       "lead" | "leadAppointment" | "placementTest" | "trialLesson" | "waitlistEntry"
     >();
     // [VI] G2B-07: invoicing giữ cài đặt, thông tin người mua, hóa đơn. / [EN] G2B-07: settings, buyers, invoices.
-    expectTypeOf<ModelsOf<"invoicing">>().toEqualTypeOf<"invoiceSettings" | "invoiceBuyer" | "invoice">();
+    expectTypeOf<ModelsOf<"invoicing">>().toEqualTypeOf<
+      "invoiceSettings" | "invoiceBuyer" | "invoice"
+    >();
   });
 
   it("has no raw SQL escape hatch", () => {

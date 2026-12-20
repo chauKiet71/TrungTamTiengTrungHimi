@@ -18,6 +18,7 @@ import {
   openCenter,
   openDirect,
   recallMessage,
+  releaseChatFile,
   sendAttachment,
   sendMessage,
   viewOriginal,
@@ -277,6 +278,27 @@ export async function suspendChatAction(
   }
   revalidatePath(OVERSIGHT_PAGE, "layout");
   redirect(backTo(form, "da-khoa"));
+}
+
+/**
+ * [VI] Chủ TT cho hiện một tệp bị bộ quét giữ lại (form có `messageId`, `back`; G5-04).
+ * [EN] The owner releases a file the scanner held (form with `messageId`, `back`; G5-04).
+ * @req 6.3.6, 7
+ */
+export async function releaseFileAction(form: FormData): Promise<void> {
+  const session = await requireSession();
+  let target: string;
+  try {
+    const result = await releaseChatFile(chatRuntime(), session, text(form, "messageId"));
+    target = result.ok
+      ? backTo(form, "da-hien-tep")
+      : `${OVERSIGHT_PAGE}?loi=${result.reason === "forbidden" ? "notPermitted" : "fileNotHeld"}`;
+  } catch (error) {
+    logFailure("release-file", error);
+    target = `${OVERSIGHT_PAGE}?loi=unavailable`;
+  }
+  revalidatePath(OVERSIGHT_PAGE, "layout");
+  redirect(target);
 }
 
 /**

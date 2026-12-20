@@ -127,6 +127,38 @@ export function buildDocx(options: DocxOptions): Uint8Array {
   return zipSync(files);
 }
 
+/** [VI] Nội dung PowerPoint mẫu. / [EN] Sample PowerPoint content. */
+export interface PptxOptions {
+  slides?: string[];
+  notes?: string;
+  image?: Uint8Array;
+}
+
+/**
+ * [VI] Dựng file .pptx tối giản. / [EN] Builds a minimal .pptx.
+ * @req 6.3.6
+ */
+export function buildPptx(options: PptxOptions): Uint8Array {
+  const A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+  const shape = (text: string) =>
+    `<p:sp><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  const files: Record<string, Uint8Array> = {
+    "[Content_Types].xml": strToU8('<?xml version="1.0"?><Types/>'),
+  };
+  (options.slides ?? []).forEach((text, index) => {
+    files[`ppt/slides/slide${String(index + 1)}.xml`] = strToU8(
+      `<?xml version="1.0"?><p:sld ${A}><p:cSld><p:spTree>${shape(text)}</p:spTree></p:cSld></p:sld>`,
+    );
+  });
+  if (options.notes) {
+    files["ppt/notesSlides/notesSlide1.xml"] = strToU8(
+      `<?xml version="1.0"?><p:notes ${A}>${shape(options.notes)}</p:notes>`,
+    );
+  }
+  if (options.image) files["ppt/media/image1.png"] = options.image;
+  return zipSync(files);
+}
+
 /** [VI] Nội dung Excel mẫu. / [EN] Sample Excel content. */
 export interface XlsxOptions {
   /** [VI] Chuỗi dùng chung. / [EN] Shared strings. */

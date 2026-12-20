@@ -2233,6 +2233,11 @@ model Message {
   fileName       String?       @db.VarChar(200)
   fileMime       String?       @db.VarChar(100)
   fileSize       Int?
+  /// [VI] Kết quả quét tệp (G5-04): PENDING ẩn tệp với người khác tới khi quét xong; HIT/FAILED giữ ẩn chờ Chủ TT
+  ///      duyệt; CLEAN hiện. Tin chữ và tệp gửi trước G5-04 để null (hiện như cũ).
+  /// [EN] File scan state (G5-04): PENDING hides the file from others until scanned; HIT/FAILED keep it hidden for the
+  ///      owner's review; CLEAN shows it. Text messages and files sent before G5-04 stay null (shown as before).
+  fileScan       ScanStatus?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   /// [VI] Lần bị che lại do ghép nhiều tin (G3-08). / [EN] When re-masked by a multi-message join (G3-08).
   remaskedAt     DateTime?     @db.Timestamptz(3)

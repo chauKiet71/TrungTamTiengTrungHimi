@@ -86,6 +86,7 @@ export const SCAN_FINDING_LABEL: Readonly<Record<string, string>> = {
   email: "Email",
   handle: "Tên mạng xã hội",
   link: "Đường link",
+  encoded: "Liên lạc mã hóa",
   qr: "Mã QR",
   file_name: "Tên file",
   unreadable: "Khó đọc",

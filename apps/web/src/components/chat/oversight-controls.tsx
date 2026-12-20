@@ -1,8 +1,10 @@
 /**
  * [VI] Nút của Chủ TT trên trang Giám sát chat (6.5, G3-14): xem bản gốc chưa che (mỗi lần xem ghi audit), thu hồi hộ
- *      kèm lý do, tạm khóa chat (1/3/7/30 ngày hoặc đến khi mở lại, kèm lý do), mở lại chat sớm.
+ *      kèm lý do, tạm khóa chat (1/3/7/30 ngày hoặc đến khi mở lại, kèm lý do), mở lại chat sớm, cho hiện tệp bộ quét
+ *      giữ lại (G5-04).
  * [EN] Owner buttons on the Chat oversight page (6.5, G3-14): view the unmasked original (each view audited), recall
- *      with a reason, suspend chat (1/3/7/30 days or until lifted, with a reason), lift a suspension early.
+ *      with a reason, suspend chat (1/3/7/30 days or until lifted, with a reason), lift a suspension early, release a
+ *      file the scanner held (G5-04).
  * @req 6.5, 7, 10
  */
 "use client";
@@ -13,6 +15,7 @@ import { useActionState, useState, useTransition } from "react";
 import {
   liftSuspensionAction,
   ownerRecallAction,
+  releaseFileAction,
   suspendChatAction,
   viewOriginalAction,
   type OriginalState,
@@ -240,6 +243,27 @@ export function LiftButton({ userId, name, back }: { userId: string; name: strin
       title={`Mở lại chat cho ${name}?`}
       consequence="Người này nhắn 1-1 và nhóm lớp lại được ngay, và nhận thông báo đã được mở."
       confirmLabel="Mở lại chat"
+    />
+  );
+}
+
+/**
+ * [VI] Nút "Cho hiện tệp" (G5-04): tệp bộ quét giữ lại hiện cho mọi người trong cuộc trò chuyện. / [EN] The "Show file"
+ *      button (G5-04): a file the scanner held becomes visible to the conversation.
+ * @req 6.3.6, 7
+ */
+export function ReleaseFileButton({ messageId, back }: { messageId: string; back: string }) {
+  return (
+    <ConfirmActionButton
+      action={releaseFileAction}
+      fields={{ messageId, back }}
+      label="Cho hiện tệp"
+      icon="show"
+      variant="secondary"
+      danger={false}
+      title="Cho mọi người xem tệp này?"
+      consequence="Hãy mở tệp xem trước. Cho hiện rồi thì mọi người trong cuộc trò chuyện mở được; thao tác được ghi nhật ký. Cờ vi phạm vẫn giữ."
+      confirmLabel="Cho hiện tệp"
     />
   );
 }

@@ -69,6 +69,7 @@ describe("lịch thử lại / retry schedule", () => {
       "chat.groupOnEnrollmentRemoved",
       "chat.groupOnEnrollmentTransferred",
       "chat.groupOnEnrollmentResumed",
+      "chat.applyFileScan",
       "moderation.recordFlag",
       "scans.scanProfilePhoto",
     ]);
