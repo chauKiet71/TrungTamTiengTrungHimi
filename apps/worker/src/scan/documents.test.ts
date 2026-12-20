@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
-import { judgeScan } from "@ttt/domain/moderation";
+import { judgeScan } from "@ttt/domain/scans";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { DOCUMENT_TYPES, sheetText, unzipBounded, xmlText } from "./documents";

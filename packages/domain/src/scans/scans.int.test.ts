@@ -19,16 +19,16 @@ import {
   requestScan,
   scanBacklog,
   scanJob,
-  type ModerationDeps,
+  type ScanDeps,
 } from "./index";
 
 const envFile = fileURLToPath(new URL("../../../../.env", import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 const hasInfra = Boolean(process.env.DATABASE_URL);
 
-describe.skipIf(!hasInfra)("moderation scan gate (integration)", () => {
+describe.skipIf(!hasInfra)("scan gate (integration)", () => {
   let db: DbClient;
-  let deps: ModerationDeps;
+  let deps: ScanDeps;
   let clock = new Date("2026-12-20T03:00:00.000Z");
   const subjects: string[] = [];
 

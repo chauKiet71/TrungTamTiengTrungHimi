@@ -18,11 +18,11 @@
 import { fileURLToPath } from "node:url";
 import {
   claimScansToQueue,
-  moderationRuntime,
+  scansRuntime,
   scanFileStore,
   type FileStore,
-  type ModerationDeps,
-} from "@ttt/domain/moderation";
+  type ScanDeps,
+} from "@ttt/domain/scans";
 import { createDispatcher } from "../events/dispatcher";
 import { createScanExhausted, createScanProcessor } from "./processor";
 import { createScanQueue } from "./queue";
@@ -81,7 +81,7 @@ export interface StartScanningOptions {
   /** [VI] `import.meta.url` của file gọi, để tìm tiến trình con. / [EN] The caller's `import.meta.url`. */
   callerUrl: string;
   config?: ScanConfig;
-  moderation?: ModerationDeps;
+  scans?: ScanDeps;
   files?: FileStore;
   /** [VI] Thay file tiến trình con (test). / [EN] Override the child entry (tests). */
   child?: { entry: string; execArgv: string[] };
@@ -99,7 +99,7 @@ export interface StartScanningOptions {
  */
 export async function startScanning(options: StartScanningOptions): Promise<Scanning> {
   const config = options.config ?? readScanConfig();
-  const moderation = options.moderation ?? moderationRuntime();
+  const scans = options.scans ?? scansRuntime();
   const files = options.files ?? scanFileStore();
   const child = options.child ?? scanChildEntry(options.callerUrl);
   const runners = Array.from({ length: config.concurrency }, () =>
@@ -107,7 +107,7 @@ export async function startScanning(options: StartScanningOptions): Promise<Scan
   );
   const free = [...runners];
   const processors = new Map(
-    runners.map((runner) => [runner, createScanProcessor({ moderation, files, runner })]),
+    runners.map((runner) => [runner, createScanProcessor({ scans, files, runner })]),
   );
   const queue = createScanQueue({
     redisUrl: options.redisUrl,
@@ -124,12 +124,12 @@ export async function startScanning(options: StartScanningOptions): Promise<Scan
         free.push(runner);
       }
     },
-    onExhausted: createScanExhausted(moderation, files),
+    onExhausted: createScanExhausted(scans, files),
     ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
     ...(options.retryDelaysMs === undefined ? {} : { retryDelaysMs: options.retryDelaysMs }),
   });
   const claimer = createDispatcher({
-    dispatch: async () => queue.enqueue(await claimScansToQueue(moderation)),
+    dispatch: async () => queue.enqueue(await claimScansToQueue(scans)),
     pollMs: options.pollMs ?? 2000,
   });
   queue.start();

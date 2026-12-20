@@ -1,19 +1,19 @@
 /**
- * [VI] Cổng public của module moderation. G5-01: cổng quét ảnh/file dùng chung (bảng ScanRequest, hàng đợi quét của
+ * [VI] Cổng public của module scans. G5-01: cổng quét ảnh/file dùng chung (bảng ScanRequest, hàng đợi quét của
  *      worker, sự kiện `scan.completed`) và phần chấm kết quả bằng `@ttt/contact-guard`. Sau này thêm "Tin bị gắn cờ"
- *      và đếm vi phạm (6.5). `moderationRuntime()` nối sẵn DB cho app.
- * [EN] Public entry of the moderation module. G5-01: the shared image/file scan gate (ScanRequest table, the worker's
+ *      và đếm vi phạm (6.5). `scansRuntime()` nối sẵn DB cho app.
+ * [EN] Public entry of the scans module. G5-01: the shared image/file scan gate (ScanRequest table, the worker's
  *      scan queue, the `scan.completed` event) and judging with `@ttt/contact-guard`. Flagged messages and violation
- *      counts (6.5) come later. `moderationRuntime()` wires the DB for apps.
+ *      counts (6.5) come later. `scansRuntime()` wires the DB for apps.
  * @req 6.3.6, 6.5
  * @see ADR-0002, ADR-0003
  */
 import type { FileStore } from "../kernel/file-store";
 import { getDb, getFileStore, transactionRunner } from "../kernel/runtime";
-import type { ModerationDeps } from "./scan-service";
+import type { ScanDeps } from "./scan-service";
 
 export { createMemoryFileStore, type FileStore } from "../kernel/file-store";
-export { MODERATION_CONSUMERS, scanProfilePhotoConsumer } from "./consumers";
+export { SCANS_CONSUMERS, scanProfilePhotoConsumer } from "./consumers";
 export {
   contactKinds,
   judgeScan,
@@ -32,7 +32,7 @@ export {
   requestScan,
   scanBacklog,
   scanJob,
-  type ModerationDeps,
+  type ScanDeps,
   type ScanJobView,
   type ScanRecordResult,
   type ScanRequestInput,
@@ -40,11 +40,11 @@ export {
 } from "./scan-service";
 
 /**
- * [VI] Phụ thuộc thật của moderation: Prisma client của tiến trình và đồng hồ hệ thống.
- * [EN] Real moderation dependencies: the process Prisma client and the system clock.
+ * [VI] Phụ thuộc thật của scans: Prisma client của tiến trình và đồng hồ hệ thống.
+ * [EN] Real scans dependencies: the process Prisma client and the system clock.
  * @req 6.3.6
  */
-export function moderationRuntime(): ModerationDeps {
+export function scansRuntime(): ScanDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), now: () => new Date() };
 }

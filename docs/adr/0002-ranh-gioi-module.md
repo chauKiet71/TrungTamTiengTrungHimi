@@ -7,7 +7,7 @@
 - Liên quan: requirement 7, 9, 13; plan 1.2, 1.3, 1.4; ADR-0001, ADR-0003
 
 ## Bối cảnh
-- 8 package, 3 app, 23 module nghiệp vụ, tối đa 3 người viết code song song (plan 3).
+- 8 package, 3 app, 24 module nghiệp vụ, tối đa 3 người viết code song song (plan 3).
 - Không có ranh giới mạng giữa module (ADR-0001). Thiếu luật kiểm bằng máy thì code sẽ thành một khối rối.
 - Dữ liệu nhạy cảm (liên lạc HV, lương, tin nhắn) phải đi qua policy và view theo vai trò (mục 7, 9, 13).
 
@@ -61,7 +61,7 @@ Module chỉ được gọi service của module ở **tầng thấp hơn**. Mu�
 | 1 | `students`, `teachers`, `schedule` |
 | 2 | `classes` |
 | 3 | `notifications`, `attendance`, `materials`, `grades`, `friendships` |
-| 4 | `tuition`, `moderation`, `payroll`, `calls`, `leads` |
+| 4 | `tuition`, `moderation`, `scans`, `payroll`, `calls`, `leads` |
 | 5 | `payments`, `academic`, `invoicing`, `chat`, `imports` |
 | 6 | `reports` |
 
@@ -95,6 +95,7 @@ Danh sách này nằm ở `packages/domain/module-tiers.json` và là nguồn du
 | `chat` | `Conversation` (1-1, nhóm lớp, hộp thư Trung tâm, chat trong phòng gọi), `ConversationMember`, `Message` (bản đã che + bản gốc mã hóa, cờ, thu hồi), `MessageAttachment`, `ReadReceipt`. Bộ đệm ghép tin (Redis) | friendships, classes, accounts, moderation, notifications | `class.created`, `class.ended`, `class.teacherAssigned`, `class.teacherUnassigned`, `enrollment.added`, `enrollment.removed`, `enrollment.transferred`, `enrollment.resumed`, `account.deactivated` | `message.flagged` | 4O, 4P, 5, 6.1, 6.3, 6.5, 8.1 |
 | `calls` | `CallRoom` (tách khỏi `ClassSession`), `CallParticipantLog`, quyền trong phòng (mic, chia sẻ màn hình). Cấp token LiveKit | schedule, classes, holidays, attendance | — | `call.ended` | 4P, 3F, S, R, 5 |
 | `moderation` | `FlagReview` (trang "Tin bị gắn cờ"), `ViolationCount` (3 lần trong 7 ngày), `ChatSuspension` | accounts, notifications | `message.flagged` | — | 6.3.4, 6.5, 7 |
+| `scans` | `ScanRequest` (cổng quét ảnh/file dùng chung, G5): yêu cầu quét, kết quả, loại phát hiện | accounts (`applyPhotoScan`, `photoScanSource`) | `profilePhoto.submitted` | `scan.completed` | 6.1, 6.3.6 |
 
 Ghi chú:
 - Chỉ module sở hữu aggregate mới phát sự kiện của aggregate đó. `academic` làm chuyển lớp và bảo lưu bằng cách gọi `classes`, và `classes` phát `enrollment.*` trong cùng transaction.

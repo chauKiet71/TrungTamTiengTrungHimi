@@ -23,14 +23,14 @@ import {
   EnrollmentTransferredV1,
 } from "./classes";
 import { HolidayConfirmedV1 } from "./holidays";
-import { ScanCompletedV1 } from "./moderation";
+import { ScanCompletedV1 } from "./scans";
 import { PaymentMatchedV1, PaymentOverpaidV1 } from "./payments";
 import { SessionCancelledV1, SessionRescheduledV1 } from "./schedule";
 import { BankAccountChangedV1, RefundPaidV1, TuitionPaymentRecordedV1 } from "./tuition";
 
 export { RESERVATION_EXPIRY_OUTCOMES } from "./academic";
 export { PHOTO_DECISIONS } from "./accounts";
-export { SCAN_FINDINGS, SCAN_SUBJECTS, SCAN_VERDICTS } from "./moderation";
+export { SCAN_FINDINGS, SCAN_SUBJECTS, SCAN_VERDICTS } from "./scans";
 export { ENROLLMENT_BILLINGS, ENROLLMENT_ORIGINS, ENROLLMENT_REMOVAL_REASONS } from "./classes";
 export { OVERPAYMENT_KINDS, PAYMENT_MATCHED_BY } from "./payments";
 export { SESSION_CHANGE_CAUSES } from "./schedule";

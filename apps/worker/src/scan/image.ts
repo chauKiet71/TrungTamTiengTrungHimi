@@ -17,7 +17,7 @@
  */
 import jsQR from "jsqr";
 import sharp from "sharp";
-import type { ScanPart } from "@ttt/domain/moderation";
+import type { ScanPart } from "@ttt/domain/scans";
 import type { Extractor } from "./types";
 import type { OcrEngine } from "./ocr";
 

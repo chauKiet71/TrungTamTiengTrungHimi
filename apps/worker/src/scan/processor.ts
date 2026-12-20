@@ -18,9 +18,9 @@ import {
   recordScanOutcome,
   scanJob,
   type FileStore,
-  type ModerationDeps,
+  type ScanDeps,
   type ScanRecordResult,
-} from "@ttt/domain/moderation";
+} from "@ttt/domain/scans";
 import { UnsupportedFileError } from "./engine";
 import { PermanentScanError } from "./queue";
 import { ScanChildError, type ScanRunner } from "./runner";
@@ -35,7 +35,7 @@ async function dropReleased(files: FileStore, result: ScanRecordResult): Promise
 
 /** [VI] Phụ thuộc của việc quét. / [EN] Scan processing dependencies. */
 export interface ScanProcessorDeps {
-  moderation: ModerationDeps;
+  scans: ScanDeps;
   files: FileStore;
   runner: ScanRunner;
   maxBytes?: number;
@@ -47,7 +47,7 @@ export interface ScanProcessorDeps {
  */
 export function createScanProcessor(deps: ScanProcessorDeps) {
   return async (scanId: string, attempt: number): Promise<void> => {
-    const job = await scanJob(deps.moderation, scanId);
+    const job = await scanJob(deps.scans, scanId);
     if (!job || job.done) return;
     let bytes: Uint8Array | null;
     try {
@@ -74,7 +74,7 @@ export function createScanProcessor(deps: ScanProcessorDeps) {
       throw error;
     }
     const judged = judgeScan(extract);
-    const result = await recordScanOutcome(deps.moderation, scanId, {
+    const result = await recordScanOutcome(deps.scans, scanId, {
       ...judged,
       attempts: attempt,
       durationMs: performance.now() - started,
@@ -88,8 +88,8 @@ export function createScanProcessor(deps: ScanProcessorDeps) {
  *      hidden for human review).
  * @req 6.3.6
  */
-export function createScanExhausted(moderation: ModerationDeps, files: FileStore) {
+export function createScanExhausted(scans: ScanDeps, files: FileStore) {
   return async (scanId: string, attempts: number): Promise<void> => {
-    await dropReleased(files, await recordScanFailure(moderation, scanId, { attempts }));
+    await dropReleased(files, await recordScanFailure(scans, scanId, { attempts }));
   };
 }

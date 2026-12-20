@@ -5,7 +5,7 @@
  *      so `engine.ts` and the extractors (images, documents) never import each other in a cycle.
  * @req 6.3.6
  */
-import type { ScanPart } from "@ttt/domain/moderation";
+import type { ScanPart } from "@ttt/domain/scans";
 
 /** [VI] Một file cần trích chữ. / [EN] One file to extract text from. */
 export interface ScanInput {

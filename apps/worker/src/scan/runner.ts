@@ -15,7 +15,7 @@
  */
 import { fork, type ChildProcess } from "node:child_process";
 import { setPriority } from "node:os";
-import type { ScanExtract } from "@ttt/domain/moderation";
+import type { ScanExtract } from "@ttt/domain/scans";
 import type { ScanInput } from "./engine";
 
 /** [VI] Tùy chọn bộ chạy. / [EN] Runner options. */

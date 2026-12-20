@@ -1,14 +1,14 @@
 /**
  * [VI] Cổng quét dùng chung (6.3.6, G5-01): mọi ảnh/file cần quét đi qua bảng ScanRequest.
  *      - Module có file gọi `requestScan` trong transaction của mình (qua consumer sự kiện, vì module tầng thấp không
- *        được gọi lên moderation). Mỗi đối tượng chỉ có một yêu cầu.
+ *        được gọi lên scans). Mỗi đối tượng chỉ có một yêu cầu.
  *      - Worker gọi `claimScansToQueue` theo chu kỳ để đẩy yêu cầu vào hàng đợi `scan`, đọc `scanJob`, quét, rồi ghi
  *        `recordScanOutcome` hoặc `recordScanFailure`. Ghi kết quả phát `scan.completed` trong cùng transaction, nên
  *        module sở hữu file nhận kết quả qua outbox, không mất khi worker khởi động lại.
  *      - Job treo (worker chết giữa chừng) được đẩy lại sau `STALE_QUEUE_MS`; kết quả chỉ ghi một lần.
  * [EN] The shared scan gate (6.3.6, G5-01): every image/file to scan goes through the ScanRequest table.
  *      - The module owning the file calls `requestScan` in its own transaction (through an event consumer, since
- *        lower-tier modules may not call up into moderation). Each subject has a single request.
+ *        lower-tier modules may not call up into scans). Each subject has a single request.
  *      - The worker calls `claimScansToQueue` periodically to push requests onto the `scan` queue, reads `scanJob`,
  *        scans, then writes `recordScanOutcome` or `recordScanFailure`. Writing the outcome emits `scan.completed` in
  *        the same transaction, so the owning module hears about it through the outbox, surviving worker restarts.
@@ -24,7 +24,7 @@ import type { ScanFinding } from "./judge";
 import * as repo from "./repo";
 
 /** [VI] Phụ thuộc của cổng quét. / [EN] Scan gate dependencies. */
-export interface ModerationDeps {
+export interface ScanDeps {
   db: DbClient;
   transact: Transact;
   now: () => Date;
@@ -43,7 +43,7 @@ export const STALE_QUEUE_MS = 30 * 60 * 1000;
 export const CLAIM_BATCH = 50;
 
 /** [VI] Ai ghi kết quả quét vào outbox. / [EN] Who writes scan outcomes to the outbox. */
-const SCANNER = { kind: "system", id: "moderation.scan" } as const;
+const SCANNER = { kind: "system", id: "scans.scan" } as const;
 
 /** [VI] Một yêu cầu quét mới. / [EN] A new scan request. */
 export interface ScanRequestInput {
@@ -81,7 +81,7 @@ export function requestScan(
  * @req 6.3.6
  */
 export async function claimScansToQueue(
-  deps: ModerationDeps,
+  deps: ScanDeps,
   options: { limit?: number; staleMs?: number } = {},
 ): Promise<string[]> {
   const now = deps.now();
@@ -109,7 +109,7 @@ export interface ScanJobView {
  * [VI] Một yêu cầu quét cho worker; không có thì null. / [EN] One scan request for the worker; null when missing.
  * @req 6.3.6
  */
-export async function scanJob(deps: ModerationDeps, id: string): Promise<ScanJobView | null> {
+export async function scanJob(deps: ScanDeps, id: string): Promise<ScanJobView | null> {
   const row = await repo.findScan(deps.db, id);
   if (!row) return null;
   return {
@@ -155,7 +155,7 @@ async function applyToSubject(
 }
 
 async function finish(
-  deps: ModerationDeps,
+  deps: ScanDeps,
   id: string,
   verdict: "clean" | "hit" | "failed",
   data: { findings: ScanFinding[]; attempts: number; durationMs: number | null },
@@ -205,7 +205,7 @@ async function finish(
  * @req 6.3.6
  */
 export function recordScanOutcome(
-  deps: ModerationDeps,
+  deps: ScanDeps,
   id: string,
   outcome: {
     verdict: "clean" | "hit";
@@ -223,7 +223,7 @@ export function recordScanOutcome(
  * @req 6.3.6
  */
 export function recordScanFailure(
-  deps: ModerationDeps,
+  deps: ScanDeps,
   id: string,
   failure: { attempts: number },
 ): Promise<ScanRecordResult> {
@@ -236,7 +236,7 @@ export function recordScanFailure(
  * @req 6.3.6, 9.1
  */
 export function scanBacklog(
-  deps: ModerationDeps,
+  deps: ScanDeps,
 ): Promise<{ count: number; oldestAt: Date | null }> {
   return repo.pendingStats(deps.db);
 }

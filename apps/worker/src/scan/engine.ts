@@ -9,7 +9,7 @@
  *      always scanned too (evasion 18).
  * @req 6.3.6
  */
-import type { ScanExtract, ScanPart } from "@ttt/domain/moderation";
+import type { ScanExtract, ScanPart } from "@ttt/domain/scans";
 import { createOfficeExtractor, createPdfExtractor, DOCUMENT_TYPES } from "./documents";
 import { createImageExtractor, IMAGE_TYPES } from "./image";
 import type { OcrEngine } from "./ocr";

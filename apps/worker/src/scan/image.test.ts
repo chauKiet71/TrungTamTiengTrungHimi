@@ -9,7 +9,7 @@
  * @req 6.3.6, 6.4
  */
 import { readFileSync } from "node:fs";
-import { judgeScan } from "@ttt/domain/moderation";
+import { judgeScan } from "@ttt/domain/scans";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";

@@ -24,7 +24,7 @@
  */
 import { unzipSync, type UnzipFileInfo } from "fflate";
 import { extractImages, extractLinks, extractText, getDocumentProxy } from "unpdf";
-import type { ScanPart } from "@ttt/domain/moderation";
+import type { ScanPart } from "@ttt/domain/scans";
 import { UnsupportedFileError, type Extractor, type ExtractorOutput } from "./types";
 
 /** [VI] Loại tài liệu quét được. / [EN] Scannable document types. */

@@ -1549,7 +1549,7 @@ model Reservation {
   @@index([studentId])
 }
 
-// ───────────── moderation: quét ảnh và file (G5) / image and file scanning (G5) ─────────────
+// ───────────── scans: quét ảnh và file (G5) / image and file scanning (G5) ─────────────
 
 /// [VI] Kết quả quét một file (6.3.6). PENDING: đang chờ hoặc đang quét. CLEAN: không thấy liên lạc. HIT: thấy SĐT,
 ///      email, ID, link hoặc mã QR, file bị ẩn chờ Chủ TT duyệt. FAILED: quét lỗi sau mọi lần thử, cũng chờ người duyệt.

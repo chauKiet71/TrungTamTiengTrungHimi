@@ -1,8 +1,8 @@
 /**
- * [VI] Truy cập DB của module moderation qua `ModuleDb<"moderation">`: bảng ScanRequest (G5-01). Mọi cập nhật kết quả
+ * [VI] Truy cập DB của module scans qua `ModuleDb<"scans">`: bảng ScanRequest (G5-01). Mọi cập nhật kết quả
  *      là UPDATE có điều kiện `status = PENDING`, nên job chạy trùng (đẩy lại sau khi treo) chỉ ghi kết quả một lần.
  *      Chỉ file service gọi file này.
- * [EN] DB access for the moderation module via `ModuleDb<"moderation">`: the ScanRequest table (G5-01). Every outcome
+ * [EN] DB access for the scans module via `ModuleDb<"scans">`: the ScanRequest table (G5-01). Every outcome
  *      write is a conditional UPDATE on `status = PENDING`, so a duplicate job (re-pushed after hanging) records its
  *      outcome only once. Only service files call it.
  * @req 6.3.6
@@ -12,7 +12,7 @@ import type { ScanStatus } from "@ttt/db";
 import type { ModuleDb, TxClient } from "../kernel/runtime";
 
 /** [VI] Kiểu DB của module. / [EN] The module's DB type. */
-export type ModerationDb = ModuleDb<"moderation">;
+export type ScansDb = ModuleDb<"scans">;
 
 /**
  * [VI] Tạo yêu cầu quét; đối tượng đã có yêu cầu thì giữ nguyên (sự kiện giao lại không tạo trùng).
@@ -20,7 +20,7 @@ export type ModerationDb = ModuleDb<"moderation">;
  * @req 6.3.6
  */
 export async function insertScan(
-  db: ModerationDb | TxClient,
+  db: ScansDb | TxClient,
   data: {
     subjectType: string;
     subjectId: string;
@@ -43,7 +43,7 @@ export async function insertScan(
  * [EN] Requests to push onto the queue: never pushed, or pushed before `staleBefore` and still without an outcome.
  * @req 6.3.6
  */
-export function pendingToQueue(db: ModerationDb | TxClient, staleBefore: Date, limit: number) {
+export function pendingToQueue(db: ScansDb | TxClient, staleBefore: Date, limit: number) {
   return db.scanRequest.findMany({
     where: {
       status: "PENDING",
@@ -61,7 +61,7 @@ export function pendingToQueue(db: ModerationDb | TxClient, staleBefore: Date, l
  * @req 6.3.6
  */
 export async function markQueued(
-  db: ModerationDb | TxClient,
+  db: ScansDb | TxClient,
   id: string,
   seen: Date | null,
   at: Date,
@@ -77,7 +77,7 @@ export async function markQueued(
  * [VI] Một yêu cầu quét. / [EN] One scan request.
  * @req 6.3.6
  */
-export function findScan(db: ModerationDb | TxClient, id: string) {
+export function findScan(db: ScansDb | TxClient, id: string) {
   return db.scanRequest.findUnique({
     where: { id },
     select: {
@@ -102,7 +102,7 @@ export function findScan(db: ModerationDb | TxClient, id: string) {
  * @req 6.3.6
  */
 export async function finishScan(
-  db: ModerationDb | TxClient,
+  db: ScansDb | TxClient,
   id: string,
   data: {
     status: Exclude<ScanStatus, "PENDING">;
@@ -121,7 +121,7 @@ export async function finishScan(
  * [EN] Requests still waiting and the oldest wait, for the system health tile.
  * @req 6.3.6, 9.1
  */
-export async function pendingStats(db: ModerationDb | TxClient) {
+export async function pendingStats(db: ScansDb | TxClient) {
   const [count, oldest] = await Promise.all([
     db.scanRequest.count({ where: { status: "PENDING" } }),
     db.scanRequest.findFirst({

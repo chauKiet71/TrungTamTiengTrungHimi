@@ -1,7 +1,7 @@
 /**
- * [VI] Hợp đồng sự kiện của module moderation (G5-01, mục 6.3.6). Payload chỉ có ID và enum: văn bản trích từ ảnh/file
+ * [VI] Hợp đồng sự kiện của module scans (G5-01, mục 6.3.6). Payload chỉ có ID và enum: văn bản trích từ ảnh/file
  *      không bao giờ đi theo sự kiện (ADR-0003 mục 6). Mọi schema đều `.strict()`.
- * [EN] Event contracts of the moderation module (G5-01, section 6.3.6). Payloads carry only IDs and enums: text taken
+ * [EN] Event contracts of the scans module (G5-01, section 6.3.6). Payloads carry only IDs and enums: text taken
  *      from an image or file never travels with an event (ADR-0003 section 6). Every schema is `.strict()`.
  * @req 6.3.6, 11
  * @see ADR-0003

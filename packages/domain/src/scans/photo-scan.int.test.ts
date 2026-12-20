@@ -1,10 +1,10 @@
 /**
  * [VI] Test tích hợp quét ảnh đại diện (G5-04) với Postgres thật: HV gửi ảnh phát `profilePhoto.submitted`; consumer
- *      `moderation.scanProfilePhoto` tạo đúng một yêu cầu quét (chạy lại không thêm); ghi kết quả sạch thì ảnh tự duyệt
+ *      `scans.scanProfilePhoto` tạo đúng một yêu cầu quét (chạy lại không thêm); ghi kết quả sạch thì ảnh tự duyệt
  *      trong cùng transaction, trả file ảnh cũ để worker xóa; ảnh có phát hiện vẫn ẩn và vào hàng duyệt; ảnh bị thay
  *      trước khi consumer chạy thì không tạo yêu cầu.
  * [EN] Avatar scan integration tests (G5-04) against a real Postgres: a student's photo emits `profilePhoto.submitted`;
- *      the `moderation.scanProfilePhoto` consumer creates exactly one scan request (a rerun adds none); a clean outcome
+ *      the `scans.scanProfilePhoto` consumer creates exactly one scan request (a rerun adds none); a clean outcome
  *      auto-approves the photo in the same transaction and hands back the old file for the worker to delete; a hit
  *      stays hidden and joins the review queue; a photo replaced before the consumer runs gets no request.
  * @req 6.1, 6.3.6
@@ -32,7 +32,7 @@ import {
   recordScanOutcome,
   scanJob,
   scanProfilePhotoConsumer,
-  type ModerationDeps,
+  type ScanDeps,
 } from "./index";
 
 const envFile = fileURLToPath(new URL("../../../../.env", import.meta.url));
@@ -46,7 +46,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 describe.skipIf(!hasInfra)("avatar scanning (integration)", () => {
   let db: DbClient;
   let photos: PhotoDeps;
-  let moderation: ModerationDeps;
+  let scans: ScanDeps;
   let staff: SessionView;
   let learner: SessionView;
   const users: string[] = [];
@@ -115,7 +115,7 @@ describe.skipIf(!hasInfra)("avatar scanning (integration)", () => {
       files: createMemoryFileStore(),
       now: () => new Date(),
     };
-    moderation = { db, transact: transactionRunner(db), now: () => new Date() };
+    scans = { db, transact: transactionRunner(db), now: () => new Date() };
     staff = await newUser("STAFF");
     learner = await newUser("STUDENT");
   });
@@ -146,10 +146,10 @@ describe.skipIf(!hasInfra)("avatar scanning (integration)", () => {
     expect(await requestOf(first)).toHaveLength(1);
     if (!request) throw new Error("no request");
     expect(request).toMatchObject({ status: "PENDING", contentType: "image/png" });
-    expect((await scanJob(moderation, request.id))?.fileKey).toBe(request.fileKey);
+    expect((await scanJob(scans, request.id))?.fileKey).toBe(request.fileKey);
 
     const clean = { verdict: "clean" as const, findings: [], attempts: 1, durationMs: 900 };
-    expect(await recordScanOutcome(moderation, request.id, clean)).toEqual({
+    expect(await recordScanOutcome(scans, request.id, clean)).toEqual({
       recorded: true,
       releasedFileKeys: [],
     });
@@ -160,7 +160,7 @@ describe.skipIf(!hasInfra)("avatar scanning (integration)", () => {
     const [next] = await requestOf(second);
     if (!next) throw new Error("no request");
     const firstKey = (await db.profilePhoto.findUniqueOrThrow({ where: { id: first } })).fileKey;
-    expect(await recordScanOutcome(moderation, next.id, clean)).toEqual({
+    expect(await recordScanOutcome(scans, next.id, clean)).toEqual({
       recorded: true,
       releasedFileKeys: [firstKey],
     });
@@ -178,7 +178,7 @@ describe.skipIf(!hasInfra)("avatar scanning (integration)", () => {
     if (!request) throw new Error("no request");
     expect(
       (
-        await recordScanOutcome(moderation, request.id, {
+        await recordScanOutcome(scans, request.id, {
           verdict: "hit",
           findings: ["qr"],
           attempts: 1,
@@ -200,7 +200,7 @@ describe.skipIf(!hasInfra)("avatar scanning (integration)", () => {
     await deliver(broken);
     const [failing] = await requestOf(broken);
     if (!failing) throw new Error("no request");
-    expect((await recordScanFailure(moderation, failing.id, { attempts: 3 })).recorded).toBe(true);
+    expect((await recordScanFailure(scans, failing.id, { attempts: 3 })).recorded).toBe(true);
     const after = await pendingPhotoQueue(photos, staff);
     if (!after.ok) throw new Error(after.reason);
     expect(after.items.find((item) => item.id === broken)?.scan.outcome).toBe("failed");

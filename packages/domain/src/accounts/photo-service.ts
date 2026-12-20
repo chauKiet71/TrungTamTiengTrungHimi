@@ -1,7 +1,7 @@
 /**
  * [VI] Ảnh đại diện (6.1, G2-09; G5-04 thay duyệt tay bằng bộ quét OCR/QR):
  *      - Ai cũng gửi được ảnh của mình (JPG/PNG/WebP, tối đa 5 MB, xét loại theo nội dung). Ảnh của HV/GV được quét
- *        (sự kiện `profilePhoto.submitted` → moderation): sạch thì tự duyệt (`applyPhotoScan`), có số điện thoại, liên
+ *        (sự kiện `profilePhoto.submitted` → scans): sạch thì tự duyệt (`applyPhotoScan`), có số điện thoại, liên
  *        lạc, mã QR hoặc quét lỗi thì chờ Chủ TT hoặc Giáo vụ duyệt; trong lúc quét và chờ, người khác vẫn thấy ảnh cũ
  *        (hoặc chữ cái đầu). Ảnh của admin được duyệt luôn.
  *      - Gửi ảnh mới khi còn ảnh chờ thì ảnh chờ cũ bị thay (xóa file). Mỗi người tối đa 1 ảnh chờ (index DB).
@@ -11,7 +11,7 @@
  *      Mọi thay đổi ghi audit (không ghi nội dung ảnh, không ghi lý do từ chối vào metadata).
  * [EN] Avatars (6.1, G2-09; G5-04 replaces manual review with the OCR/QR scanner):
  *      - Everyone may submit their own photo (JPG/PNG/WebP, up to 5 MB, content-sniffed). Student/teacher photos are
- *        scanned (`profilePhoto.submitted` → moderation): clean ones are auto-approved (`applyPhotoScan`); a phone,
+ *        scanned (`profilePhoto.submitted` → scans): clean ones are auto-approved (`applyPhotoScan`); a phone,
  *        contact, QR code or failed scan waits for owner or staff review; meanwhile others keep seeing the old photo
  *        (or initials). Admin photos are approved at once.
  *      - A new submission replaces a still-pending one (its file is deleted). At most one pending per user (DB index).
@@ -468,8 +468,8 @@ export interface PhotoScanSource {
 }
 
 /**
- * [VI] File của một ảnh còn chờ quét, cho consumer của moderation; ảnh đã bị thay, gỡ hoặc không cần quét thì null.
- * [EN] The file of a photo still waiting for its scan, for moderation's consumer; null when the photo was replaced,
+ * [VI] File của một ảnh còn chờ quét, cho consumer của scans; ảnh đã bị thay, gỡ hoặc không cần quét thì null.
+ * [EN] The file of a photo still waiting for its scan, for the scans consumer; null when the photo was replaced,
  *      removed or needs no scan.
  * @req 6.1, 6.3.6
  */
@@ -483,15 +483,15 @@ export async function photoScanSource(
 }
 
 /** [VI] Ai ghi các thay đổi do bộ quét. / [EN] Who records scanner-driven changes. */
-const SCANNER_JOB = "moderation.scan";
+const SCANNER_JOB = "scans.scan";
 
 /**
- * [VI] Áp kết quả quét vào ảnh, trong transaction ghi kết quả quét của moderation (G5-04):
+ * [VI] Áp kết quả quét vào ảnh, trong transaction ghi kết quả quét của scans (G5-04):
  *      - `clean`: duyệt tự động, ảnh thành ảnh đang dùng, ảnh cũ bị thay; ghi audit `avatar.approved` (người duyệt là
  *        hệ thống) và phát `profilePhoto.reviewed` để báo người gửi.
  *      - `hit`/`failed`: ảnh vẫn ẩn, vào hàng duyệt kèm loại phát hiện; ghi audit `avatar.flagged`.
  *      Ảnh đã bị thay hoặc gỡ trong lúc quét thì bỏ qua. Trả khóa file cần xóa sau khi commit (ảnh cũ bị thay).
- * [EN] Applies a scan outcome to a photo inside moderation's outcome transaction (G5-04):
+ * [EN] Applies a scan outcome to a photo inside the scans outcome transaction (G5-04):
  *      - `clean`: auto-approved, the photo becomes current and the old one is replaced; audits `avatar.approved` (the
  *        system as reviewer) and emits `profilePhoto.reviewed` to tell the submitter.
  *      - `hit`/`failed`: the photo stays hidden and joins the review queue with its finding kinds; audits

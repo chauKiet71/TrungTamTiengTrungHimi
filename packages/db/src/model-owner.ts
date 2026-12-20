@@ -15,8 +15,8 @@
 import type { Prisma } from "./generated/prisma/client";
 
 /**
- * [VI] 23 module nghiệp vụ, đúng như packages/domain/module-tiers.json (test đối chiếu hai danh sách).
- * [EN] The 23 business modules, as in packages/domain/module-tiers.json (a test keeps the two in sync).
+ * [VI] 24 module nghiệp vụ, đúng như packages/domain/module-tiers.json (test đối chiếu hai danh sách).
+ * [EN] The 24 business modules, as in packages/domain/module-tiers.json (a test keeps the two in sync).
  */
 export const DOMAIN_MODULES = [
   "accounts",
@@ -33,6 +33,7 @@ export const DOMAIN_MODULES = [
   "friendships",
   "tuition",
   "moderation",
+  "scans",
   "payroll",
   "calls",
   "leads",
@@ -104,7 +105,7 @@ export const modelOwner = {
   DeadLetter: "kernel",
   JobHeartbeat: "ops",
   ErrorEvent: "ops",
-  ScanRequest: "moderation",
+  ScanRequest: "scans",
 } as const satisfies Record<Prisma.ModelName, ModelOwner>;
 
 type OwnerMap = typeof modelOwner;

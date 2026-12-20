@@ -14,10 +14,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   createMemoryFileStore,
-  moderationRuntime,
+  scansRuntime,
   requestScan,
-  type ModerationDeps,
-} from "@ttt/domain/moderation";
+  type ScanDeps,
+} from "@ttt/domain/scans";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queueName } from "../events/bus";
 import { SCAN_QUEUE } from "./queue";
@@ -38,16 +38,16 @@ const until = async (check: () => boolean | Promise<boolean>, ms = 30_000) => {
 
 describe.skipIf(!hasInfra)("scan queue (integration)", () => {
   const files = createMemoryFileStore();
-  let moderation: ModerationDeps;
+  let scans: ScanDeps;
   let scanning: Scanning;
   const subjects: string[] = [];
 
   beforeAll(async () => {
-    moderation = moderationRuntime();
+    scans = scansRuntime();
     scanning = await startScanning({
       redisUrl,
       callerUrl: import.meta.url,
-      moderation,
+      scans,
       files,
       child: {
         entry: fileURLToPath(new URL("../scan-child.ts", import.meta.url)),
@@ -62,7 +62,7 @@ describe.skipIf(!hasInfra)("scan queue (integration)", () => {
 
   afterAll(async () => {
     await scanning.stop();
-    const db = moderation.db;
+    const db = scans.db;
     const rows = await db.scanRequest.findMany({
       where: { subjectId: { in: subjects } },
       select: { id: true },
@@ -83,15 +83,15 @@ describe.skipIf(!hasInfra)("scan queue (integration)", () => {
       const body = typeof text === "string" ? new TextEncoder().encode(text) : text;
       await files.put(fileKey, body, contentType);
     }
-    const { id } = await moderation.transact((tx) =>
+    const { id } = await scans.transact((tx) =>
       requestScan(tx, { subjectType: "profilePhoto", subjectId, fileKey, contentType, fileName }),
     );
     await until(async () => {
-      const row = await moderation.db.scanRequest.findUniqueOrThrow({ where: { id } });
+      const row = await scans.db.scanRequest.findUniqueOrThrow({ where: { id } });
       return row.status !== "PENDING";
     });
-    const row = await moderation.db.scanRequest.findUniqueOrThrow({ where: { id } });
-    const events = await moderation.db.outbox.findMany({ where: { aggregateId: id } });
+    const row = await scans.db.scanRequest.findUniqueOrThrow({ where: { id } });
+    const events = await scans.db.outbox.findMany({ where: { aggregateId: id } });
     return { row, events };
   }
 
