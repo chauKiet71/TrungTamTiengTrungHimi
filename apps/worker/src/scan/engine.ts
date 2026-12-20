@@ -10,27 +10,16 @@
  * @req 6.3.6
  */
 import type { ScanExtract, ScanPart } from "@ttt/domain/moderation";
+import { createImageExtractor, IMAGE_TYPES } from "./image";
+import type { OcrEngine } from "./ocr";
+import { UnsupportedFileError, type Extractor, type ScanInput } from "./types";
 
-/** [VI] Một file cần trích chữ. / [EN] One file to extract text from. */
-export interface ScanInput {
-  bytes: Uint8Array;
-  contentType: string;
-  fileName: string | null;
-}
-
-/** [VI] Kết quả của một bộ trích. / [EN] One extractor's output. */
-export interface ExtractorOutput {
-  parts: ScanPart[];
-  unreadable?: boolean;
-}
-
-/** [VI] Một bộ trích chữ theo loại file. / [EN] One extractor for a file type. */
-export type Extractor = (input: ScanInput) => Promise<ExtractorOutput>;
-
-/** [VI] Loại file chưa quét được: ghi FAILED ngay để người duyệt. / [EN] An unscannable type: FAILED at once for review. */
-export class UnsupportedFileError extends Error {
-  override name = "UnsupportedFileError";
-}
+export {
+  UnsupportedFileError,
+  type Extractor,
+  type ExtractorOutput,
+  type ScanInput,
+} from "./types";
 
 /** [VI] Tối đa chừng này ký tự chữ mỗi file (đủ để bắt liên lạc, chặn file "bom chữ"). / [EN] Text cap per file. */
 export const MAX_TEXT_CHARS = 2_000_000;
@@ -41,12 +30,17 @@ const plainText: Extractor = (input) =>
   });
 
 /**
- * [VI] Bảng loại file → bộ trích. G5-02 thêm ảnh (OCR + QR), G5-03 thêm PDF/Word/Excel.
- * [EN] File type → extractor table. G5-02 adds images (OCR + QR), G5-03 adds PDF/Word/Excel.
+ * [VI] Bảng loại file → bộ trích: chữ thường, ảnh (OCR + QR, G5-02). G5-03 thêm PDF/Word/Excel.
+ * [EN] File type → extractor table: plain text, images (OCR + QR, G5-02). G5-03 adds PDF/Word/Excel.
+ * @req 6.3.6
  */
-export const EXTRACTORS: Readonly<Record<string, Extractor>> = {
-  "text/plain": plainText,
-};
+export function createExtractors(ocr: OcrEngine): Readonly<Record<string, Extractor>> {
+  const image = createImageExtractor(ocr);
+  return {
+    "text/plain": plainText,
+    ...Object.fromEntries(IMAGE_TYPES.map((type) => [type, image])),
+  };
+}
 
 /**
  * [VI] Trích chữ của một file: tên file + phần chữ của bộ trích theo loại. Chữ dài quá thì cắt bớt.
@@ -55,7 +49,7 @@ export const EXTRACTORS: Readonly<Record<string, Extractor>> = {
  */
 export async function extractText(
   input: ScanInput,
-  extractors: Readonly<Record<string, Extractor>> = EXTRACTORS,
+  extractors: Readonly<Record<string, Extractor>>,
 ): Promise<ScanExtract> {
   const extractor = extractors[input.contentType];
   if (!extractor) {

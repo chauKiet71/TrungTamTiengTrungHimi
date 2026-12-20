@@ -9,16 +9,22 @@
  *      never blocked. Exits when the parent disconnects.
  * @req 6.3.6
  */
-import { extractText, type ScanInput } from "./scan/engine";
+import { createExtractors, extractText, type ScanInput } from "./scan/engine";
+import { createOcrEngine } from "./scan/ocr";
 
 interface Request {
   id: number;
   input: ScanInput;
 }
 
-process.on("disconnect", () => process.exit(0));
+const ocr = createOcrEngine();
+const extractors = createExtractors(ocr);
+
+process.on("disconnect", () => {
+  void ocr.close().finally(() => process.exit(0));
+});
 process.on("message", (message: Request) => {
-  void extractText(message.input).then(
+  void extractText(message.input, extractors).then(
     (extract) => process.send?.({ id: message.id, ok: true, extract }),
     (error: unknown) =>
       // [VI] Chỉ gửi tên lỗi: thông báo lỗi của thư viện có thể chứa nội dung file.

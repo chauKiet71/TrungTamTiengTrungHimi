@@ -43,6 +43,15 @@ catalog:
   redis: ^6.4.0
   # [VI] Hàng đợi job của consumer sự kiện (ADR-0003, G2-04). / [EN] Event consumer job queues (ADR-0003, G2-04).
   bullmq: ^6.7.16
+  # [VI] Bộ quét ảnh (G5-02): OCR Tesseract chạy bằng WASM, dữ liệu ngôn ngữ cài sẵn qua npm (không tải lúc chạy),
+  #      sharp giải mã/thu nhỏ ảnh, jsqr đọc mã QR. / [EN] Image scanner (G5-02): WASM Tesseract OCR, language data
+  #      installed from npm (no runtime download), sharp decodes/resizes images, jsqr reads QR codes.
+  tesseract.js: ^7.0.0
+  "@tesseract.js-data/eng": ^1.0.0
+  "@tesseract.js-data/vie": ^1.0.0
+  "@tesseract.js-data/chi_sim": ^1.0.0
+  sharp: ^0.35.6
+  jsqr: ^1.4.0
   server-only: ^0.0.1
   simple-git-hooks: ^2.14.0
   tailwindcss: 4.3.5

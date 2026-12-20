@@ -10,7 +10,7 @@
  * @req 6.3.6, 9.1, 11
  */
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   createMemoryFileStore,
@@ -71,11 +71,18 @@ describe.skipIf(!hasInfra)("scan queue (integration)", () => {
     await db.scanRequest.deleteMany({ where: { subjectId: { in: subjects } } });
   });
 
-  async function scan(text: string | null, contentType = "text/plain", fileName = "ghi-chu.txt") {
+  async function scan(
+    text: string | Uint8Array | null,
+    contentType = "text/plain",
+    fileName = "ghi-chu.txt",
+  ) {
     const subjectId = randomUUID();
     subjects.push(subjectId);
     const fileKey = `scan-test/${subjectId}`;
-    if (text !== null) await files.put(fileKey, new TextEncoder().encode(text), contentType);
+    if (text !== null) {
+      const body = typeof text === "string" ? new TextEncoder().encode(text) : text;
+      await files.put(fileKey, body, contentType);
+    }
     const { id } = await moderation.transact((tx) =>
       requestScan(tx, { subjectType: "profilePhoto", subjectId, fileKey, contentType, fileName }),
     );
@@ -94,6 +101,15 @@ describe.skipIf(!hasInfra)("scan queue (integration)", () => {
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("scan.completed");
   }, 40_000);
+
+  it("reads a phone off an image in the child process (OCR)", async () => {
+    const card = new Uint8Array(
+      readFileSync(new URL("./fixtures/images/card.png", import.meta.url)),
+    );
+    const { row } = await scan(card, "image/png", "anh-dai-dien.png");
+    expect(row).toMatchObject({ status: "HIT" });
+    expect(row.findings).toEqual(expect.arrayContaining(["phone", "email"]));
+  }, 60_000);
 
   it("passes a clean file", async () => {
     const { row } = await scan("Bài 5: 你好, hẹn gặp lúc 19:30 ngày 17/12/2026");
