@@ -36,7 +36,9 @@
     "./invoicing": "./src/invoicing/index.ts",
     "./invoicing/client": "./src/invoicing/client.ts",
     "./friendships": "./src/friendships/index.ts",
-    "./friendships/client": "./src/friendships/client.ts"
+    "./friendships/client": "./src/friendships/client.ts",
+    "./chat": "./src/chat/index.ts",
+    "./chat/client": "./src/chat/client.ts"
   },
   "scripts": {
     "lint": "eslint .",

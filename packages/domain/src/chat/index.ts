@@ -1,0 +1,86 @@
+/**
+ * [VI] Cổng public của module chat (mục 4O, 6.5, G3-06..G3-13): danh sách, mở 1-1 và hộp thư Trung tâm, xem, gửi, đã
+ *      xem, quyền vào phòng realtime. `chatRuntime()` nối DB, khóa chat và Redis pub/sub (kênh `CHAT_CHANNEL`).
+ * [EN] Public entry of the chat module (section 4O, 6.5, G3-06..G3-13): list, opening 1-1 and centre threads, reading,
+ *      sending, seen, realtime room access. `chatRuntime()` wires the DB, the chat key and Redis pub/sub
+ *      (`CHAT_CHANNEL`).
+ * @req 4O, 6.5
+ */
+import { getChatKey, getDb, getRedis, transactionRunner } from "../kernel/runtime";
+import type { ChatDeps, ChatSignal } from "./service";
+
+export * from "./client";
+export {
+  buildMessageViews,
+  conversationList,
+  conversationView,
+  isAdminSession,
+  isChatId,
+  markRead,
+  mayJoinRoom,
+  openCenter,
+  openDirect,
+  registerSendHook,
+  sendMessage,
+  sendState,
+  toMessageView,
+  unreadTotal,
+  viewerRole,
+  type ChatDeps,
+  type ChatPublisher,
+  type ChatSignal,
+  type ConversationRow,
+  type ConversationSummary,
+  type ConversationView,
+  type MessageRow,
+  type MessageView,
+  type OpenResult,
+  type PageCursor,
+  type SendHook,
+  type SendResult,
+  type SendState,
+  type ViewerRole,
+} from "./service";
+
+/** [VI] Kênh Redis báo app realtime. / [EN] Redis channel nudging the realtime app. */
+export const CHAT_CHANNEL = "ttt:chat";
+
+/**
+ * [VI] Đọc tín hiệu chat từ chuỗi JSON (app realtime nhận qua Redis); sai dạng thì null.
+ * [EN] Parses a chat signal from JSON (the realtime app receives it over Redis); null when malformed.
+ * @req 4O
+ */
+export function parseChatSignal(raw: string): ChatSignal | null {
+  try {
+    const value = JSON.parse(raw) as Partial<ChatSignal>;
+    if (value.type !== "message" && value.type !== "update" && value.type !== "read") return null;
+    if (typeof value.conversationId !== "string") return null;
+    return {
+      type: value.type,
+      conversationId: value.conversationId,
+      ...(typeof value.messageId === "string" ? { messageId: value.messageId } : {}),
+      ...(typeof value.userId === "string" ? { userId: value.userId } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * [VI] Phụ thuộc thật cho app: DB, khóa chat, báo tín hiệu qua Redis (lỗi Redis không làm hỏng việc gửi).
+ * [EN] Real dependencies for apps: DB, chat key, signals over Redis (Redis failures never break sending).
+ * @req 4O
+ */
+export function chatRuntime(): ChatDeps {
+  const db = getDb();
+  return {
+    db,
+    transact: transactionRunner(db),
+    now: () => new Date(),
+    chatKey: getChatKey(),
+    publish: async (signal) => {
+      const redis = await getRedis();
+      await redis.publish(CHAT_CHANNEL, JSON.stringify(signal));
+    },
+  };
+}

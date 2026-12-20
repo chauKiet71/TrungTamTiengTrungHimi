@@ -47,6 +47,11 @@ catalog:
   bullmq: ^6.7.16
   server-only: ^0.0.1
   simple-git-hooks: ^2.14.0
+  # [VI] Chat thời gian thực (G3-07): máy chủ, adapter Redis cho nhiều tiến trình, client trên trình duyệt.
+  # [EN] Realtime chat (G3-07): server, Redis adapter for several processes, browser client.
+  socket.io: ^4.8.1
+  "@socket.io/redis-adapter": ^8.3.0
+  socket.io-client: ^4.8.1
   tailwindcss: 4.3.5
   tsup: ^9.0.0
   tsx: ^4.23.16

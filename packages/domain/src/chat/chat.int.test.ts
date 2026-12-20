@@ -1,0 +1,304 @@
+/**
+ * [VI] Test tích hợp chat (G3-07) trên DB thật: chat 1-1 chỉ mở khi là bạn, tin bị che theo mục 6.1 và bản gốc được
+ *      mã hóa (mở lại được bằng khóa chat, aad = mã tin), người nhận chỉ thấy bản che còn người gửi thấy cảnh báo,
+ *      admin không bị che và hiện là "Trung tâm" trong hộp thư Trung tâm, đã xem, hủy kết bạn thì chỉ còn đọc,
+ *      người ngoài không xem và không vào phòng realtime được.
+ * [EN] Chat integration tests (G3-07) on a real DB: 1-1 chats open only between friends, messages are masked per 6.1
+ *      and the original is sealed (opens with the chat key, aad = message id), the recipient sees only the masked
+ *      text while the sender gets a warning, admins are not masked and show as "Trung tâm" in centre threads, seen
+ *      marks, unfriending makes the chat read-only, outsiders can neither view nor join the realtime room.
+ * @req 4O, 6.1, 6.5
+ */
+import { hashPassword, openSecret } from "@ttt/crypto";
+import { randomBytes, randomInt } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  createMemoryLoginThrottle,
+  signIn,
+  type AccountsDeps,
+  type SessionView,
+} from "../accounts";
+import {
+  answerFriendRequest,
+  sendFriendRequest,
+  unfriend,
+  type FriendshipsDeps,
+} from "../friendships";
+import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
+import {
+  CENTER_TITLE,
+  conversationList,
+  conversationView,
+  markRead,
+  mayJoinRoom,
+  openCenter,
+  openDirect,
+  sendMessage,
+  unreadTotal,
+  type ChatDeps,
+  type ChatSignal,
+} from "./index";
+
+const envFile = fileURLToPath(new URL("../../../../.env", import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+const hasInfra = Boolean(process.env.DATABASE_URL);
+
+const PASSWORD = "Mật-khẩu-thử-2026";
+const run = randomBytes(4).toString("hex");
+const DAY = 24 * 60 * 60 * 1000;
+
+describe.skipIf(!hasInfra)("chat (integration)", () => {
+  let db: DbClient;
+  let accounts: AccountsDeps;
+  let friends: FriendshipsDeps;
+  let deps: ChatDeps;
+  let owner: SessionView;
+  let teacher: SessionView;
+  let alice: SessionView;
+  let bob: SessionView;
+  let stranger: SessionView;
+  const signals: ChatSignal[] = [];
+  const users: string[] = [];
+  const classIds: string[] = [];
+  const conversations: string[] = [];
+  let courseId = "";
+  let seq = 0;
+  let directId = "";
+
+  async function newUser(role: "OWNER" | "TEACHER" | "STUDENT") {
+    seq += 1;
+    const branchId = (await db.branch.findFirstOrThrow({ select: { id: true } })).id;
+    const user = await db.user.create({
+      data: {
+        username: `ct${run}.${String(seq)}`,
+        displayName: `Người thử chat ${run} ${String(seq)}`,
+        passwordHash: await hashPassword(PASSWORD),
+        roleGrants: { create: { role, branchId: role === "OWNER" ? null : branchId } },
+      },
+    });
+    users.push(user.id);
+    if (role === "TEACHER") {
+      await db.teacher.create({
+        data: { userId: user.id, branchId, fullName: `GV chat ${String(seq)}` },
+      });
+    }
+    if (role === "STUDENT") {
+      await db.student.create({
+        data: {
+          userId: user.id,
+          code: `C${run}${String(seq)}`,
+          fullName: `HV chat ${String(seq)}`,
+          dateOfBirth: new Date(Date.UTC(2000, 0, 1)),
+          status: "STUDYING",
+        },
+      });
+    }
+    const result = await signIn(accounts, { username: user.username, password: PASSWORD });
+    if (!result.ok) throw new Error(`sign-in failed: ${result.reason}`);
+    return result.session;
+  }
+
+  beforeAll(async () => {
+    db = getDb();
+    const now = () => new Date();
+    accounts = {
+      db,
+      transact: transactionRunner(db),
+      throttle: createMemoryLoginThrottle(now),
+      twoFactorKey: randomBytes(32),
+      now,
+    };
+    friends = { db, transact: transactionRunner(db), now };
+    deps = {
+      db,
+      transact: transactionRunner(db),
+      now,
+      chatKey: randomBytes(32),
+      publish: (signal) => {
+        signals.push(signal);
+        return Promise.resolve();
+      },
+    };
+    owner = await newUser("OWNER");
+    teacher = await newUser("TEACHER");
+    alice = await newUser("STUDENT");
+    bob = await newUser("STUDENT");
+    stranger = await newUser("STUDENT");
+    const course = await db.course.create({
+      data: {
+        code: `CT${String(randomInt(1000, 9999))}`,
+        name: `Khóa chat ${run}`,
+        level: "HSK1",
+        sessionCount: 24,
+        sessionMinutes: 90,
+        createdById: owner.user.id,
+      },
+    });
+    courseId = course.id;
+    const branchId = (await db.branch.findFirstOrThrow({ select: { id: true } })).id;
+    const start = Date.now();
+    const created = await db.class.create({
+      data: {
+        branchId,
+        courseId,
+        name: `Lớp chat ${run}`,
+        mode: "ONLINE",
+        startsOn: new Date(start - 7 * DAY),
+        endsOn: new Date(start + 90 * DAY),
+        minStudents: 1,
+        maxStudents: 10,
+        tuitionVnd: 3_000_000,
+        status: "ACTIVE",
+        openedOn: new Date(start - 7 * DAY),
+      },
+    });
+    classIds.push(created.id);
+    const teacherId = (await db.teacher.findUniqueOrThrow({ where: { userId: teacher.user.id } }))
+      .id;
+    await db.classTeacher.create({ data: { classId: created.id, teacherId } });
+    for (const student of [alice, bob]) {
+      const studentId = (await db.student.findUniqueOrThrow({ where: { userId: student.user.id } }))
+        .id;
+      await db.enrollment.create({
+        data: { classId: created.id, studentId, joinedOn: new Date(start - 7 * DAY) },
+      });
+    }
+  });
+
+  afterAll(async () => {
+    const owned = await db.conversation.findMany({
+      where: {
+        OR: [
+          { userLowId: { in: users } },
+          { ownerUserId: { in: users } },
+          { id: { in: conversations } },
+        ],
+      },
+      select: { id: true },
+    });
+    const ids = owned.map((row) => row.id);
+    await db.message.deleteMany({ where: { conversationId: { in: ids } } });
+    await db.conversationMember.deleteMany({ where: { conversationId: { in: ids } } });
+    await db.conversation.deleteMany({ where: { id: { in: ids } } });
+    await db.friendRequest.deleteMany({ where: { fromUserId: { in: users } } });
+    await db.friendship.deleteMany({ where: { userLowId: { in: users } } });
+    await db.enrollment.deleteMany({ where: { classId: { in: classIds } } });
+    await db.classTeacher.deleteMany({ where: { classId: { in: classIds } } });
+    await db.class.deleteMany({ where: { id: { in: classIds } } });
+    await db.course.deleteMany({ where: { id: courseId } });
+    await db.student.deleteMany({ where: { userId: { in: users } } });
+    await db.teacher.deleteMany({ where: { userId: { in: users } } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+  });
+
+  it("opens a 1-1 chat only between friends", async () => {
+    expect(await openDirect(deps, alice, bob.user.id)).toEqual({
+      ok: false,
+      reason: "notFriends",
+    });
+    const request = await sendFriendRequest(friends, alice, bob.user.id);
+    if (!request.ok) throw new Error(JSON.stringify(request));
+    await answerFriendRequest(friends, bob, request.requestId, true);
+    const opened = await openDirect(deps, alice, bob.user.id);
+    if (!opened.ok) throw new Error(JSON.stringify(opened));
+    directId = opened.conversationId;
+    conversations.push(directId);
+    expect(await openDirect(deps, bob, alice.user.id)).toEqual({
+      ok: true,
+      conversationId: directId,
+    });
+  });
+
+  it("masks contacts, seals the original and warns only the sender", async () => {
+    const sent = await sendMessage(deps, alice, directId, "Gọi mình số 0912345678 nhé");
+    if (!sent.ok) throw new Error(JSON.stringify(sent));
+    expect(sent.message.text).not.toContain("0912345678");
+    expect(sent.message.maskedWarning).toBe(true);
+    expect(signals).toContainEqual({
+      type: "message",
+      conversationId: directId,
+      messageId: sent.message.id,
+    });
+
+    const row = await db.message.findUniqueOrThrow({ where: { id: sent.message.id } });
+    expect(row.body).not.toContain("0912345678");
+    expect(row.flags).toContain("PHONE_MASKED");
+    const box = row.originalBox ?? "";
+    expect(box).not.toContain("0912345678");
+    expect(openSecret(box, deps.chatKey, row.id)).toBe("Gọi mình số 0912345678 nhé");
+    expect(() => openSecret(box, deps.chatKey, "other-id")).toThrow();
+
+    const seenByBob = await conversationView(deps, bob, directId);
+    const last = seenByBob?.messages.at(-1);
+    expect(last?.text).toBe(sent.message.text);
+    expect(last?.maskedWarning).toBe(false);
+    expect(last?.mine).toBe(false);
+    expect(seenByBob?.canSend).toBe(true);
+  });
+
+  it("counts unread and marks seen", async () => {
+    expect(await unreadTotal(deps, bob)).toBeGreaterThanOrEqual(1);
+    expect(await markRead(deps, bob, directId)).toBe(true);
+    expect(await unreadTotal(deps, bob)).toBe(0);
+    const view = await conversationView(deps, alice, directId);
+    expect(view?.seenUpTo).not.toBeNull();
+    expect(signals.some((item) => item.type === "read" && item.userId === bob.user.id)).toBe(true);
+  });
+
+  it("keeps outsiders out of views, sending and rooms", async () => {
+    expect(await conversationView(deps, stranger, directId)).toBeNull();
+    expect(await mayJoinRoom(deps, stranger, directId)).toBe(false);
+    expect(await mayJoinRoom(deps, alice, directId)).toBe(true);
+    expect(await sendMessage(deps, stranger, directId, "xin chào")).toEqual({
+      ok: false,
+      reason: "notFound",
+    });
+    expect(await sendMessage(deps, alice, directId, "   ")).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+  });
+
+  it("becomes read-only after unfriending, history kept", async () => {
+    await unfriend(friends, bob, alice.user.id);
+    const view = await conversationView(deps, alice, directId);
+    expect(view?.canSend).toBe(false);
+    expect(view?.blocker).toBe("notFriends");
+    expect(view?.messages.length).toBeGreaterThanOrEqual(1);
+    expect(await sendMessage(deps, alice, directId, "còn đó không")).toEqual({
+      ok: false,
+      reason: "notFriends",
+    });
+  });
+
+  it("centre thread: admins reply unmasked and appear as the centre", async () => {
+    expect(await openCenter(deps, owner)).toEqual({ ok: false, reason: "notPermitted" });
+    const opened = await openCenter(deps, teacher);
+    if (!opened.ok) throw new Error(JSON.stringify(opened));
+    conversations.push(opened.conversationId);
+    const asked = await sendMessage(
+      deps,
+      teacher,
+      opened.conversationId,
+      "Em xin nghỉ buổi tối nay",
+    );
+    expect(asked.ok).toBe(true);
+
+    const inbox = await conversationList(deps, owner);
+    expect(inbox.some((row) => row.id === opened.conversationId)).toBe(true);
+    const reply = await sendMessage(deps, owner, opened.conversationId, "Gọi 0912345678 nhé");
+    if (!reply.ok) throw new Error(JSON.stringify(reply));
+    expect(reply.message.text).toBe("Gọi 0912345678 nhé");
+
+    const seen = await conversationView(deps, teacher, opened.conversationId);
+    const last = seen?.messages.at(-1);
+    expect(last?.senderName).toBe(CENTER_TITLE);
+    expect(last?.text).toBe("Gọi 0912345678 nhé");
+    expect(seen?.seenUpTo).not.toBeNull();
+    const staffView = await conversationView(deps, owner, opened.conversationId);
+    expect(staffView?.role).toBe("staff");
+    expect(staffView?.messages.at(-1)?.senderName).not.toBe(CENTER_TITLE);
+  });
+});
