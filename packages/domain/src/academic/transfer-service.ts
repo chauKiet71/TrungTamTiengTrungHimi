@@ -851,8 +851,10 @@ export async function academicDesk(
   deps: AcademicDeps,
   session: SessionView,
 ): Promise<{ ok: true; view: AcademicDeskView } | MoveFail> {
+  // [VI] G2-11: trang chỉ đọc nên kiểm "academic.view" (Chủ TT, Giáo vụ); HV không có dữ kiện chủ nên bị từ chối.
+  // [EN] G2-11: a read-only page checks "academic.view" (owners, staff); students lack the owner fact and are denied.
   const now = deps.now();
-  if (!mayManage(session, now)) return fail("forbidden");
+  if (!can(toActor(session, now), "academic.view").allowed) return fail("forbidden");
   const [reservations, transfers] = await Promise.all([
     repo.activeReservations(deps.db, DESK_TAKE),
     repo.recentTransfers(deps.db, 20),

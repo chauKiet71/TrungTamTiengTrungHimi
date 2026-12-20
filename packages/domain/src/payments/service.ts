@@ -15,7 +15,8 @@
  * @req I.5, 9
  * @see ADR-0002
  */
-import type { SessionView } from "../accounts";
+import { can } from "@ttt/policy";
+import { toActor, type SessionView } from "../accounts";
 import { isUniqueViolation, type DbClient, type Transact } from "../kernel/runtime";
 import { studentIdOfUser } from "../students";
 import { installmentBrief, paymentOptions, type InstallmentBrief } from "../tuition";
@@ -63,7 +64,10 @@ async function ownInstallment(
   const studentId = await studentIdOfUser(deps.db, session.user.id);
   if (!studentId) return null;
   const brief = await installmentBrief(deps.db, installmentId);
-  if (!brief || brief.studentId !== studentId || brief.chargeStatus === "VOID") return null;
+  if (!brief || brief.chargeStatus === "VOID") return null;
+  // [VI] G2-11: ma trận mục 7 "tuition.payOnline": chỉ HV chủ của đợt. / [EN] G2-11: matrix rule, own installment only.
+  const ownerUserId = brief.studentId === studentId ? session.user.id : undefined;
+  if (!can(toActor(session, deps.now()), "tuition.payOnline", { ownerUserId }).allowed) return null;
   return brief;
 }
 
