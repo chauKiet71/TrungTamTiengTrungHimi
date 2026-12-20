@@ -10,6 +10,7 @@ import {
   noticeForAppointment,
   noticeForAppointmentClose,
   noticeForPlacement,
+  percentText,
   placementFieldError,
   seatsText,
   leadDay,
@@ -91,5 +92,14 @@ describe("lead messages", () => {
     expect(noticeForPlacement("locked").tone).toBe("info");
     expect(seatsText(1)).toBe("Còn 1 chỗ cuối");
     expect(seatsText(4)).toBe("Còn 4 chỗ");
+  });
+});
+
+describe("báo cáo tuyển sinh / enrolment report (G2B-06)", () => {
+  it("formats rates as rounded percents, a dash when there are none", () => {
+    expect(percentText(null)).toBe("—");
+    expect(percentText(0)).toBe("0%");
+    expect(percentText(2 / 3)).toBe("67%");
+    expect(percentText(1)).toBe("100%");
   });
 });

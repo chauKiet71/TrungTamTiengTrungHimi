@@ -24,6 +24,7 @@ import { Badge, cx, FIELD_CLASS } from "@ttt/ui";
 import {
   AlarmClock,
   ArrowLeft,
+  ChartColumn,
   ChevronRight as Go,
   FileSpreadsheet,
   Megaphone,
@@ -41,6 +42,7 @@ import {
   leadsHref,
   leadWhen,
   NEW_LEAD_PAGE,
+  REPORT_PAGE,
   STATUS_SLUG,
   STATUS_TONE,
   statusOfSlug,
@@ -107,6 +109,13 @@ async function LeadsScreen({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href={REPORT_PAGE}
+            className="inline-flex min-h-11 items-center gap-2 rounded-ctl border border-line bg-surface px-4 text-[15px] font-semibold hover:bg-surface-2"
+          >
+            <ChartColumn className="size-5" aria-hidden />
+            Báo cáo
+          </Link>
           <Link
             href="/quan-tri/nhap-du-lieu"
             className="inline-flex min-h-11 items-center gap-2 rounded-ctl border border-line bg-surface px-4 text-[15px] font-semibold hover:bg-surface-2"

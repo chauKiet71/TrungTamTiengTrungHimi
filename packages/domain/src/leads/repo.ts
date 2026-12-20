@@ -1,7 +1,7 @@
 /**
- * [VI] Truy cập DB của module leads (mục Q, G2B-01..05): bảng Lead, LeadAppointment, PlacementTest, TrialLesson,
+ * [VI] Truy cập DB của module leads (mục Q, G2B-01..06): bảng Lead, LeadAppointment, PlacementTest, TrialLesson,
  *      WaitlistEntry. Chỉ service của module gọi file này.
- * [EN] DB access of the leads module (section Q, G2B-01..05): the Lead, LeadAppointment, PlacementTest, TrialLesson
+ * [EN] DB access of the leads module (section Q, G2B-01..06): the Lead, LeadAppointment, PlacementTest, TrialLesson
  *      and WaitlistEntry tables. Only the module's services call it.
  * @req Q, 8.1
  */
@@ -719,4 +719,41 @@ export async function moveLeadWaitlist(
     else
       await db.waitlistEntry.update({ where: { id: row.id }, data: { leadId: null, studentId } });
   }
+}
+
+/**
+ * [VI] G2B-06: đếm lead theo nguồn, trạng thái, lý do, người phụ trách, tạo từ mốc `since` (null = tất cả), có thể chỉ
+ *      của một người phụ trách.
+ * [EN] G2B-06: lead counts by source, status, reason and assignee, created since `since` (null = all time), optionally
+ *      for one assignee.
+ * @req Q, 7
+ */
+export async function reportCounts(
+  db: LeadsDb,
+  since: Date | null,
+  assigneeId?: string,
+): Promise<
+  {
+    source: LeadSourceId;
+    status: LeadStatusId;
+    lostReason: LeadLostReasonId | null;
+    assigneeId: string | null;
+    count: number;
+  }[]
+> {
+  const rows = await db.lead.groupBy({
+    by: ["source", "status", "lostReason", "assigneeId"],
+    where: {
+      ...(since ? { createdAt: { gte: since } } : {}),
+      ...(assigneeId ? { assigneeId } : {}),
+    },
+    _count: { _all: true },
+  });
+  return rows.map((row) => ({
+    source: row.source,
+    status: row.status,
+    lostReason: row.lostReason,
+    assigneeId: row.assigneeId,
+    count: row._count._all,
+  }));
 }

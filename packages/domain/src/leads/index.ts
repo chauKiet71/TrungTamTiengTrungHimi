@@ -126,3 +126,16 @@ export function leadsRuntime(): LeadsDeps {
   const db = getDb();
   return { db, transact: transactionRunner(db), now: () => new Date() };
 }
+export {
+  buildEnrolmentReport,
+  DEFAULT_REPORT_PERIOD,
+  parseReportPeriod,
+  REPORT_PERIOD_LABEL,
+  REPORT_PERIODS,
+  reportSince,
+  type EnrolmentReport,
+  type FunnelFigures,
+  type ReportCountRow,
+  type ReportPeriod,
+} from "./report-rules";
+export { enrolmentReport, type EnrolmentReportView } from "./report-service";

@@ -22,6 +22,7 @@ import {
   CalendarHeart,
   CalendarOff,
   CalendarPlus,
+  ChartColumn,
   ClipboardCheck,
   FileSpreadsheet,
   FileSignature,
@@ -273,6 +274,14 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: Megaphone,
             href: "/quan-tri/tuyen-sinh/moi",
             keywords: "them lead tuyen sinh tu van khach hoi khoa hoc hoc thu dang ky moi",
+          },
+          {
+            id: "action:enrolment-report",
+            label: "Báo cáo tuyển sinh",
+            group: "Thao tác",
+            icon: ChartColumn,
+            href: "/quan-tri/tuyen-sinh/bao-cao",
+            keywords: "bao cao tuyen sinh ty le chuyen doi nguon lead ly do khong dang ky thong ke",
           },
           {
             id: "action:academic-policy",

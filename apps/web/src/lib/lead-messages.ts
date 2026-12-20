@@ -29,6 +29,17 @@ export const LEADS_PAGE = "/quan-tri/tuyen-sinh";
 /** [VI] Trang thêm lead. / [EN] The new-lead page. */
 export const NEW_LEAD_PAGE = `${LEADS_PAGE}/moi`;
 
+/** [VI] Trang báo cáo tuyển sinh (G2B-06). / [EN] The enrolment report page (G2B-06). */
+export const REPORT_PAGE = `${LEADS_PAGE}/bao-cao`;
+
+/**
+ * [VI] Tỷ lệ 0..1 thành phần trăm làm tròn ("—" khi chưa có số). / [EN] A 0..1 rate as a rounded percent ("—" if none).
+ * @req Q, 10
+ */
+export function percentText(rate: number | null): string {
+  return rate === null ? "—" : `${String(Math.round(rate * 100))}%`;
+}
+
 /**
  * [VI] Đường dẫn chi tiết lead, kèm lời báo nếu có. / [EN] A lead detail link with an optional notice.
  * @req Q
