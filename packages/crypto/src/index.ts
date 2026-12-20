@@ -13,7 +13,13 @@ export {
   verifyPassword,
 } from "./password";
 export { generateSessionToken, hashSessionToken, isWellFormedSessionToken } from "./token";
-export { generateEncryptionKey, openSecret, parseEncryptionKey, sealSecret } from "./secret-box";
+export {
+  generateEncryptionKey,
+  loadEncryptionKey,
+  openSecret,
+  parseEncryptionKey,
+  sealSecret,
+} from "./secret-box";
 export {
   RECOVERY_CODE_COUNT,
   TOTP_DIGITS,

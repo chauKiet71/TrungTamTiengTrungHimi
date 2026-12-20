@@ -67,6 +67,7 @@ jobs:
       REDIS_URL: redis://127.0.0.1:6379
       # [VI] Khóa chỉ dùng cho CI, không phải bí mật. / [EN] CI-only key, not a secret.
       TWO_FACTOR_ENCRYPTION_KEY: Y2ktb25seS0yZmEta2V5LW5vdC1hLXNlY3JldC0wMDA=
+      CHAT_ENCRYPTION_KEY: Y2ktb25seS1jaGF0LWtleS1ub3QtYS1zZWNyZXQtMDA=
       MIGRATE_DATABASE_URL: postgresql://ttt:ci-only-postgres-pw@127.0.0.1:5432/ttt
       APP_DB_PASSWORD: ci-only-app-password
       DATABASE_URL: postgresql://ttt_app:ci-only-app-password@127.0.0.1:5432/ttt
@@ -98,6 +99,7 @@ jobs:
     env:
       # [VI] Khóa chỉ dùng cho CI, không phải bí mật. / [EN] CI-only key, not a secret.
       TWO_FACTOR_ENCRYPTION_KEY: Y2ktb25seS0yZmEta2V5LW5vdC1hLXNlY3JldC0wMDA=
+      CHAT_ENCRYPTION_KEY: Y2ktb25seS1jaGF0LWtleS1ub3QtYS1zZWNyZXQtMDA=
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
