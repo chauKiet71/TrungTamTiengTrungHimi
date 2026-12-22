@@ -16,7 +16,7 @@
 import { recordAudit } from "@ttt/audit";
 import { parseEventEnvelope, type EventEnvelope } from "@ttt/shared/events";
 import { PermanentError, type ConsumerRoutes, type EventConsumer } from "../kernel/consumers";
-import type { DbClient } from "../kernel/runtime";
+import { transactionRunner, type DbClient } from "../kernel/runtime";
 import { scrubText } from "../ops";
 import * as repo from "./repo";
 
@@ -78,30 +78,27 @@ export async function dispatchBatch(
   enqueue: Enqueue,
   limit: number = DISPATCH_BATCH,
 ): Promise<DispatchResult> {
-  return deps.db.$transaction(
-    async (tx) => {
-      const rows = await repo.claimPending(tx, limit);
-      let jobs = 0;
-      for (const row of rows) {
-        const listeners = routes.forEvent(row.type, row.version);
-        if (listeners.length === 0) continue;
-        const event = envelopeOf(row);
-        for (const consumer of listeners) {
-          await enqueue(consumer.name, event);
-          jobs += 1;
-        }
+  return transactionRunner(deps.db, { timeoutMs: 30_000 })(async (tx) => {
+    const rows = await repo.claimPending(tx, limit);
+    let jobs = 0;
+    for (const row of rows) {
+      const listeners = routes.forEvent(row.type, row.version);
+      if (listeners.length === 0) continue;
+      const event = envelopeOf(row);
+      for (const consumer of listeners) {
+        await enqueue(consumer.name, event);
+        jobs += 1;
       }
-      if (rows.length > 0) {
-        await repo.markDispatched(
-          tx,
-          rows.map((row) => row.seq),
-          deps.now(),
-        );
-      }
-      return { events: rows.length, jobs };
-    },
-    { maxWait: 10_000, timeout: 30_000 },
-  );
+    }
+    if (rows.length > 0) {
+      await repo.markDispatched(
+        tx,
+        rows.map((row) => row.seq),
+        deps.now(),
+      );
+    }
+    return { events: rows.length, jobs };
+  });
 }
 
 /**
@@ -153,14 +150,11 @@ export async function consumeEvent(
   if (event.type !== consumer.type || event.version !== consumer.version) {
     throw new PermanentError("wrong_consumer", `${event.type}@${String(event.version)}`);
   }
-  return deps.db.$transaction(
-    async (tx) => {
-      if (!(await repo.claimConsumption(tx, event.eventId, consumer.name))) return "duplicate";
-      await consumer.handle(tx, event);
-      return "done";
-    },
-    { maxWait: 10_000, timeout: 60_000 },
-  );
+  return transactionRunner(deps.db, { timeoutMs: 60_000 })(async (tx) => {
+    if (!(await repo.claimConsumption(tx, event.eventId, consumer.name))) return "duplicate";
+    await consumer.handle(tx, event);
+    return "done";
+  });
 }
 
 /**

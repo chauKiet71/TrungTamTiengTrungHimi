@@ -114,18 +114,37 @@ export type TxClient = Prisma.TransactionClient;
 /** [VI] Hàm chạy một khối việc trong một transaction. / [EN] Runs a unit of work inside one transaction. */
 export type Transact = <T>(work: (tx: TxClient) => Promise<T>) => Promise<T>;
 
+/** [VI] Giới hạn mặc định của một transaction (Prisma mặc định 5 giây, máy bận là quá). / [EN] Default transaction limit. */
+const TX_TIMEOUT_MS = 15_000;
+/** [VI] Chờ một kết nối trống trong pool. / [EN] Wait for a free pool connection. */
+const TX_MAX_WAIT_MS = 10_000;
+/** [VI] Prisma chờ thêm chừng này để Postgres luôn là bên ngắt trước. / [EN] Prisma's slack so Postgres always cuts first. */
+const TX_GRACE_MS = 5_000;
+
 /**
  * [VI] Unit of work (ADR-0002 mục 4): mọi ghi trong `work` cùng thành công hoặc cùng hủy. Service nhận hàm này qua
  *      deps, thu hẹp `tx` về `ModuleDb` của mình và của audit trước khi đưa xuống repo.
+ *      Quá giờ thì để Postgres ngắt cả kết nối (`transaction_timeout`, từ bản 17), không để Prisma: Prisma gửi
+ *      ROLLBACK khi một thao tác nhiều lệnh (ghi cha kèm con) còn dở, các lệnh còn lại chạy tiếp ngoài transaction và
+ *      để lại dữ liệu ghi dở. Postgres cũ hơn không có tham số này thì câu lệnh không làm gì.
  * [EN] Unit of work (ADR-0002 section 4): every write in `work` commits or rolls back together. Services receive this
  *      through deps and narrow `tx` to their own `ModuleDb` and the audit one before handing it to repos.
+ *      On timeout Postgres drops the whole connection (`transaction_timeout`, version 17+) rather than Prisma: Prisma
+ *      sends ROLLBACK while a multi-statement operation (parent with nested children) is mid-way, and its remaining
+ *      statements then run outside the transaction, leaving half-written data. On older Postgres the query is a no-op.
  * @req 11
  * @see ADR-0002
  */
 export function transactionRunner(db: DbClient, options?: { timeoutMs?: number }): Transact {
-  // [VI] Mặc định của Prisma là 5 giây; nhập Excel (G2-22) cần lâu hơn. / [EN] Prisma defaults to 5 s; Excel imports need longer.
-  const settings = options?.timeoutMs ? { timeout: options.timeoutMs, maxWait: 10_000 } : undefined;
-  return (work) => db.$transaction((tx) => work(tx), settings);
+  const limitMs = options?.timeoutMs ?? TX_TIMEOUT_MS;
+  return (work) =>
+    db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT set_config(name, ${String(limitMs)}, true) FROM pg_settings WHERE name = 'transaction_timeout'`;
+        return work(tx);
+      },
+      { timeout: limitMs + TX_GRACE_MS, maxWait: TX_MAX_WAIT_MS },
+    );
 }
 
 /**
