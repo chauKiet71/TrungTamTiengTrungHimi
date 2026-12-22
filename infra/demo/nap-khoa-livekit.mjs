@@ -19,7 +19,7 @@ for (let attempt = 1; attempt <= 15; attempt += 1) {
   });
   // [VI] 255 là lỗi kết nối SSH, mã khác là kết quả thật của lệnh. / [EN] 255 is an SSH failure, others are real results.
   if (run.status !== 255) process.exit(run.status ?? 1);
-  console.log(`Kết nối bị ngắt, thử lại lần ${String(attempt)}...`);
+  console.info(`Kết nối bị ngắt, thử lại lần ${String(attempt)}...`);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
 }
 console.error(
