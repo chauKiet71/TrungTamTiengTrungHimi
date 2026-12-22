@@ -8,7 +8,8 @@
  * @req I.4, 3K
  * @see ADR-0002
  */
-import { getDb } from "../kernel/runtime";
+import { getDb, transactionRunner } from "../kernel/runtime";
+import type { BroadcastDeps } from "./broadcast-service";
 import { createWebPushSender } from "./push";
 import type { PushDeps } from "./push-service";
 import type { NotificationsDeps } from "./service";
@@ -28,6 +29,27 @@ export {
   type NotificationInput,
   type NotificationKindId,
 } from "./rules";
+export {
+  BROADCAST_LIMITS,
+  BROADCAST_SCOPES,
+  parseBroadcast,
+  type BroadcastDraft,
+  type BroadcastErrors,
+  type BroadcastInput,
+  type BroadcastScopeId,
+} from "./broadcast-rules";
+export {
+  broadcastOptions,
+  searchBroadcastPeople,
+  sendBroadcast,
+  sentBroadcasts,
+  type BroadcastDeps,
+  type BroadcastFailureReason,
+  type BroadcastHistory,
+  type BroadcastOptions,
+  type BroadcastResult,
+  type BroadcastView,
+} from "./broadcast-service";
 export {
   createMemoryPushSender,
   createWebPushSender,
@@ -79,6 +101,15 @@ export {
  */
 export function notificationsRuntime(): NotificationsDeps {
   return { db: getDb(), now: () => new Date() };
+}
+
+/**
+ * [VI] Phụ thuộc thật cho trang admin gửi thông báo. / [EN] Real dependencies for the admin broadcast page.
+ * @req 3K
+ */
+export function broadcastRuntime(): BroadcastDeps {
+  const db = getDb();
+  return { db, transact: transactionRunner(db), now: () => new Date() };
 }
 
 /**

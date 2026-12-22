@@ -20,7 +20,7 @@
  * @see ADR-0002, ADR-0005
  */
 import { recordAudit } from "@ttt/audit";
-import type { Role } from "@ttt/shared";
+import { toSearchText, type Role } from "@ttt/shared";
 import {
   generateRecoveryCodes,
   generateSessionToken,
@@ -703,6 +703,48 @@ export async function accountsWithRole(
   return rows.map(({ roleGrants, ...row }) => ({
     ...row,
     branchId: roleGrants[0]?.branchId ?? null,
+  }));
+}
+
+/**
+ * [VI] Mã mọi tài khoản đang hoạt động (G6-05, gửi thông báo toàn trung tâm). Khác `accountsWithRole` (tối đa 100
+ *      dòng), hàm này không giới hạn. Hàm nhận DB: module gọi tự kiểm quyền.
+ * [EN] Ids of every active account (G6-05, centre-wide notices). Unlike `accountsWithRole` (at most 100 rows) this has
+ *      no limit. Takes the DB: callers check permissions.
+ * @req 3K
+ */
+export async function activeAccountIds(db: AccountsDb): Promise<string[]> {
+  return (await repo.findActiveAccountIds(db)).map((row) => row.id);
+}
+
+/** [VI] Một tài khoản để chọn làm người nhận. / [EN] An account offered as a recipient. */
+export interface AccountPick {
+  id: string;
+  username: string;
+  displayName: string;
+  roles: Role[];
+}
+
+/**
+ * [VI] Tìm tài khoản đang hoạt động theo tên không dấu hoặc tên đăng nhập (G6-05, chọn người nhận). Dưới 2 ký tự thì
+ *      rỗng. Không trả thông tin liên lạc. Hàm nhận DB: module gọi tự kiểm quyền.
+ * [EN] Finds active accounts by accent-free name or username (G6-05, recipient picker). Empty under 2 characters.
+ *      Never returns contact details. Takes the DB: callers check permissions.
+ * @req 3K
+ */
+export async function searchActiveAccounts(
+  db: AccountsDb,
+  text: string,
+  take: number,
+): Promise<AccountPick[]> {
+  const search = toSearchText(text.slice(0, 64));
+  if (search.length < 2) return [];
+  const { rows } = await repo.listAccounts(db, { search, status: "ACTIVE", skip: 0, take });
+  return rows.map((row) => ({
+    id: row.id,
+    username: row.username,
+    displayName: row.displayName,
+    roles: row.roleGrants.map((grant) => grant.role),
   }));
 }
 

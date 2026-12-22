@@ -267,3 +267,74 @@ export async function purgeDeliveries(db: NotificationsDb, unkeyedBefore: Date, 
     })
   ).count;
 }
+
+// ───────────── Admin gửi thông báo / admin broadcasts (G6-05) ─────────────
+
+/** [VI] Dữ liệu một lần gửi. / [EN] One broadcast's data. */
+export interface BroadcastData {
+  id: string;
+  scope: "CENTER" | "CLASS" | "PERSON";
+  classId: string | null;
+  targetUserId: string | null;
+  title: string;
+  body: string;
+  recipients: number;
+  sentById: string;
+  sentAt: Date;
+}
+
+/** [VI] Lưu một lần gửi; trùng mã thì DB báo lỗi khóa. / [EN] Stores a broadcast; a repeated id is a key violation. */
+export function insertBroadcast(db: NotificationsDb, data: BroadcastData) {
+  return db.broadcast.create({ data, select: { id: true } });
+}
+
+/** [VI] Một lần gửi theo mã. / [EN] One broadcast by id. */
+export function findBroadcast(db: NotificationsDb, id: string) {
+  return db.broadcast.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      sentById: true,
+      recipients: true,
+      scope: true,
+      classId: true,
+      targetUserId: true,
+      title: true,
+      body: true,
+    },
+  });
+}
+
+/** [VI] Các lần gửi, mới trước. / [EN] Broadcasts, newest first. */
+export function listBroadcasts(
+  db: NotificationsDb,
+  take: number,
+  before: { createdAt: Date; id: string } | null,
+) {
+  return db.broadcast.findMany({
+    where: before
+      ? {
+          OR: [
+            { sentAt: { lt: before.createdAt } },
+            { sentAt: before.createdAt, id: { lt: before.id } },
+          ],
+        }
+      : {},
+    orderBy: [{ sentAt: "desc" }, { id: "desc" }],
+    take,
+  });
+}
+
+/** [VI] Số người đã đọc theo khóa chống trùng. / [EN] Reader counts by dedupe key. */
+export async function readCountsByKey(
+  db: NotificationsDb,
+  keys: readonly string[],
+): Promise<Map<string, number>> {
+  if (keys.length === 0) return new Map();
+  const rows = await db.notification.groupBy({
+    by: ["dedupeKey"],
+    where: { dedupeKey: { in: [...keys] }, readAt: { not: null } },
+    _count: { _all: true },
+  });
+  return new Map(rows.flatMap((row) => (row.dedupeKey ? [[row.dedupeKey, row._count._all]] : [])));
+}

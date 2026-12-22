@@ -96,6 +96,10 @@ describe("navigation", () => {
     expect(ids(["TEACHER"])).not.toContain("action:create-teacher");
     expect(ids(["STAFF"])).toContain("action:photo-review");
     expect(ids(["STUDENT"])).not.toContain("action:photo-review");
+    // [VI] G6-05: chỉ admin gửi thông báo. / [EN] G6-05: only admins send notices.
+    expect(ids(["STAFF"])).toContain("action:broadcast");
+    expect(ids(["TEACHER"])).not.toContain("action:broadcast");
+    expect(ids(["STUDENT"])).not.toContain("action:broadcast");
     expect(ids(["OWNER"])).toContain("action:tuition-settings");
     expect(ids(["STAFF"])).not.toContain("action:tuition-settings");
     // [VI] G2-13: mọi vai trò có lệnh "Thông báo". / [EN] G2-13: every role gets "Notifications".

@@ -25,6 +25,7 @@ import { formatCalendarDate } from "@ttt/shared";
 import { Avatar, Badge, buttonClass, cx, NoticeBox, TONE_SOFT } from "@ttt/ui";
 import {
   ArrowLeft,
+  BellPlus,
   ArrowLeftRight,
   CalendarDays,
   CircleCheck,
@@ -69,6 +70,7 @@ import {
 } from "@/lib/schedule-messages";
 import { moveHref } from "@/lib/academic-messages";
 import { rateTone } from "@/lib/attendance-messages";
+import { broadcastHref } from "@/lib/broadcast-messages";
 import { gradebookHref } from "@/lib/grade-messages";
 import { classMaterialsHref, KIND_LOOK } from "@/lib/material-messages";
 import { requireSession } from "@/lib/session";
@@ -151,6 +153,13 @@ async function ClassScreen({ params, searchParams }: PageProps<"/quan-tri/lop-ho
             ) : (
               <ClassStatusButton classId={detail.id} className={detail.name} to="end" />
             )}
+            <Link
+              href={broadcastHref(detail.id)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-ctl border border-line bg-surface px-4 text-[15px] font-semibold transition-colors duration-150 hover:bg-surface-2"
+            >
+              <BellPlus className="size-5" aria-hidden />
+              Gửi thông báo
+            </Link>
             <Link
               href={`${CLASSES_PAGE}/${detail.id}/sua`}
               className="inline-flex min-h-11 items-center gap-2 rounded-ctl border border-line bg-surface px-4 text-[15px] font-semibold transition-colors duration-150 hover:bg-surface-2"

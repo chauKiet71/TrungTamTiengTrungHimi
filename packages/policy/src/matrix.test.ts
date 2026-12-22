@@ -97,6 +97,7 @@ const MATRIX: Row[] = [
   { label: "Mở cuộc gọi lớp (trong khung giờ)", action: "call.start", OWNER: { need: { withinCallWindow: true } }, STAFF: { need: { withinCallWindow: true } }, TEACHER: { need: { teachesClass: true, withinCallWindow: true } }, STUDENT: "N" },
   { label: "Tham gia cuộc gọi lớp", action: "call.join", OWNER: "Y", STAFF: "Y", TEACHER: TEACHES, STUDENT: { need: { enrolledInClass: true, withinCallWindow: true } } },
   { label: "Chia sẻ màn hình", action: "call.shareScreen", OWNER: "Y", STAFF: "Y", TEACHER: "Y", STUDENT: { need: { screenShareGranted: true } } },
+  { label: "Gửi thông báo cho trung tâm, lớp, cá nhân (mục 3K)", action: "notification.broadcast", OWNER: "L", STAFF: "L", TEACHER: "N", STUDENT: "N" },
   { label: "Đọc tin nhắn của người khác", action: "chat.readOthers", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },
   { label: "Tạm khóa chat người vi phạm (mục 6.5)", action: "chat.suspend", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },
   { label: "Thu hồi tin (bất kỳ, ghi lý do)", action: "message.recallAny", OWNER: "L", STAFF: "N", TEACHER: "N", STUDENT: "N" },

@@ -17,6 +17,7 @@ import {
   ArrowLeftRight,
   Banknote,
   Bell,
+  BellPlus,
   BookMarked,
   CalendarDays,
   CalendarHeart,
@@ -349,6 +350,15 @@ export function commandsFor(roles: readonly Role[]): CommandItem[] {
             icon: ImageIcon,
             href: "/quan-tri/duyet-anh",
             keywords: "duyet anh dai dien avatar hinh tu choi",
+          },
+          {
+            // [VI] G6-05: gửi thông báo cho trung tâm, lớp, người. / [EN] G6-05: notify the centre, a class, a person.
+            id: "action:broadcast",
+            label: "Gửi thông báo",
+            group: "Thao tác",
+            icon: BellPlus,
+            href: "/quan-tri/thong-bao",
+            keywords: "gui thong bao toan trung tam lop mot nguoi tin chung",
           },
         ]
       : []),

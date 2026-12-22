@@ -977,6 +977,33 @@ model Notification {
 
   @@unique([userId, dedupeKey])
   @@index([userId, createdAt])
+  /// [VI] Đếm số người đã đọc của một lần gửi (G6-05). / [EN] Counts readers of one broadcast (G6-05).
+  @@index([dedupeKey])
+}
+
+/// [VI] Phạm vi một lần admin gửi thông báo (3K, G6-05). / [EN] Reach of an admin broadcast (3K, G6-05).
+enum BroadcastScope {
+  CENTER
+  CLASS
+  PERSON
+}
+
+/// [VI] Một lần admin gửi thông báo (3K, G6-05): cho toàn trung tâm, một lớp hoặc một người. Mỗi người nhận có một dòng
+///      `Notification` với `dedupeKey` = `broadcast:<id>`. `id` do form tạo sẵn nên bấm gửi hai lần chỉ gửi một lần.
+/// [EN] One admin broadcast (3K, G6-05): to the whole centre, one class or one person. Each recipient has a
+///      `Notification` row whose `dedupeKey` is `broadcast:<id>`. The form supplies `id`, so a double click sends once.
+model Broadcast {
+  id           String         @id @db.Uuid
+  scope        BroadcastScope
+  classId      String?        @db.Uuid
+  targetUserId String?        @db.Uuid
+  title        String         @db.VarChar(120)
+  body         String         @db.VarChar(500)
+  recipients   Int
+  sentById     String         @db.Uuid
+  sentAt       DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([sentAt])
 }
 
 /// [VI] Một trình duyệt đã bật thông báo đẩy (4O, I.4, G4-06). `endpoint` là địa chỉ của dịch vụ push, coi như bí mật.
@@ -1002,18 +1029,18 @@ model PushSubscription {
 /// [EN] The push queue: the push channel writes it inside `notify`'s transaction, the worker sends after commit. Only
 ///      the kind and link, never the content (sections 4O, 13).
 model PushDelivery {
-  id        String           @id @default(uuid(7)) @db.Uuid
-  userId    String           @db.Uuid
-  kind      NotificationKind
-  href      String?          @db.VarChar(200)
-  dedupeKey String?          @db.VarChar(120)
+  id             String           @id @default(uuid(7)) @db.Uuid
+  userId         String           @db.Uuid
+  kind           NotificationKind
+  href           String?          @db.VarChar(200)
+  dedupeKey      String?          @db.VarChar(120)
   /// [VI] Push tin chat (G4-06): cuộc trò chuyện (gộp nhiều tin, bỏ khi đã xem) và tên người gửi đã che liên lạc.
   /// [EN] Chat pushes (G4-06): the conversation (to collapse and skip once seen) and the masked sender name.
-  conversationId String?   @db.Uuid
-  senderName     String?   @db.VarChar(80)
-  createdAt DateTime         @default(now()) @db.Timestamptz(3)
-  sentAt    DateTime?        @db.Timestamptz(3)
-  attempts  Int              @default(0)
+  conversationId String?          @db.Uuid
+  senderName     String?          @db.VarChar(80)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  sentAt         DateTime?        @db.Timestamptz(3)
+  attempts       Int              @default(0)
 
   @@unique([userId, dedupeKey])
   @@index([sentAt, createdAt])

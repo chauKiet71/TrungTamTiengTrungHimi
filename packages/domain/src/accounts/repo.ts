@@ -491,6 +491,15 @@ export function findAccountsWithRole(db: AccountsDb, role: Role, exceptIds: read
   });
 }
 
+/**
+ * [VI] Mã mọi tài khoản đang hoạt động, không giới hạn số dòng (G6-05: gửi thông báo toàn trung tâm không được sót ai).
+ * [EN] Ids of every active account, with no row limit (G6-05: a centre-wide notice must not miss anyone).
+ * @req 3K
+ */
+export function findActiveAccountIds(db: AccountsDb) {
+  return db.user.findMany({ where: { status: "ACTIVE" }, select: { id: true } });
+}
+
 // ───────────── G1-11: quản lý tài khoản / account administration ─────────────
 
 const ADMIN_ACCOUNT_SELECT = {

@@ -24,6 +24,7 @@
     "./materials": "./src/materials/index.ts",
     "./materials/client": "./src/materials/client.ts",
     "./notifications": "./src/notifications/index.ts",
+    "./notifications/client": "./src/notifications/broadcast-rules.ts",
     "./ops": "./src/ops/index.ts",
     "./payments": "./src/payments/index.ts",
     "./events": "./src/events/index.ts",

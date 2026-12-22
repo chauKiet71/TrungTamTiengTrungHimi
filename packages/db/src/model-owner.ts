@@ -84,6 +84,7 @@ export const modelOwner = {
   PayrollRun: "payroll",
   PayrollLine: "payroll",
   Notification: "notifications",
+  Broadcast: "notifications",
   PushSubscription: "notifications",
   PushDelivery: "notifications",
   TuitionSettings: "tuition",

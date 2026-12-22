@@ -1,10 +1,10 @@
 /**
  * [VI] Trang "Thông báo" (3K, I.4, G2-13) cho cả 4 vai trò: thông báo của chính mình, mới trước, 30 dòng/trang. Dòng
  *      chưa đọc có nền nhạt và chấm màu; bấm vào thì đánh dấu đã đọc rồi mở trang liên quan. Nút "Đánh dấu đã đọc tất
- *      cả" khi còn thông báo chưa đọc. Trống thì hiện lời giải thích thông báo nào sẽ đến đây.
+ *      cả" khi còn thông báo chưa đọc. Chủ TT và Giáo vụ có thêm nút "Gửi thông báo" (G6-05). Trống thì hiện lời giải thích thông báo nào sẽ đến đây.
  * [EN] The "Notifications" page (3K, I.4, G2-13) for all 4 roles: one's own notifications, newest first, 30 per page.
  *      Unread rows get a tinted background and a dot; clicking marks the row read and opens the related page. A "Mark
- *      all as read" button shows while anything is unread. The empty state explains what will arrive here.
+ *      all as read" button shows while anything is unread. Owners and staff also get "Send a notice" (G6-05). The empty state explains what will arrive here.
  * @req 3K, I.4, 10
  */
 import {
@@ -13,12 +13,14 @@ import {
   type NotificationKindId,
   type NotificationView,
 } from "@ttt/domain/notifications";
+import { isAdminRole } from "@ttt/shared";
 import { buttonClass, cx, NoticeBox } from "@ttt/ui";
 import {
   AlertTriangle,
   ArrowLeft,
   Bell,
   BellOff,
+  BellPlus,
   CalendarClock,
   CalendarOff,
   CheckCheck,
@@ -34,6 +36,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { BROADCAST_PAGE } from "@/lib/broadcast-messages";
 import { markAllReadAction, openNotificationAction } from "@/lib/notification-actions";
 import {
   KIND_LABEL,
@@ -114,14 +117,22 @@ async function NotificationsScreen({ searchParams }: PageProps<"/thong-bao">) {
               : "Bạn đã đọc hết thông báo."}
           </p>
         </div>
-        {view.unread > 0 ? (
-          <form action={markAllReadAction}>
-            <button type="submit" className={buttonClass({ variant: "secondary" })}>
-              <CheckCheck className="size-4" aria-hidden />
-              Đánh dấu đã đọc tất cả
-            </button>
-          </form>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {view.unread > 0 ? (
+            <form action={markAllReadAction}>
+              <button type="submit" className={buttonClass({ variant: "secondary" })}>
+                <CheckCheck className="size-4" aria-hidden />
+                Đánh dấu đã đọc tất cả
+              </button>
+            </form>
+          ) : null}
+          {session.user.roles.some(isAdminRole) ? (
+            <Link href={BROADCAST_PAGE} className={buttonClass({ variant: "primary" })}>
+              <BellPlus className="size-4" aria-hidden />
+              Gửi thông báo
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       {done ? (

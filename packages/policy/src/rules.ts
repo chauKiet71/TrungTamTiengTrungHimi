@@ -207,6 +207,12 @@ export const RULES = {
   "systemHealth.view": { enforcedBy: "G1-15", roles: { OWNER: ALWAYS } },
 
   // ── Giao tiếp / Communication ──
+  // [VI] Gửi thông báo cho toàn trung tâm, lớp, cá nhân (3K). Gửi nhầm không rút lại được nên mọi lần đều ghi audit.
+  // [EN] Notify the whole centre, a class or a person (3K). A send cannot be undone, so each one is audited.
+  "notification.broadcast": {
+    enforcedBy: "G6-05",
+    roles: { OWNER: { audit: true }, STAFF: { audit: true } },
+  },
   "friend.request": {
     enforcedBy: "G3-05",
     roles: {

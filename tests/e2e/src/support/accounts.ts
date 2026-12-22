@@ -433,6 +433,15 @@ export async function deleteTestData(): Promise<number> {
   await db.outbox.deleteMany({
     where: { aggregateId: { in: [...photos.map((item) => item.id), ...userIds] } },
   });
+  // [VI] G6-05: lần gửi thông báo của admin e2e và thông báo của nó. / [EN] G6-05: e2e broadcasts and their notices.
+  const broadcasts = await db.broadcast.findMany({
+    where: { sentById: { in: userIds } },
+    select: { id: true },
+  });
+  await db.notification.deleteMany({
+    where: { dedupeKey: { in: broadcasts.map((item) => `broadcast:${item.id}`) } },
+  });
+  await db.broadcast.deleteMany({ where: { sentById: { in: userIds } } });
   const deleted = await db.user.deleteMany({ where: { id: { in: userIds } } });
   return deleted.count;
 }
