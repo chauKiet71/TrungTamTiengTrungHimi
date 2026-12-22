@@ -177,7 +177,7 @@ services:
         webhook:
           api_key: ${LIVEKIT_API_KEY}
           urls:
-            - http://host.docker.internal:3000/api/webhooks/livekit
+            - http://host.docker.internal:${WEB_PORT:-3000}/api/webhooks/livekit
     ports:
       - "127.0.0.1:${LIVEKIT_HTTP_PORT:-7890}:7880"
       - "127.0.0.1:7891:7891"
