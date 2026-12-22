@@ -548,6 +548,18 @@ export function paymentTotalBetween(db: TuitionDb, from: Date, to: Date) {
   });
 }
 
+/**
+ * [VI] Tổng tiền đã hoàn (đã chi) trong khoảng [from, to). / [EN] Total refunds paid out within [from, to).
+ * @req 3L, R
+ */
+export function refundTotalBetween(db: TuitionDb, from: Date, to: Date) {
+  return db.refund.aggregate({
+    where: { status: "PAID", paidAt: { gte: from, lt: to } },
+    _sum: { amountVnd: true },
+    _count: { _all: true },
+  });
+}
+
 /** [VI] Một biên nhận kèm khoản đóng, đợt, khoản thu. / [EN] One receipt with its payment, installment and charge. */
 export function findReceipt(db: TuitionDb, id: string) {
   return db.receipt.findUnique({

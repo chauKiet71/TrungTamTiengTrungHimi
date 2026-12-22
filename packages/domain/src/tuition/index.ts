@@ -87,6 +87,8 @@ export {
   requestVoid,
   studentCharges,
   tuitionCounts,
+  cashFlowBetween,
+  type CashFlow,
   type ApprovalQueueResult,
   type ApprovalView,
   type BillOutcome,

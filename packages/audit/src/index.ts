@@ -15,6 +15,7 @@ export {
   type UserActor,
 } from "./entry";
 export { recordAudit, type AuditDb, type RecordedAudit } from "./writer";
+export { listAuditEntries, type AuditQuery, type AuditRow } from "./reader";
 export {
   DEFAULT_PARTITION_DAYS_AHEAD,
   ensureAuditPartitions,

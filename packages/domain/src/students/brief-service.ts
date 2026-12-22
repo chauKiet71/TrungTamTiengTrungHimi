@@ -9,7 +9,7 @@
  * @see ADR-0002
  */
 import { toSearchText } from "@ttt/shared";
-import type { ChineseLevelId, StudentStatusId } from "./profile-rules";
+import { STUDENT_STATUSES, type ChineseLevelId, type StudentStatusId } from "./profile-rules";
 import * as repo from "./repo";
 
 /** [VI] HV tối thiểu. / [EN] A minimal student. */
@@ -87,4 +87,24 @@ export async function birthDatesOfUsers(
   return new Map(
     rows.flatMap((row) => (row.userId ? [[row.userId, row.dateOfBirth] as const] : [])),
   );
+}
+
+/**
+ * [VI] Số HV theo trạng thái (không tính hồ sơ đã ẩn danh) cho báo cáo (3L, G6-03). Hàm nhận DB, không nhận phiên: module
+ *      gọi tự kiểm quyền trước.
+ * [EN] Student count per status (anonymised profiles excluded) for reports (3L, G6-03). Takes the DB, not a session:
+ *      callers check permissions first.
+ * @req 3L
+ */
+export async function studentHeadcount(
+  db: repo.StudentsDb,
+): Promise<Record<StudentStatusId, number>> {
+  const counts = Object.fromEntries(STUDENT_STATUSES.map((id) => [id, 0])) as Record<
+    StudentStatusId,
+    number
+  >;
+  for (const group of await repo.countStudentsByStatus(db)) {
+    counts[group.status] = group._count._all;
+  }
+  return counts;
 }
