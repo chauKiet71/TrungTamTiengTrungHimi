@@ -584,6 +584,45 @@ export async function tuitionCounts(
   return viewer.isAdmin ? countsOf(deps) : null;
 }
 
+/** [VI] Tiền thu và hoàn của một khoảng thời gian. / [EN] Money in and out for one period. */
+export interface CashFlow {
+  from: Date;
+  to: Date;
+  collectedVnd: number;
+  payments: number;
+  refundedVnd: number;
+  refunds: number;
+}
+
+/**
+ * [VI] Tiền học phí đã thu và tiền đã hoàn của từng khoảng (ví dụ từng tháng) cho báo cáo doanh thu (3L, G6-03). Hàm
+ *      nhận DB, không nhận phiên: module gọi phải kiểm `finance.viewReports` trước.
+ * [EN] Tuition collected and refunds paid per period (e.g. per month) for the revenue report (3L, G6-03). Takes the DB,
+ *      not a session: callers must check `finance.viewReports` first.
+ * @req 3L, I.2
+ */
+export async function cashFlowBetween(
+  db: DbClient,
+  ranges: readonly { from: Date; to: Date }[],
+): Promise<CashFlow[]> {
+  return Promise.all(
+    ranges.map(async ({ from, to }) => {
+      const [paid, refunded] = await Promise.all([
+        repo.paymentTotalBetween(db, from, to),
+        repo.refundTotalBetween(db, from, to),
+      ]);
+      return {
+        from,
+        to,
+        collectedVnd: paid._sum.amountVnd ?? 0,
+        payments: paid._count._all,
+        refundedVnd: refunded._sum.amountVnd ?? 0,
+        refunds: refunded._count._all,
+      };
+    }),
+  );
+}
+
 /**
  * [VI] Danh sách công nợ cho Chủ TT, Giáo vụ: còn nợ (hạn gần trước), quá hạn, đã đóng đủ, đã hủy; tìm theo tên hoặc mã
  *      HV; 30 dòng một trang.

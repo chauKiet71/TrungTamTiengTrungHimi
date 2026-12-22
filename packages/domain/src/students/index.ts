@@ -72,6 +72,7 @@ export {
   firstGuardianName,
   searchStudentBriefs,
   studentBriefs,
+  studentHeadcount,
   studentIdOfUser,
   type StudentBrief,
 } from "./brief-service";

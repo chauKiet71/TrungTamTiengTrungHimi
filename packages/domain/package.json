@@ -18,6 +18,7 @@
     "./grades": "./src/grades/index.ts",
     "./grades/client": "./src/grades/client.ts",
     "./payroll": "./src/payroll/index.ts",
+    "./reports": "./src/reports/index.ts",
     "./tuition": "./src/tuition/index.ts",
     "./tuition/client": "./src/tuition/client.ts",
     "./materials": "./src/materials/index.ts",

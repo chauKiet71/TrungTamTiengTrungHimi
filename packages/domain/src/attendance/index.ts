@@ -32,6 +32,7 @@ export {
 } from "./rules";
 export {
   absencesSince,
+  attendanceTallyBetween,
   attendanceSheet,
   classAttendanceRates,
   classOverview,

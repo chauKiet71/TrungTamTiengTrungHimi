@@ -853,6 +853,7 @@ export const CLASS_OVERVIEW_LIMIT = 8;
 export async function classOverview(
   deps: AttendanceDeps,
   session: SessionView,
+  limit: number = CLASS_OVERVIEW_LIMIT,
 ): Promise<{ rows: ClassOverviewRow[]; total: number } | null> {
   const viewer = await viewerOf(deps, session);
   if (!isAdmin(viewer)) return null;
@@ -881,7 +882,33 @@ export async function classOverview(
   rows.sort(
     (a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.className.localeCompare(b.className, "vi"),
   );
-  return { rows: rows.slice(0, CLASS_OVERVIEW_LIMIT), total: listed.countByStatus.ACTIVE };
+  return { rows: rows.slice(0, limit), total: listed.countByStatus.ACTIVE };
+}
+
+/**
+ * [VI] Chuyên cần chung của trung tâm trong khoảng [from, to) (các buổi không bị hủy đã điểm danh) cho báo cáo (3L,
+ *      G6-03). Hàm nhận DB, không nhận phiên: module gọi tự kiểm quyền trước.
+ * [EN] Centre-wide attendance within [from, to) (non-cancelled sessions with marks) for reports (3L, G6-03). Takes the
+ *      DB, not a session: callers check permissions first.
+ * @req 3L, 3F
+ */
+export async function attendanceTallyBetween(
+  db: DbClient,
+  range: { from: Date; to: Date },
+): Promise<{ counts: Tally; rate: number | null; sessions: number }> {
+  const live = (await sessionsBetween(db, range)).filter(
+    (row) => row.status === "SCHEDULED" && row.startsAt >= range.from,
+  );
+  const records = await repo.recordsOfSessions(
+    db,
+    live.map((row) => row.id),
+  );
+  const counts = tally(records.map((record) => record.status));
+  return {
+    counts,
+    rate: attendanceRate(counts),
+    sessions: new Set(records.map((record) => record.sessionId)).size,
+  };
 }
 
 /** [VI] Một buổi dạy hôm nay của GV. / [EN] One of the teacher's sessions today. */
