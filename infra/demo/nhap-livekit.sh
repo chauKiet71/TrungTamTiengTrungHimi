@@ -5,11 +5,21 @@
 #      caddy. The secret is never echoed and never reaches shell history.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-read -rp "Project URL (wss://...livekit.cloud): " url
+# [VI] --tu-file: đọc 3 dòng LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET từ stdin thay vì hỏi.
+# [EN] --tu-file: read the three LIVEKIT_* lines from stdin instead of asking.
+if [ "${1:-}" = "--tu-file" ]; then
+  input=$(tr -d "\r\"'")
+  pick() { printf "%s\n" "$input" | sed -n "s/^.*$1=//p" | head -n 1; }
+  url=$(pick LIVEKIT_URL); key=$(pick LIVEKIT_API_KEY); secret=$(pick LIVEKIT_API_SECRET)
+else
+  read -rp "Project URL (wss://...livekit.cloud): " url
+  read -rp "API Key: " key
+  read -rsp "API Secret (không hiện khi dán): " secret; echo
+fi
 host=${url#*://}; host=${host%%/*}; host=$(printf %s "$host" | tr -d '[:space:]')
 [[ $host =~ ^[a-z0-9.-]+\.livekit\.cloud$ ]] || { echo "Project URL không đúng dạng wss://<tên>.livekit.cloud"; exit 1; }
-read -rp "API Key: " key; key=$(printf %s "$key" | tr -d '[:space:]')
-read -rsp "API Secret (không hiện khi dán): " secret; echo; secret=$(printf %s "$secret" | tr -d '[:space:]')
+key=$(printf %s "$key" | tr -d '[:space:]')
+secret=$(printf %s "$secret" | tr -d '[:space:]')
 [[ $key =~ ^[A-Za-z0-9]+$ && $secret =~ ^[A-Za-z0-9_-]+$ ]] || { echo "API Key hoặc API Secret có ký tự lạ, hãy chép lại."; exit 1; }
 LK_HOST=$host LK_KEY=$key LK_SECRET=$secret node -e '
 const c=require("crypto"),fs=require("fs"),{LK_HOST:h,LK_KEY:k,LK_SECRET:s}=process.env;
