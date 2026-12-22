@@ -28,13 +28,7 @@ import type { DbClient, Transact } from "../kernel/runtime";
 import { monthPayroll, shiftMonth, monthOf } from "../payroll";
 import { studentHeadcount, type StudentStatusId } from "../students";
 import { cashFlowBetween, tuitionCounts } from "../tuition";
-import {
-  changePercent,
-  lastMonths,
-  metadataPairs,
-  REPORT_LIMITS,
-  type AuditFilter,
-} from "./rules";
+import { changePercent, lastMonths, metadataPairs, REPORT_LIMITS, type AuditFilter } from "./rules";
 
 /** [VI] Phụ thuộc của module reports. / [EN] Reports module dependencies. */
 export interface ReportsDeps {
