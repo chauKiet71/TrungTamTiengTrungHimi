@@ -108,7 +108,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: cp .env.example .env
-      - run: docker compose up -d --wait postgres redis storage storage-init
+      - run: docker compose up -d --wait postgres redis storage storage-init livekit
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       - run: pnpm db:deploy
