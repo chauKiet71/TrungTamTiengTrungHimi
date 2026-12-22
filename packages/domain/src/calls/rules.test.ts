@@ -1,17 +1,16 @@
 /**
- * [VI] Test luật gọi video: khung giờ ±15 phút, lý do chặn, nguồn phát, hạn token, tóm tắt có mặt, gợi ý điểm danh.
- * [EN] Video call rule tests: the ±15-minute window, blocking reasons, sources, token lifetime, presence, hints.
+ * [VI] Test luật gọi video: mở trong ngày của buổi, lý do chặn, phòng đang dùng, nguồn phát, tóm tắt có mặt, gợi ý điểm danh.
+ * [EN] Video call rule tests: opening on the session's day, blocking reasons, rooms in use, sources, presence, hints.
  * @req 4P, S, 5, 3F
  */
 import { describe, expect, it } from "vitest";
 import {
   attendanceHint,
   callBlock,
-  callWindow,
   publishSourcesFor,
+  roomInUse,
   roomNameOf,
   summarizePresence,
-  tokenTtlSeconds,
   type CallSessionFacts,
 } from "./rules";
 
@@ -23,19 +22,46 @@ const session: CallSessionFacts = {
   movedFrom: null,
 };
 const block = (now: Date, extra: Partial<Parameters<typeof callBlock>[0]> = {}) =>
-  callBlock({ now, session, classStatus: "ACTIVE", dayOff: false, ...extra });
+  callBlock({ now, session, classStatus: "ACTIVE", dayOff: false, roomOpen: false, ...extra });
 
-describe("Khung giờ cuộc gọi / Call window", () => {
-  it("opens 15 minutes before and closes 15 minutes after", () => {
-    expect(callWindow(session)).toEqual({ opensAt: at("18:15"), closesAt: at("20:15") });
+describe("Ngày mở phòng / Opening day", () => {
+  it("opens any time on the session's day in Vietnam", () => {
+    expect(block(at("23:59", "2027-03-02"))).toBe("too_early");
+    expect(block(at("00:00"))).toBeNull();
+    expect(block(at("09:00"))).toBeNull();
+    expect(block(at("23:59"))).toBeNull();
+    expect(block(at("00:00", "2027-03-04"))).toBe("too_late");
   });
 
-  it("allows the exact window edges and refuses outside them", () => {
-    expect(block(at("18:14"))).toBe("too_early");
-    expect(block(at("18:15"))).toBeNull();
-    expect(block(at("20:14"))).toBeNull();
-    expect(block(at("20:15"))).toBe("too_late");
-    expect(block(at("09:00", "2027-03-04"))).toBe("too_late");
+  it("never cuts off a room that is already open", () => {
+    expect(block(at("00:30", "2027-03-04"), { roomOpen: true })).toBeNull();
+    expect(block(at("18:30"), { roomOpen: true, classStatus: "ENDED" })).toBe("class_closed");
+  });
+});
+
+describe("Phòng đang dùng / Rooms in use", () => {
+  const now = at("20:30");
+  const use = (openedAt: Date, logs: Parameters<typeof roomInUse>[0]["logs"]) =>
+    roomInUse({ openedAt, logs }, now);
+
+  it("counts fresh rooms and rooms with someone inside", () => {
+    expect(use(at("20:27"), [])).toBe(true);
+    expect(use(at("18:30"), [{ userId: "a", event: "JOINED", at: at("18:31") }])).toBe(true);
+  });
+
+  it("skips forgotten empty rooms and stale joins", () => {
+    expect(use(at("18:30"), [])).toBe(false);
+    expect(
+      use(at("18:30"), [
+        { userId: "a", event: "JOINED", at: at("18:31") },
+        { userId: "a", event: "LEFT", at: at("20:00") },
+      ]),
+    ).toBe(false);
+    expect(
+      use(at("18:30", "2027-03-02"), [
+        { userId: "a", event: "JOINED", at: at("18:31", "2027-03-02") },
+      ]),
+    ).toBe(false);
   });
 });
 
@@ -71,11 +97,6 @@ describe("Phòng và token / Room and token", () => {
     expect(publishSourcesFor("student", false)).toEqual(["camera", "microphone"]);
     expect(publishSourcesFor("student", true)).toContain("screen_share");
     expect(publishSourcesFor("host", false)).toContain("screen_share");
-  });
-
-  it("keeps tokens alive until the window ends, at least a minute", () => {
-    expect(tokenTtlSeconds(at("19:00"), at("20:15"))).toBe(75 * 60);
-    expect(tokenTtlSeconds(at("20:14"), at("20:15"))).toBe(60);
   });
 });
 

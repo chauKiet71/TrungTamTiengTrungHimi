@@ -1,12 +1,12 @@
 /**
  * [VI] E2E gọi video (4P, G4-02..05) với LiveKit thật và camera/mic giả của Chrome: HV không tự mở được phòng; GV mở phòng
- *      trong khung giờ, HV vào; hai bên thấy hình của nhau đang chạy; chat trong phòng che số điện thoại; GV tắt mic HV;
- *      webhook của LiveKit ghi giờ vào; GV kết thúc thì HV bị đưa ra. Buổi ngoài khung giờ thì không mở được. Webhook chỉ
+ *      trong ngày của buổi, HV vào; hai bên thấy hình của nhau đang chạy; chat trong phòng che số điện thoại; GV tắt mic HV;
+ *      webhook của LiveKit ghi giờ vào; GV kết thúc thì HV bị đưa ra. Buổi của ngày khác thì không mở được. Webhook chỉ
  *      tới khi WEB_PORT trong Compose trùng cổng web đang chạy.
  * [EN] Video call E2E (4P, G4-02..05) against a real LiveKit with Chrome's fake camera/mic: students cannot open the
- *      room; the teacher opens it within the window and the student joins; each sees the other's moving video; in-room
+ *      room; the teacher opens it on the session's day and the student joins; each sees the other's moving video; in-room
  *      chat masks phone numbers; the teacher mutes the student; the LiveKit webhook logs joins; ending the class puts
- *      the student out. A session outside its window cannot be opened. Webhooks only arrive when Compose's WEB_PORT
+ *      the student out. A session on another day cannot be opened. Webhooks only arrive when Compose's WEB_PORT
  *      matches the running web port.
  * @req 4P, 6, 7
  * @see implementation-plan G4-02, G4-03, G4-04, G4-05
@@ -128,7 +128,7 @@ test.describe("gọi video / video calls", () => {
         })
       ).id;
     now = await session(1, Date.now() - 5 * MINUTE);
-    later = await session(2, Date.now() + 3 * 60 * MINUTE);
+    later = await session(2, Date.now() + 2 * DAY);
   });
 
   // [VI] Phòng gọi không nối khóa ngoại tới lớp nên dọn ở đây. / [EN] Call rooms have no foreign key to classes; clean up here.
@@ -201,7 +201,7 @@ test.describe("gọi video / video calls", () => {
     await expect(teacherPage).toHaveURL(new RegExp(`/lich-hoc/${now}(\\?|$)`));
   });
 
-  test("buổi chưa tới giờ thì GV không mở được phòng", async ({ page }) => {
+  test("buổi chưa tới ngày học thì GV không mở được phòng", async ({ page }) => {
     await signInFully(page, teacher);
     await page.goto(`/lich-hoc/${later}`);
     await expect(page.getByRole("region", { name: "Học trực tuyến" })).toBeVisible();

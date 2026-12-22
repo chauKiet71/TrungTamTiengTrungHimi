@@ -71,7 +71,7 @@ export async function openCallAction(
 
 /** [VI] Vé vào phòng gửi cho trình duyệt. / [EN] The join ticket sent to the browser. */
 export type JoinCallReply =
-  | { ok: true; url: string; token: string; role: "host" | "student"; closesAt: string }
+  | { ok: true; url: string; token: string; role: "host" | "student" }
   | { ok: false; reason: CallFailureReason };
 
 /**
@@ -89,7 +89,6 @@ export async function joinCallAction(sessionId: string): Promise<JoinCallReply> 
       url: ticket.url,
       token: ticket.token,
       role: ticket.role,
-      closesAt: ticket.closesAt.toISOString(),
     };
   } catch (error) {
     logFailure("join", error);

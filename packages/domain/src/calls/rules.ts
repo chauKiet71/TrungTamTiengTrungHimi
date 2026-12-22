@@ -1,26 +1,32 @@
 /**
- * [VI] Luật thuần của gọi video lớp (4P, S, 5, G4-02..04): khung giờ ±15 phút quanh buổi học, các lý do chặn (buổi đã
- *      nghỉ, lớp không còn học, ngày nghỉ lễ trừ buổi đã dời sang ngày đó, quá sớm, quá muộn), nguồn được phát theo vai
- *      trò, hạn token, tóm tắt có mặt từ nhật ký vào/ra và gợi ý điểm danh. Không đọc DB.
- * [EN] Pure rules for class video calls (4P, S, 5, G4-02..04): the ±15-minute window around a session, the blocking
- *      reasons (cancelled session, class no longer running, a day off unless the session was moved onto it, too early,
- *      too late), publishable sources per role, token lifetime, presence summaries from the join/leave log and
+ * [VI] Luật thuần của gọi video lớp (4P, S, 5, G4-02..04): GV tự mở phòng trong ngày của buổi và tự kết thúc, hệ thống
+ *      không tự đóng; các lý do chặn (buổi đã nghỉ, lớp không còn học, ngày nghỉ lễ trừ buổi đã dời sang ngày đó, chưa
+ *      tới hay đã qua ngày học), phòng nào đang có người, nguồn được phát theo vai trò, hạn token, tóm tắt có mặt từ nhật ký vào/ra và gợi ý điểm danh. Không đọc DB.
+ * [EN] Pure rules for class video calls (4P, S, 5, G4-02..04): the teacher opens the room any time on the session's day
+ *      and ends it by hand, the system never closes it; the blocking reasons (cancelled session, class no longer running,
+ *      a day off unless the session was moved onto it, before or after the session's day), which rooms are in use,
+ *      publishable sources per role, token lifetime, presence summaries from the join/leave log and
  *      attendance hints. No DB access.
  * @req 4P, S, 5, 3F
  */
 
 /** [VI] Các con số của tính năng gọi video. / [EN] The numbers behind video calls. */
 export const CALL_LIMITS = {
-  /** [VI] Mở trước giờ học (phút). / [EN] Opens this many minutes before the start. */
-  beforeMinutes: 15,
-  /** [VI] Còn mở sau giờ kết thúc (phút). / [EN] Stays open this many minutes after the end. */
-  afterMinutes: 15,
   /** [VI] Tối đa số lớp gọi cùng lúc (mục 10). / [EN] Most classes calling at once (section 10). */
   maxOpenRooms: 2,
   /** [VI] Vào sau giờ học quá số phút này thì gợi ý "đi muộn". / [EN] Joining later than this hints "late". */
   lateAfterMinutes: 10,
-  /** [VI] Token sống ít nhất (giây). / [EN] Minimum token lifetime (seconds). */
-  minTokenSeconds: 60,
+  /**
+   * [VI] Token sống (giây). Chỉ cần lúc vào phòng, LiveKit tự cấp mới cho người đang ở trong; ngắn để sau khi GV kết
+   *      thúc thì token cũ không vào lại được.
+   * [EN] Token lifetime (seconds). Only needed to join, LiveKit renews it for people inside; short so an old token cannot
+   *      get back in after the teacher ends the call.
+   */
+  tokenSeconds: 15 * 60,
+  /** [VI] Phòng vừa mở được coi là đang dùng dù chưa ai vào (phút). / [EN] A fresh room counts as in use (minutes). */
+  freshRoomMinutes: 5,
+  /** [VI] Lần vào cũ hơn số giờ này mà không có lần ra thì bỏ qua. / [EN] A join older than this with no leave is stale. */
+  staleJoinHours: 12,
 } as const;
 
 const MINUTE = 60_000;
@@ -34,31 +40,19 @@ export interface CallSessionFacts {
   movedFrom: Date | null;
 }
 
-/** [VI] Khung giờ mở cuộc gọi. / [EN] The call window. */
-export interface CallWindow {
-  opensAt: Date;
-  closesAt: Date;
-}
-
-/**
- * [VI] Khung giờ của buổi: 15 phút trước giờ học tới 15 phút sau giờ kết thúc.
- * [EN] The session's window: 15 minutes before the start to 15 minutes after the end.
- * @req 4P
- */
-export function callWindow(session: Pick<CallSessionFacts, "startsAt" | "endsAt">): CallWindow {
-  return {
-    opensAt: new Date(session.startsAt.getTime() - CALL_LIMITS.beforeMinutes * MINUTE),
-    closesAt: new Date(session.endsAt.getTime() + CALL_LIMITS.afterMinutes * MINUTE),
-  };
-}
+/** [VI] Ngày theo giờ VN, để so hai thời điểm. / [EN] The Vietnam calendar day, for comparing two instants. */
+const vnDay = (at: Date): number =>
+  Math.floor((at.getTime() + 7 * 60 * MINUTE) / (24 * 60 * MINUTE));
 
 /** [VI] Lý do không mở/vào được cuộc gọi. / [EN] Why a call cannot be opened or joined. */
 export type CallBlock = "session_cancelled" | "class_closed" | "holiday" | "too_early" | "too_late";
 
 /**
- * [VI] Lý do chặn cuộc gọi của một buổi lúc `now`, hoặc null khi mở được. Ngày nghỉ (theo giờ VN) chặn mọi buổi rơi vào
+ * [VI] Lý do chặn cuộc gọi của một buổi lúc `now`, hoặc null khi mở được. GV mở được bất cứ lúc nào trong ngày của buổi
+ *      (giờ VN); phòng đang mở (`roomOpen`) thì không xét ngày, để buổi học kéo dài không bị cắt. Ngày nghỉ (theo giờ VN) chặn mọi buổi rơi vào
  *      đó, trừ buổi đã được dời sang (movedFrom có giá trị, mục S, 5). Lớp chỉ gọi được khi đang học.
- * [EN] Why a session's call is blocked at `now`, or null when it may open. A day off (Vietnam time) blocks every session
+ * [EN] Why a session's call is blocked at `now`, or null when it may open. Teachers may open any time on the session's
+ *      day (Vietnam time); an open room (`roomOpen`) skips the day check, so a class running long is never cut off. A day off (Vietnam time) blocks every session
  *      on it, except one moved onto it (movedFrom set, sections S, 5). Only active classes may call.
  * @req 4P, S, 5
  */
@@ -67,15 +61,17 @@ export function callBlock(input: {
   session: CallSessionFacts;
   classStatus: "RECRUITING" | "ACTIVE" | "ENDED" | "CANCELLED" | null;
   dayOff: boolean;
+  roomOpen: boolean;
 }): CallBlock | null {
   const { now, session } = input;
   if (session.status === "CANCELLED") return "session_cancelled";
   if (input.classStatus !== "ACTIVE") return "class_closed";
   if (input.dayOff && session.movedFrom === null) return "holiday";
-  const window = callWindow(session);
-  if (now < window.opensAt) return "too_early";
-  if (now >= window.closesAt) return "too_late";
-  return null;
+  if (input.roomOpen) return null;
+  const today = vnDay(now);
+  const day = vnDay(session.startsAt);
+  if (today < day) return "too_early";
+  return today > day ? "too_late" : null;
 }
 
 /**
@@ -106,23 +102,34 @@ export function publishSourcesFor(role: CallRole, screenShareGranted: boolean): 
   return ["camera", "microphone"];
 }
 
-/**
- * [VI] Hạn token tính bằng giây: tới hết khung giờ, ít nhất 60 giây. Token chỉ dùng để vào phòng.
- * [EN] Token lifetime in seconds: until the window ends, at least 60 seconds. Tokens only gate joining.
- * @req 4P
- */
-export function tokenTtlSeconds(now: Date, closesAt: Date): number {
-  return Math.max(
-    CALL_LIMITS.minTokenSeconds,
-    Math.ceil((closesAt.getTime() - now.getTime()) / 1000),
-  );
-}
-
 /** [VI] Một dòng nhật ký vào/ra. / [EN] One join/leave log line. */
 export interface CallLogEntry {
   userId: string;
   event: "JOINED" | "LEFT";
   at: Date;
+}
+
+/**
+ * [VI] Phòng có đang được dùng không: vừa mở, hoặc còn người vào mà chưa ra. Phòng GV quên kết thúc và đã trống thì không
+ *      tính, để không chiếm chỗ của lớp khác trong giới hạn số lớp gọi cùng lúc.
+ * [EN] Whether a room is in use: just opened, or someone joined and has not left. A room the teacher forgot to end and
+ *      that is empty does not count, so it never takes another class's slot in the concurrent-call limit.
+ * @req 4P, 10
+ */
+export function roomInUse(
+  room: { openedAt: Date; logs: readonly CallLogEntry[] },
+  now: Date,
+): boolean {
+  if (now.getTime() - room.openedAt.getTime() < CALL_LIMITS.freshRoomMinutes * MINUTE) return true;
+  const last = new Map<string, CallLogEntry>();
+  for (const entry of room.logs) {
+    const seen = last.get(entry.userId);
+    if (!seen || entry.at >= seen.at) last.set(entry.userId, entry);
+  }
+  const staleBefore = now.getTime() - CALL_LIMITS.staleJoinHours * 60 * MINUTE;
+  return [...last.values()].some(
+    (entry) => entry.event === "JOINED" && entry.at.getTime() > staleBefore,
+  );
 }
 
 /** [VI] Tóm tắt có mặt của một người. / [EN] One person's presence summary. */

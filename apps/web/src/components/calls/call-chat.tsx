@@ -16,8 +16,6 @@ import { sendCallChatAction } from "@/lib/call-actions";
 import { appendChat, CHAT_MASKED_NOTICE, parseChatPacket, type ChatMessage } from "@/lib/call-chat";
 import { callBlockLine } from "@/lib/call-messages";
 
-const NO_WINDOW = { opensAt: new Date(0), closesAt: new Date(0) };
-
 /** [VI] Tin đang gửi của mình. / [EN] My message still being sent. */
 interface Pending {
   id: string;
@@ -54,7 +52,7 @@ export function CallChat({ room, sessionId }: { room: Room; sessionId: string })
         setPending((list) =>
           list.map((row) => (row.id === item.id ? { ...row, failed: true } : row)),
         );
-        setNotice({ tone: "danger", text: callBlockLine(reply.reason, NO_WINDOW) });
+        setNotice({ tone: "danger", text: callBlockLine(reply.reason) });
         return;
       }
       setPending((list) => list.filter((row) => row.id !== item.id));

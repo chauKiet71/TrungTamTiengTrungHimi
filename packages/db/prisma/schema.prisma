@@ -1054,21 +1054,21 @@ enum CallRoomStatus {
   ENDED
 }
 
-/// [VI] Vì sao phòng đóng: GV/admin bấm kết thúc, hết khung giờ, hoặc mọi người đã rời lâu (LiveKit đóng phòng trống).
-/// [EN] Why a room closed: a teacher/admin ended it, the window ran out, or everyone left (LiveKit closed the empty room).
+/// [VI] Vì sao phòng đóng: luôn là GV/admin bấm kết thúc (MANUAL). EXPIRED và EMPTY chỉ còn ở dữ liệu cũ, khi hệ thống tự đóng.
+/// [EN] Why a room closed: always a teacher/admin ending it (MANUAL). EXPIRED and EMPTY only remain in old rows, from auto-close.
 enum CallEndCause {
   MANUAL
   EXPIRED
   EMPTY
 }
 
-/// [VI] Phòng gọi video của một buổi học (4P, G4-02). Mỗi buổi tối đa một phòng; GV/admin mở lại trong khung giờ thì
-///      dùng lại dòng này. Khung giờ (opensAt..closesAt) chép từ buổi lúc mở: 15 phút trước giờ học tới 15 phút sau giờ
-///      kết thúc. sessionId/classId không có khóa ngoại để `calls` không đụng bảng của `schedule`/`classes` (ADR-0002).
+/// [VI] Phòng gọi video của một buổi học (4P, G4-02). Mỗi buổi tối đa một phòng; GV/admin mở lại thì dùng lại
+///      dòng này. opensAt..closesAt là giờ học theo lịch lúc mở, chỉ để tham khảo: phòng chỉ đóng khi GV/admin bấm kết
+///      thúc. sessionId/classId không có khóa ngoại để `calls` không đụng bảng của `schedule`/`classes` (ADR-0002).
 ///      screenShareUserIds: HV được GV cho chia sẻ màn hình (G4-03).
-/// [EN] The video call room of one session (4P, G4-02). At most one per session; reopening within the window reuses the
-///      row. The window (opensAt..closesAt) is copied from the session when opened: 15 minutes before the start to 15
-///      minutes after the end. sessionId/classId carry no foreign key so `calls` never touches schedule/classes tables
+/// [EN] The video call room of one session (4P, G4-02). At most one per session; reopening reuses the row.
+///      opensAt..closesAt are the scheduled times when opened, for reference only: a room closes only when a
+///      teacher/admin ends it. sessionId/classId carry no foreign key so `calls` never touches schedule/classes tables
 ///      (ADR-0002). screenShareUserIds: students the teacher allowed to share their screen (G4-03).
 model CallRoom {
   id                 String         @id @default(uuid(7)) @db.Uuid

@@ -287,7 +287,7 @@ Dùng khi bắt đầu dùng hệ thống, để chuyển dữ liệu đang có 
 
 ### P. Gọi video (giống Google Meet)
 - Gọi nhóm cả lớp (10–30 người) và chia sẻ màn hình.
-- **Chỉ mở được trong khung giờ của buổi học có trong lịch**, từ 15 phút trước đến 15 phút sau giờ kết thúc. Chỉ thành viên lớp mới vào được.
+- **Giáo viên tự mở và tự kết thúc phòng học** (chốt lại 22/12/2026, thay cho khung giờ ±15 phút). Mở được bất cứ lúc nào trong ngày của buổi học có trong lịch. Hệ thống không tự mở, không tự đóng phòng, kể cả khi hết giờ hay phòng trống; quá giờ thì chỉ nhắc GV. Chỉ thành viên lớp mới vào được.
 - **Ai làm được gì:**
   - GV hoặc admin mở cuộc gọi.
   - HV tham gia. HV bật camera theo mặc định của lớp. HV chia sẻ màn hình khi GV cho phép.
@@ -439,7 +439,7 @@ Module chạy ở server, trước khi lưu và phát tin:
 | Hủy quan hệ bạn bè của người khác | ✅ (ghi log) | ❌ | ❌ | ❌ |
 | Chat 1-1 | — | — | Với bạn bè | Với bạn bè |
 | Hộp thư Trung tâm | Trả lời | Trả lời | Gửi | Gửi |
-| Mở cuộc gọi lớp (trong khung giờ) | ✅ | ✅ | Lớp mình | ❌ (chỉ tham gia) |
+| Mở cuộc gọi lớp (trong ngày của buổi) | ✅ | ✅ | Lớp mình | ❌ (chỉ tham gia) |
 | Chia sẻ màn hình | ✅ | ✅ | ✅ | Khi GV cho phép |
 | Đọc tin nhắn của người khác | ✅ (ghi log) | ❌ | ❌ | ❌ |
 | Thu hồi tin | Bất kỳ (ghi lý do, log) | Tin của mình | Tin của mình | Tin của mình |
@@ -563,7 +563,7 @@ Module chạy ở server, trước khi lưu và phát tin:
   - Không gửi được lời mời tới người không chung lớp. GV↔GV không kết bạn được.
   - Sau khi lớp kết thúc, bạn bè cũ vẫn chat được. Khi một bên bị vô hiệu tài khoản, chat chuyển sang chỉ đọc.
 - **Gọi video:**
-  - Không mở được cuộc gọi ngoài khung giờ buổi học.
+  - Không mở được cuộc gọi khi khác ngày của buổi học; phòng chỉ đóng khi GV hoặc admin bấm kết thúc.
   - HV không mở được cuộc gọi.
   - Log vào/ra được ghi đủ.
 - **Che liên lạc:**

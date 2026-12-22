@@ -51,8 +51,6 @@ export interface EventJobs {
   }>;
   /** [VI] G2-21: một lượt quét bảo lưu. / [EN] G2-21: one reservation sweep. */
   sweepReservations: () => Promise<{ reminded: number; expired: number }>;
-  /** [VI] G4-02: đóng phòng gọi video hết giờ. / [EN] G4-02: closes video call rooms past their window. */
-  closeExpiredCalls: () => Promise<{ closed: number }>;
   /** [VI] G4-06: gửi hàng đợi push. / [EN] G4-06: sends the push queue. */
   sendPushes: () => Promise<{ skipped: boolean; sent: number }>;
   /** [VI] G2-22: một lượt dọn lô nhập Excel. / [EN] G2-22: one import cleanup pass. */
@@ -128,7 +126,6 @@ export function createJobWork(
     "tuition-reminders": async () => ({ ...(await events.remindTuition()) }),
     "sepay-reconcile": async () => ({ ...(await events.reconcileSepay()) }),
     "academic-sweep": async () => ({ ...(await events.sweepReservations()) }),
-    "call-close": async () => ({ ...(await events.closeExpiredCalls()) }),
     "push-send": async () => ({ ...(await events.sendPushes()) }),
     "imports-sweep": async () => ({ ...(await events.sweepImports()) }),
     "leads-sweep": async () => ({ ...(await events.sweepLeads()) }),

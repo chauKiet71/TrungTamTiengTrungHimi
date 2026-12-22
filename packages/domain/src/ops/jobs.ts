@@ -88,13 +88,6 @@ export const JOBS = {
     schedule: { kind: "daily", at: "03:40" },
     lateAfterMinutes: 26 * 60,
   },
-  // [VI] G4-02: mỗi phút đóng phòng gọi video đã quá 15 phút sau giờ học và đưa mọi người ra.
-  // [EN] G4-02: every minute, closes video call rooms more than 15 minutes past the session and removes everyone.
-  "call-close": {
-    label: "Đóng phòng gọi video hết giờ",
-    schedule: { kind: "interval", minutes: 1 },
-    lateAfterMinutes: 30,
-  },
   // [VI] G4-06: mỗi phút gửi hàng đợi thông báo đẩy (chưa cấu hình VAPID thì bỏ qua).
   // [EN] G4-06: every minute, sends the push queue (skipped without VAPID keys).
   "push-send": {

@@ -1,16 +1,15 @@
 /**
- * [VI] Test tích hợp gọi video (G4-02) với Postgres thật và LiveKit giả, đồng hồ đặt theo giờ buổi học: ngoài khung giờ
- *      không mở được; HV không mở được; GV mở, HV trong lớp và HV học bù đúng buổi vào được, HV bảo lưu và người ngoài
- *      lớp thì không; ngày nghỉ lễ chặn trừ buổi đã dời sang; tối đa 2 lớp gọi cùng lúc; kết thúc phát `call.ended` và
- *      ghi audit; tác vụ đóng phòng hết giờ không đóng trùng. Trong phòng (G4-03) chỉ chủ phòng tắt mic HV, cho hoặc thu
- *      quyền chia sẻ màn hình của HV. Webhook (G4-04) ghi vào/ra không trùng, đóng phòng trống chỉ sau giờ học, và cho
- *      gợi ý điểm danh. Chat trong phòng (G4-05) che số điện thoại của GV, HV, không che admin.
+ * [VI] Test tích hợp gọi video (G4-02) với Postgres thật và LiveKit giả, đồng hồ đặt theo giờ buổi học: khác ngày của
+ *      buổi thì không mở được; HV không mở được; GV mở, HV trong lớp và HV học bù đúng buổi vào được, HV bảo lưu và người ngoài
+ *      lớp thì không; ngày nghỉ lễ chặn trừ buổi đã dời sang; tối đa 2 lớp gọi cùng lúc, phòng trống không tính;
+ *      kết thúc phát `call.ended` và ghi audit; hệ thống không tự đóng phòng khi quá giờ hay phòng trống. Trong phòng (G4-03) chỉ chủ phòng tắt mic HV, cho hoặc thu
+ *      quyền chia sẻ màn hình của HV. Webhook (G4-04) ghi vào/ra không trùng và cho gợi ý điểm danh. Chat trong phòng (G4-05) che số điện thoại của GV, HV, không che admin.
  * [EN] Video call integration tests (G4-02) against a real Postgres and a fake LiveKit, with the clock set to the
- *      session: no opening outside the window; students cannot open; the teacher opens, class students and the
+ *      session: no opening on another day; students cannot open; the teacher opens, class students and the
  *      session's make-up student join, reserved students and outsiders do not; days off block unless the session was
- *      moved onto them; at most 2 classes call at once; ending emits `call.ended` and is audited; the expiry job never
- *      closes twice. In the room (G4-03) only the host mutes students and grants or revokes their screen sharing.
- *      Webhooks (G4-04) log joins and leaves once, close an empty room only after class, and feed attendance hints.
+ *      moved onto them; at most 2 classes call at once, empty rooms not counted; ending emits `call.ended` and is
+ *      audited; the system never closes a room past its time or when empty. In the room (G4-03) only the host mutes students and grants or revokes their screen sharing.
+ *      Webhooks (G4-04) log joins and leaves once and feed attendance hints.
  *      In-room chat (G4-05) masks teachers' and students' phone numbers, not admins'.
  * @req 4P, S, R, 5, 7, 10, 13
  */
@@ -31,7 +30,6 @@ import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
   callAttendanceHints,
   callPanel,
-  closeExpiredCalls,
   createMemoryCallMedia,
   endCall,
   joinCall,
@@ -210,16 +208,21 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
     await db.user.deleteMany({ where: { id: { in: users } } });
   });
 
-  it("ngoài khung giờ không mở được / refuses to open outside the window", async () => {
-    clock = new Date(startsAt.getTime() - 16 * MINUTE);
+  it("khác ngày của buổi không mở được / refuses to open on another day", async () => {
+    clock = new Date(startsAt.getTime() - 24 * 60 * MINUTE);
     expect(await openCall(deps, teacher, { sessionId })).toEqual({
       ok: false,
       reason: "too_early",
     });
-    clock = new Date(endsAt.getTime() + 15 * MINUTE);
+    clock = new Date(endsAt.getTime() + 24 * 60 * MINUTE);
     expect(await openCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "too_late" });
-    const panel = await callPanel(deps, teacher, sessionId);
-    expect(panel).toMatchObject({ role: "host", canOpen: false, block: "too_late" });
+    expect(await callPanel(deps, teacher, sessionId)).toMatchObject({
+      role: "host",
+      canOpen: false,
+      block: "too_late",
+    });
+    clock = new Date(startsAt.getTime() - 3 * 60 * MINUTE);
+    expect(await callPanel(deps, teacher, sessionId)).toMatchObject({ canOpen: true, block: null });
   });
 
   it("HV không mở được, người ngoài lớp như không có buổi / students cannot open", async () => {
@@ -409,22 +412,16 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
     expect(await callAttendanceHints(deps, teacher, sessionId)).not.toBeNull();
     expect(await callAttendanceHints(deps, learner, sessionId)).toBeNull();
 
-    // [VI] Phòng trống giữa giờ học thì để mở; sau giờ học thì đóng EMPTY.
-    // [EN] An empty room mid-class stays open; after class it closes as EMPTY.
-    const finished = { kind: "room_finished" as const, id: `wh-${run}-e`, roomName };
-    expect(await send({ ...finished, at: minutes(50) })).toEqual({ ok: true, handled: "ignored" });
+    // [VI] Phòng trống thì vẫn mở, kể cả sau giờ học: chỉ GV mới kết thúc.
+    // [EN] An empty room stays open, even after class: only the teacher ends it.
     const after = new Date(endsAt.getTime() + MINUTE);
-    expect(await send({ ...finished, id: `wh-${run}-f`, at: after })).toEqual({
+    expect(await send({ kind: "room_finished", id: `wh-${run}-e`, roomName, at: after })).toEqual({
       ok: true,
-      handled: "closed",
+      handled: "ignored",
     });
     expect(await db.callRoom.findUniqueOrThrow({ where: { sessionId } })).toMatchObject({
-      status: "ENDED",
-      endCause: "EMPTY",
-    });
-    expect(await openCall(deps, teacher, { sessionId })).toMatchObject({
-      ok: true,
-      reopened: true,
+      status: "OPEN",
+      endCause: null,
     });
     await db.callParticipantLog.deleteMany({ where: { webhookId: { startsWith: `wh-${run}` } } });
   });
@@ -502,7 +499,7 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
       reason: "not_open",
     });
     expect(await endCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "not_open" });
-    // [VI] Mở lại trong khung giờ dùng lại phòng cũ. / [EN] Reopening within the window reuses the room.
+    // [VI] Mở lại dùng lại phòng cũ. / [EN] Reopening reuses the room.
     expect(await openCall(deps, staff, { sessionId })).toMatchObject({ ok: true, reopened: true });
   });
 
@@ -516,13 +513,18 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
           classId: randomUUID(),
           roomName: `buoi-${other}`,
           opensAt: startsAt,
-          closesAt: new Date(endsAt.getTime() + 15 * MINUTE),
+          closesAt: endsAt,
           openedById: staff.user.id,
+          openedAt: clock,
         },
       });
       extraRooms.push(row.id);
     }
     expect(await openCall(deps, teacher, { sessionId })).toEqual({ ok: false, reason: "busy" });
+    // [VI] Phòng quên kết thúc, không còn ai: không chiếm chỗ. / [EN] Forgotten, empty rooms do not take a slot.
+    clock = new Date(clock.getTime() + 10 * MINUTE);
+    expect(await openCall(deps, teacher, { sessionId })).toMatchObject({ ok: true });
+    await endCall(deps, teacher, { sessionId });
     await db.callRoom.updateMany({
       where: { id: { in: extraRooms } },
       data: { status: "ENDED", endedAt: clock, endCause: "MANUAL" },
@@ -530,18 +532,25 @@ describe.skipIf(!hasInfra)("calls (integration)", () => {
     expect(await openCall(deps, teacher, { sessionId })).toMatchObject({ ok: true });
   });
 
-  it("tác vụ đóng phòng hết giờ không đóng trùng / the expiry job closes once", async () => {
-    clock = new Date(endsAt.getTime() + 16 * MINUTE);
-    const first = await closeExpiredCalls(deps);
-    expect(first.closed).toBeGreaterThanOrEqual(1);
-    expect(media.calls).toContainEqual({ op: "end", roomName: `buoi-${sessionId}` });
-    const room = await db.callRoom.findUniqueOrThrow({ where: { sessionId } });
-    expect(room).toMatchObject({ status: "ENDED", endCause: "EXPIRED" });
-    const again = await closeExpiredCalls(deps);
-    expect(again.closed).toBe(0);
-    const audit = await db.auditLog.findFirst({
-      where: { action: "call.ended", resourceId: room.id, actorKind: "system" },
+  it("quá giờ vẫn mở cho tới khi GV kết thúc / stays open past the end until the teacher ends it", async () => {
+    clock = new Date(endsAt.getTime() + 6 * 60 * MINUTE);
+    expect(await callPanel(deps, teacher, sessionId)).toMatchObject({
+      block: null,
+      roomOpen: true,
+      canEnd: true,
+      overtime: true,
     });
-    expect(audit).not.toBeNull();
+    expect(await callPanel(deps, learner, sessionId)).toMatchObject({
+      canJoin: true,
+      overtime: false,
+    });
+    expect(await joinCall(deps, learner, { sessionId })).toMatchObject({ ok: true });
+    expect(await endCall(deps, teacher, { sessionId })).toEqual({ ok: true });
+    expect(await db.callRoom.findUniqueOrThrow({ where: { sessionId } })).toMatchObject({
+      status: "ENDED",
+      endCause: "MANUAL",
+      endedById: teacher.user.id,
+    });
+    expect(await joinCall(deps, learner, { sessionId })).toEqual({ ok: false, reason: "too_late" });
   });
 });

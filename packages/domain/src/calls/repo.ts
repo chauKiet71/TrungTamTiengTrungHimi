@@ -45,10 +45,17 @@ export function roomsBySessions(db: CallsDb, sessionIds: readonly string[]) {
   });
 }
 
-/** [VI] Số phòng đang mở của buổi khác. / [EN] Open rooms of other sessions. */
-export function countOtherOpenRooms(db: CallsDb, now: Date, sessionId: string): Promise<number> {
-  return db.callRoom.count({
-    where: { status: "OPEN", closesAt: { gt: now }, sessionId: { not: sessionId } },
+/** [VI] Phòng đang mở của buổi khác, kèm nhật ký vào/ra. / [EN] Open rooms of other sessions with their join/leave log. */
+export function otherOpenRooms(db: CallsDb, sessionId: string) {
+  return db.callRoom.findMany({
+    where: { status: "OPEN", sessionId: { not: sessionId } },
+    select: {
+      openedAt: true,
+      logs: {
+        orderBy: [{ at: "asc" }, { createdAt: "asc" }],
+        select: { userId: true, event: true, at: true },
+      },
+    },
   });
 }
 
@@ -68,7 +75,7 @@ export function createRoom(db: CallsDb, data: OpenRoomData) {
   return db.callRoom.create({ data, select: ROOM_SELECT });
 }
 
-/** [VI] Mở lại phòng đã đóng (khung giờ tính lại theo buổi). / [EN] Reopens a closed room (window recomputed). */
+/** [VI] Mở lại phòng đã đóng (chép lại giờ học của buổi). / [EN] Reopens a closed room (session times copied again). */
 export function reopenRoom(db: CallsDb, id: string, data: OpenRoomData) {
   return db.callRoom.update({
     where: { id },
@@ -90,7 +97,7 @@ export function reopenRoom(db: CallsDb, id: string, data: OpenRoomData) {
 export async function closeRoom(
   db: CallsDb,
   id: string,
-  data: { endedAt: Date; endedById: string | null; cause: "MANUAL" | "EXPIRED" | "EMPTY" },
+  data: { endedAt: Date; endedById: string },
 ): Promise<boolean> {
   const result = await db.callRoom.updateMany({
     where: { id, status: "OPEN" },
@@ -98,19 +105,10 @@ export async function closeRoom(
       status: "ENDED",
       endedAt: data.endedAt,
       endedById: data.endedById,
-      endCause: data.cause,
+      endCause: "MANUAL",
     },
   });
   return result.count === 1;
-}
-
-/** [VI] Phòng còn mở mà đã hết khung giờ. / [EN] Open rooms past their window. */
-export function expiredRooms(db: CallsDb, now: Date) {
-  return db.callRoom.findMany({
-    where: { status: "OPEN", closesAt: { lte: now } },
-    select: ROOM_SELECT,
-    take: 50,
-  });
 }
 
 /** [VI] Đặt danh sách HV được chia sẻ màn hình. / [EN] Sets the screen-share list. */

@@ -6,7 +6,7 @@
  * @req 4P
  */
 import type { Notice } from "./auth-messages";
-import { sessionHref, vnClock } from "./schedule-messages";
+import { sessionHref } from "./schedule-messages";
 
 /** [VI] Lý do thất bại, khớp `CallFailureReason` của module calls. / [EN] Failure reasons, mirroring calls. */
 export type CallFailureReason =
@@ -37,15 +37,12 @@ export function callRoomHref(sessionId: string): string {
  * [EN] One line saying why the call is not available, for the session page card.
  * @req 4P, S
  */
-export function callBlockLine(
-  reason: CallFailureReason,
-  window: { opensAt: Date | string; closesAt: Date | string },
-): string {
+export function callBlockLine(reason: CallFailureReason): string {
   switch (reason) {
     case "too_early":
-      return `Phòng học mở từ ${vnClock(window.opensAt)} (15 phút trước giờ học).`;
+      return "Chưa tới ngày học. Giáo viên mở phòng được trong ngày của buổi này.";
     case "too_late":
-      return `Phòng học đã đóng lúc ${vnClock(window.closesAt)}.`;
+      return "Buổi này đã qua ngày học, không mở phòng được nữa.";
     case "holiday":
       return "Hôm nay là ngày nghỉ của trung tâm, không mở phòng học.";
     case "session_cancelled":
@@ -74,12 +71,9 @@ export function callBlockLine(
  * [VI] Lời báo khi mở/vào/kết thúc không được. / [EN] Notice when opening, joining or ending fails.
  * @req 4P
  */
-export function noticeForCallFailure(
-  reason: CallFailureReason,
-  window: { opensAt: Date | string; closesAt: Date | string },
-): Notice {
+export function noticeForCallFailure(reason: CallFailureReason): Notice {
   const tone = reason === "unavailable" || reason === "busy" ? "warning" : "danger";
-  return { tone, title: "Chưa vào được phòng học", body: callBlockLine(reason, window) };
+  return { tone, title: "Chưa vào được phòng học", body: callBlockLine(reason) };
 }
 
 /** [VI] Lời báo xong việc, theo `xong=...`. / [EN] Success notices by `xong=...`. */

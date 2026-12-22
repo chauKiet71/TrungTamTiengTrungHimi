@@ -1,31 +1,33 @@
 /**
  * [VI] Gọi video lớp (4P, S, R, 5, G4-02):
- *      - Mở cuộc gọi: Chủ TT, Giáo vụ, GV của lớp (hoặc GV dạy buổi đó), chỉ trong khung giờ buổi học ±15 phút. HV không
- *        mở được. Buổi đã nghỉ, lớp không còn học, ngày nghỉ lễ (trừ buổi đã dời sang ngày đó) đều bị chặn. Tối đa 2 lớp
- *        gọi cùng lúc (mục 10).
- *      - Vào phòng: chỉ khi phòng đang mở và còn trong khung giờ. HV phải đang học lớp, hoặc là HV học bù của đúng buổi
+ *      - Mở cuộc gọi: Chủ TT, Giáo vụ, GV của lớp (hoặc GV dạy buổi đó), tự bấm mở bất cứ lúc nào trong ngày của buổi. HV
+ *        không mở được. Buổi đã nghỉ, lớp không còn học, ngày nghỉ lễ (trừ buổi đã dời sang ngày đó) đều bị chặn. Tối đa 2 lớp
+ *        gọi cùng lúc (mục 10), phòng bỏ trống không tính.
+ *      - Vào phòng: chỉ khi phòng đang mở. HV phải đang học lớp, hoặc là HV học bù của đúng buổi
  *        đó (mục 5); HV bảo lưu hay đã rời lớp không vào được. Token LiveKit chỉ cấp sau các bước trên.
- *      - Kết thúc: chủ phòng bấm, hoặc tác vụ worker đóng phòng đã hết khung giờ. Đóng phòng phát `call.ended`.
+ *      - Kết thúc: chỉ khi chủ phòng bấm. Hệ thống không tự đóng phòng, kể cả khi hết giờ hay phòng trống. Đóng phòng phát
+ *        `call.ended`.
  *      - Trong phòng (G4-03): chủ phòng tắt mic của HV, cho hoặc thu quyền chia sẻ màn hình của HV. Quyền chia sẻ lưu ở
  *        phòng nên vào lại vẫn giữ; HV chỉ chia sẻ được khi policy `call.shareScreen` cho phép.
- *      - Webhook LiveKit (G4-04): ghi nhật ký vào/ra (gửi lại không ghi trùng). Phòng trống sau giờ học thì đóng luôn;
- *        trước giờ kết thúc thì để mở (LiveKit tự tạo lại phòng khi có người vào). Từ nhật ký tính gợi ý điểm danh cho
+ *      - Webhook LiveKit (G4-04): ghi nhật ký vào/ra (gửi lại không ghi trùng). Phòng trống thì vẫn để mở
+ *        (LiveKit tự tạo lại phòng khi có người vào). Từ nhật ký tính gợi ý điểm danh cho
  *        Giáo vụ đối chiếu, không tự ghi điểm danh.
  *      - Chat trong phòng (G4-05): tin đi qua máy chủ, che thông tin liên lạc bằng `guardText` (tên bằng `maskProfileText`, admin không bị che)
  *        rồi mới phát cho cả phòng; trình duyệt không tự gửi dữ liệu được (token tắt `canPublishData`).
  *      Mở, kết thúc, tắt mic, đổi quyền chia sẻ đều ghi audit.
  * [EN] Class video calls (4P, S, R, 5, G4-02):
- *      - Opening: owners, staff and the class's teacher (or the session's teacher), only within the session window
- *        ±15 minutes. Students never open. Cancelled sessions, classes no longer running and days off (unless the
- *        session was moved onto that day) are blocked. At most 2 classes call at once (section 10).
- *      - Joining: only while the room is open and within the window. Students must be active in the class, or be a
+ *      - Opening: owners, staff and the class's teacher (or the session's teacher), by hand, any time on the
+ *        session's day. Students never open. Cancelled sessions, classes no longer running and days off (unless the
+ *        session was moved onto that day) are blocked. At most 2 classes call at once (section 10); empty rooms do not count.
+ *      - Joining: only while the room is open. Students must be active in the class, or be a
  *        make-up student of that very session (section 5); reserved or departed students cannot join. LiveKit tokens
  *        are issued only after these checks.
- *      - Ending: the host ends it, or a worker job closes rooms past their window. Closing emits `call.ended`.
+ *      - Ending: only when the host ends it. The system never closes a room, even past the end time or when empty.
+ *        Closing emits `call.ended`.
  *      - In the room (G4-03): the host mutes a student's mic and grants or revokes a student's screen sharing. The grant
  *        is stored on the room so it survives a rejoin; students share only when policy `call.shareScreen` allows.
- *      - LiveKit webhooks (G4-04): log joins and leaves (resends never log twice). A room that empties after the class
- *        ends is closed; before that it stays open (LiveKit recreates the room when someone joins). The log yields
+ *      - LiveKit webhooks (G4-04): log joins and leaves (resends never log twice). An empty room stays open
+ *        (LiveKit recreates the room when someone joins). The log yields
  *        attendance hints for staff to compare; attendance is never written from it.
  *      - In-room chat (G4-05): messages go through the server, contacts are masked with `guardText` (names with `maskProfileText`; admins
  *        are not masked), then broadcast to the room; browsers cannot publish data themselves (`canPublishData` is off).
@@ -58,15 +60,13 @@ import {
   CALL_LIMITS,
   attendanceHint,
   callBlock,
-  callWindow,
   publishSourcesFor,
+  roomInUse,
   roomNameOf,
   summarizePresence,
-  tokenTtlSeconds,
   type AttendanceHint,
   type CallBlock,
   type CallRole,
-  type CallWindow,
 } from "./rules";
 
 /** [VI] Phụ thuộc của module. / [EN] Module dependencies. */
@@ -101,26 +101,31 @@ const fail = (reason: CallFailureReason): CallFailure => ({ ok: false, reason })
 /** [VI] Mọi dữ kiện về buổi cần để xét. / [EN] Everything known about the session. */
 interface CallContext {
   row: ScheduleSession;
-  window: CallWindow;
+  /** [VI] Phòng của buổi, nếu đã từng mở. / [EN] The session's room, once opened. */
+  room: repo.RoomRow | null;
   block: CallBlock | null;
 }
+
+const roomIsLive = (room: repo.RoomRow | null): boolean => room?.status === "OPEN";
 
 async function contextOf(deps: CallsDeps, sessionId: string): Promise<CallContext | null> {
   const row = await findSession(deps.db, sessionId);
   if (!row) return null;
   const day = isoDate(vnParts(row.startsAt).day);
-  const [facts, daysOff] = await Promise.all([
+  const [facts, daysOff, room] = await Promise.all([
     classAccessFacts(deps.db, [row.classId]),
     daysOffBetween(deps.db, day, day),
+    repo.findRoomBySession(deps.db, row.id),
   ]);
   return {
     row,
-    window: callWindow(row),
+    room,
     block: callBlock({
       now: deps.now(),
       session: row,
       classStatus: facts.get(row.classId)?.status ?? null,
       dayOff: daysOff.length > 0,
+      roomOpen: roomIsLive(room),
     }),
   };
 }
@@ -195,21 +200,22 @@ const auditActor = (seat: Seat) => ({
   role: seat.role,
 });
 
-const roomIsLive = (room: repo.RoomRow | null, now: Date): boolean =>
-  room !== null && room.status === "OPEN" && room.closesAt > now;
-
 // ───────────── Bảng gọi trên trang buổi / Call panel ─────────────
 
 /** [VI] Trạng thái cuộc gọi của một buổi cho người đang xem. / [EN] A session's call state for the viewer. */
 export interface CallPanel {
   sessionId: string;
   role: CallRole;
-  window: CallWindow;
+  /** [VI] Giờ học theo lịch, chỉ để hiện. / [EN] Scheduled times, display only. */
+  startsAt: Date;
+  endsAt: Date;
   block: CallBlock | null;
   roomOpen: boolean;
   canOpen: boolean;
   canJoin: boolean;
   canEnd: boolean;
+  /** [VI] Phòng còn mở dù đã hết giờ học: nhắc chủ phòng kết thúc. / [EN] Open past the end time: remind the host. */
+  overtime: boolean;
   /** [VI] HV đang được chia sẻ màn hình (chỉ chủ phòng thấy). / [EN] Students allowed to share (hosts only). */
   screenShareUserIds: string[];
 }
@@ -229,18 +235,22 @@ export async function callPanel(
   const seat = await seatOf(deps, session, ctx.row);
   const role = callRoleOf(seat);
   if (!role) return null;
-  const room = await repo.findRoomBySession(deps.db, ctx.row.id);
-  const roomOpen = roomIsLive(room, deps.now()) && ctx.block === null;
+  const { room } = ctx;
+  const live = roomIsLive(room);
+  const roomOpen = live && ctx.block === null;
   const policy = policyContext(seat, ctx);
   return {
     sessionId: ctx.row.id,
     role,
-    window: ctx.window,
+    startsAt: ctx.row.startsAt,
+    endsAt: ctx.row.endsAt,
     block: ctx.block,
     roomOpen,
-    canOpen: role === "host" && !roomOpen && can(seat.actor, "call.start", policy).allowed,
+    canOpen: role === "host" && !live && can(seat.actor, "call.start", policy).allowed,
     canJoin: roomOpen && can(seat.actor, "call.join", policy).allowed,
-    canEnd: role === "host" && roomOpen,
+    // [VI] Buổi bị hủy khi phòng còn mở thì chủ phòng vẫn đóng được. / [EN] Hosts can still end a cancelled session's room.
+    canEnd: role === "host" && live,
+    overtime: role === "host" && live && deps.now() > ctx.row.endsAt,
     screenShareUserIds: role === "host" && room ? room.screenShareUserIds : [],
   };
 }
@@ -251,9 +261,9 @@ export async function callPanel(
 export type OpenCallResult = { ok: true; roomId: string; reopened: boolean } | CallFailure;
 
 /**
- * [VI] Mở cuộc gọi của buổi (GV của lớp, admin; trong khung giờ). Phòng đang mở thì trả luôn. Đã có 2 lớp đang gọi thì
+ * [VI] Mở cuộc gọi của buổi (GV của lớp, admin; trong ngày của buổi). Phòng đang mở thì trả luôn. Đã có 2 lớp đang gọi thì
  *      từ chối "busy". Có ghi audit.
- * [EN] Opens the session's call (class teacher, admins; within the window). An open room is returned as is. With 2
+ * [EN] Opens the session's call (class teacher, admins; on the session's day). An open room is returned as is. With 2
  *      classes already calling it refuses with "busy". Audited.
  * @req 4P, 7, 10
  */
@@ -271,26 +281,22 @@ export async function openCall(
   const now = deps.now();
   return deps.transact(async (tx) => {
     const existing = await repo.findRoomBySession(tx, ctx.row.id);
-    if (existing && roomIsLive(existing, now)) {
+    if (existing && roomIsLive(existing)) {
       return { ok: true, roomId: existing.id, reopened: false };
     }
-    if ((await repo.countOtherOpenRooms(tx, now, ctx.row.id)) >= CALL_LIMITS.maxOpenRooms) {
+    const others = await repo.otherOpenRooms(tx, ctx.row.id);
+    if (others.filter((room) => roomInUse(room, now)).length >= CALL_LIMITS.maxOpenRooms) {
       return fail("busy");
     }
     const data: repo.OpenRoomData = {
       sessionId: ctx.row.id,
       classId: ctx.row.classId,
       roomName: roomNameOf(ctx.row.id),
-      opensAt: ctx.window.opensAt,
-      closesAt: ctx.window.closesAt,
+      opensAt: ctx.row.startsAt,
+      closesAt: ctx.row.endsAt,
       openedById: seat.userId,
       openedAt: now,
     };
-    if (existing?.status === "OPEN") {
-      // [VI] Phòng mở từ khung giờ cũ (buổi đã dời) mà chưa ai đóng: đóng rồi mở lại theo giờ mới.
-      // [EN] A room still open from an old window (the session moved): close it, then reopen on the new times.
-      await repo.closeRoom(tx, existing.id, { endedAt: now, endedById: null, cause: "EXPIRED" });
-    }
     const room = existing
       ? await repo.reopenRoom(tx, existing.id, data)
       : await repo.createRoom(tx, data);
@@ -314,17 +320,16 @@ export interface CallTicket {
   roomName: string;
   identity: string;
   role: CallRole;
-  closesAt: Date;
 }
 
 /** [VI] Kết quả xin vào phòng. / [EN] Outcome of asking to join. */
 export type JoinCallResult = { ok: true; ticket: CallTicket } | CallFailure;
 
 /**
- * [VI] Cấp token LiveKit để vào phòng của buổi: chỉ khi phòng đang mở, còn trong khung giờ và người xin là thành viên
- *      (mục 5, 7). Token chỉ cho đúng phòng này, sống tới hết khung giờ.
- * [EN] Issues a LiveKit token for the session's room: only while it is open, within the window, and for members
- *      (sections 5, 7). The token admits this room only and lives until the window ends.
+ * [VI] Cấp token LiveKit để vào phòng của buổi: chỉ khi phòng đang mở và người xin là thành viên (mục 5, 7).
+ *      Token chỉ cho đúng phòng này, sống 15 phút (đủ để vào phòng).
+ * [EN] Issues a LiveKit token for the session's room: only while it is open, and for members (sections 5, 7).
+ *      The token admits this room only and lives 15 minutes (enough to join).
  * @req 4P, R, 5, 7
  */
 export async function joinCall(
@@ -339,9 +344,8 @@ export async function joinCall(
   if (!role) return fail("not_found");
   if (ctx.block) return fail(ctx.block);
   if (!can(seat.actor, "call.join", policyContext(seat, ctx)).allowed) return fail("forbidden");
-  const now = deps.now();
-  const room = await repo.findRoomBySession(deps.db, ctx.row.id);
-  if (!room || !roomIsLive(room, now)) return fail("not_open");
+  const { room } = ctx;
+  if (!room || !roomIsLive(room)) return fail("not_open");
   const share = can(seat.actor, "call.shareScreen", {
     screenShareGranted: room.screenShareUserIds.includes(seat.userId),
   }).allowed;
@@ -351,7 +355,7 @@ export async function joinCall(
     name: seat.name,
     metadata: JSON.stringify({ role }),
     sources: publishSourcesFor(role, share),
-    ttlSeconds: tokenTtlSeconds(now, room.closesAt),
+    ttlSeconds: CALL_LIMITS.tokenSeconds,
   });
   return {
     ok: true,
@@ -361,7 +365,6 @@ export async function joinCall(
       roomName: room.roomName,
       identity: seat.userId,
       role,
-      closesAt: room.closesAt,
     },
   };
 }
@@ -386,8 +389,8 @@ async function hostTarget(
   if (!role) return fail("not_found");
   if (role !== "host") return fail("forbidden");
   if (ctx.block) return fail(ctx.block);
-  const room = await repo.findRoomBySession(deps.db, ctx.row.id);
-  if (!room || !roomIsLive(room, deps.now())) return fail("not_open");
+  const { room } = ctx;
+  if (!room || !roomIsLive(room)) return fail("not_open");
   // [VI] Chỉ điều khiển HV của buổi; GV, admin khác không bị tắt mic. / [EN] Only the session's students are controlled.
   const studentId = await studentIdOfUser(deps.db, input.userId);
   if (!studentId || !(await studentAttends(deps, studentId, ctx.row))) return fail("not_student");
@@ -467,17 +470,14 @@ export async function setStudentScreenShare(
 
 // ───────────── Đóng phòng / Close ─────────────
 
-type CloseCause = "MANUAL" | "EXPIRED" | "EMPTY";
-
 async function closeInTx(
   tx: TxClient,
   room: repo.RoomRow,
-  input: { now: Date; cause: CloseCause; by: Seat | null; job: string; ipAddress?: string | null },
+  input: { now: Date; by: Seat; ipAddress?: string | null },
 ): Promise<boolean> {
   const closed = await repo.closeRoom(tx, room.id, {
     endedAt: input.now,
-    endedById: input.by?.userId ?? null,
-    cause: input.cause,
+    endedById: input.by.userId,
   });
   if (!closed) return false;
   const presence = summarizePresence(await repo.logsOf(tx, room.id), input.now);
@@ -489,18 +489,18 @@ async function closeInTx(
       sessionId: room.sessionId,
       classId: room.classId,
       endedAt: input.now.toISOString(),
-      cause: input.cause,
+      cause: "MANUAL",
       participantCount: presence.size,
     },
-    actor: input.by ? { kind: "user", id: input.by.userId } : { kind: "system", id: input.job },
+    actor: { kind: "user", id: input.by.userId },
     occurredAt: input.now,
   });
   await recordAudit(tx, {
-    actor: input.by ? auditActor(input.by) : { kind: "system", job: input.job },
+    actor: auditActor(input.by),
     action: "call.ended",
     resource: { type: "CallRoom", id: room.id },
     ip: input.ipAddress ?? undefined,
-    metadata: { sessionId: room.sessionId, classId: room.classId, cause: input.cause },
+    metadata: { sessionId: room.sessionId, classId: room.classId, cause: "MANUAL" },
   });
   return true;
 }
@@ -529,58 +529,26 @@ export async function endCall(
   if (room?.status !== "OPEN") return fail("not_open");
   const now = deps.now();
   const closed = await deps.transact((tx) =>
-    closeInTx(tx, room, {
-      now,
-      cause: "MANUAL",
-      by: seat,
-      job: "calls.end",
-      ipAddress: input.ipAddress ?? null,
-    }),
+    closeInTx(tx, room, { now, by: seat, ipAddress: input.ipAddress ?? null }),
   );
   if (!closed) return fail("not_open");
   await deps.media.endRoom(room.roomName).catch(() => undefined);
   return { ok: true };
 }
 
-/**
- * [VI] Tác vụ worker mỗi phút: đóng các phòng đã hết khung giờ và đưa mọi người ra (cuộc gọi không kéo dài quá 15 phút
- *      sau giờ học). Chạy lại không đóng trùng.
- * [EN] The worker's per-minute job: closes rooms past their window and removes everyone (calls never run more than 15
- *      minutes past the session). Re-running never closes twice.
- * @req 4P
- */
-export async function closeExpiredCalls(deps: CallsDeps): Promise<{ closed: number }> {
-  const now = deps.now();
-  const rooms = await repo.expiredRooms(deps.db, now);
-  let closed = 0;
-  for (const room of rooms) {
-    const done = await deps.transact((tx) =>
-      closeInTx(tx, room, { now, cause: "EXPIRED", by: null, job: "calls.closeExpired" }),
-    );
-    if (!done) continue;
-    closed += 1;
-    await deps.media.endRoom(room.roomName).catch(() => undefined);
-  }
-  return { closed };
-}
-
 // ───────────── Webhook LiveKit / LiveKit webhook ─────────────
 
-const MINUTE = 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** [VI] Kết quả nhận một webhook. / [EN] Outcome of one webhook. */
 export type CallWebhookResult =
-  | { ok: false; reason: "unsigned" }
-  | { ok: true; handled: "logged" | "duplicate" | "closed" | "ignored" };
+  { ok: false; reason: "unsigned" } | { ok: true; handled: "logged" | "duplicate" | "ignored" };
 
 /**
  * [VI] Nhận webhook LiveKit đã ký: vào/ra phòng thì ghi nhật ký (khóa theo mã webhook nên gửi lại không ghi trùng);
- *      phòng trống mà buổi đã hết giờ thì đóng phòng với lý do EMPTY (phát `call.ended`). Sai chữ ký thì từ chối, không
- *      đọc gì. Phòng hay người không thuộc hệ thống thì bỏ qua.
+ *      phòng trống thì bỏ qua vì chỉ GV mới kết thúc phòng. Sai chữ ký thì từ chối, không đọc gì. Phòng hay người không thuộc hệ thống thì bỏ qua.
  * [EN] Takes a signed LiveKit webhook: joins and leaves are logged (keyed by the webhook id, so resends never log
- *      twice); an empty room whose session is over is closed as EMPTY (emits `call.ended`). Bad signatures are refused
- *      unread. Rooms or people unknown to the system are ignored.
+ *      twice); an empty room is ignored, since only the teacher ends it. Bad signatures are refused unread. Rooms or people unknown to the system are ignored.
  * @req 4P, 3F, 9
  */
 export async function receiveCallWebhook(
@@ -595,18 +563,10 @@ export async function receiveCallWebhook(
 async function handleWebhook(
   deps: CallsDeps,
   event: CallWebhookEvent,
-): Promise<"logged" | "duplicate" | "closed" | "ignored"> {
-  if (event.kind === "other") return "ignored";
+): Promise<"logged" | "duplicate" | "ignored"> {
+  if (event.kind !== "joined" && event.kind !== "left") return "ignored";
   const room = await repo.findRoomByName(deps.db, event.roomName);
   if (!room) return "ignored";
-  if (event.kind === "room_finished") {
-    const classOver = room.closesAt.getTime() - CALL_LIMITS.afterMinutes * MINUTE;
-    if (room.status !== "OPEN" || event.at.getTime() < classOver) return "ignored";
-    const closed = await deps.transact((tx) =>
-      closeInTx(tx, room, { now: event.at, cause: "EMPTY", by: null, job: "calls.webhook" }),
-    );
-    return closed ? "closed" : "ignored";
-  }
   if (!UUID.test(event.userId)) return "ignored";
   const inserted = await repo.insertLog(deps.db, {
     roomId: room.id,
@@ -654,11 +614,8 @@ export async function callAttendanceHints(
   const room = await repo.findRoomBySession(deps.db, row.id);
   if (!room) return null;
   const now = deps.now();
-  // [VI] Tính tới lúc đóng phòng, hết khung giờ hoặc bây giờ, mốc nào sớm nhất.
-  // [EN] Count until the room closed, the window ended or now, whichever is first.
-  const until = new Date(
-    Math.min(room.endedAt?.getTime() ?? Infinity, room.closesAt.getTime(), now.getTime()),
-  );
+  // [VI] Tính tới lúc đóng phòng, còn mở thì tới bây giờ. / [EN] Count until the room closed, or now while it is open.
+  const until = new Date(Math.min(room.endedAt?.getTime() ?? Infinity, now.getTime()));
   const presence = summarizePresence(await repo.logsOf(deps.db, room.id), until);
   const students: CallAttendanceHint[] = [];
   for (const summary of presence.values()) {
@@ -720,8 +677,8 @@ export async function sendCallChat(
   if (!role) return fail("not_found");
   if (ctx.block) return fail(ctx.block);
   if (!can(seat.actor, "call.join", policyContext(seat, ctx)).allowed) return fail("forbidden");
-  const room = await repo.findRoomBySession(deps.db, ctx.row.id);
-  if (!room || !roomIsLive(room, deps.now())) return fail("not_open");
+  const { room } = ctx;
+  if (!room || !roomIsLive(room)) return fail("not_open");
   const body = seat.isAdmin ? { text, masked: false } : guardText(text);
   const message: CallChatMessage = {
     id: randomUUID(),

@@ -1,11 +1,11 @@
 /**
  * [VI] Webhook LiveKit (4P, 3F, G4-04): trang công khai thứ hai sau webhook SePay, nên tự bảo vệ: chỉ POST, body tối đa
  *      64 KB, chữ ký JWT của LiveKit (khóa API trong `.env`, kiểm cả hash của body) phải đúng, không thì 401 mà không đọc
- *      gì. Hợp lệ thì ghi nhật ký vào/ra hoặc đóng phòng trống sau giờ học. Không trả dữ liệu nào; log không chứa tên
+ *      gì. Hợp lệ thì ghi nhật ký vào/ra. Không trả dữ liệu nào; log không chứa tên
  *      hay mã người dùng.
  * [EN] LiveKit webhook (4P, 3F, G4-04): the second public endpoint after the SePay webhook, so it guards itself: POST
  *      only, a body of at most 64 KB, and LiveKit's JWT signature (API key from `.env`, covering the body hash) must
- *      verify, else 401 without reading anything. Valid calls log joins/leaves or close an empty room after class.
+ *      verify, else 401 without reading anything. Valid calls log joins/leaves.
  *      Nothing is returned; logs carry no names or user ids.
  * @req 4P, 3F, 9
  */
@@ -39,7 +39,6 @@ export async function POST(request: Request): Promise<Response> {
       authorization: request.headers.get("authorization"),
     });
     if (!result.ok) return answer(401);
-    if (result.handled === "closed") console.info("[livekit] webhook closed an empty room");
     return answer(200);
   } catch (error) {
     console.error("[livekit] webhook failed", error instanceof Error ? error.name : "unknown");

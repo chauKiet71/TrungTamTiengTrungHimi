@@ -311,8 +311,7 @@ function RoomState({ phase, sessionId }: { phase: Phase; sessionId: string }) {
     );
   }
   if (phase.kind === "failed") {
-    const now = new Date();
-    const notice = noticeForCallFailure(phase.reason, { opensAt: now, closesAt: now });
+    const notice = noticeForCallFailure(phase.reason);
     return (
       <NoticeBox tone={notice.tone} title={notice.title} live>
         <p>{notice.body}</p>

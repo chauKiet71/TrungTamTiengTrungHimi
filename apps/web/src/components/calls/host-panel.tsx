@@ -15,8 +15,6 @@ import { useState, useTransition } from "react";
 import { endCallAction, muteStudentAction, screenShareAction } from "@/lib/call-actions";
 import { callBlockLine } from "@/lib/call-messages";
 
-const NO_WINDOW = { opensAt: new Date(0), closesAt: new Date(0) };
-
 /** [VI] Người trong phòng có phải chủ phòng không. / [EN] Whether a participant is a host. */
 /** [VI] Tên hiện của một người, kể cả khi trống. / [EN] A participant's display name, even when blank. */
 const nameOf = (participant: Participant): string => participant.name || "Học viên";
@@ -62,7 +60,7 @@ export function HostPanel({
   const mute = (person: Participant) => {
     run(`mute:${person.identity}`, async () => {
       const reply = await muteStudentAction(sessionId, person.identity);
-      if (!reply.ok) setMessage(callBlockLine(reply.reason, NO_WINDOW));
+      if (!reply.ok) setMessage(callBlockLine(reply.reason));
       else setMessage(reply.muted ? `Đã tắt mic của ${nameOf(person)}.` : "");
     });
   };
@@ -71,7 +69,7 @@ export function HostPanel({
     run(`share:${person.identity}`, async () => {
       const reply = await screenShareAction(sessionId, person.identity, allowed);
       if (!reply.ok) {
-        setMessage(callBlockLine(reply.reason, NO_WINDOW));
+        setMessage(callBlockLine(reply.reason));
         return;
       }
       setShareUserIds(reply.screenShareUserIds ?? []);
