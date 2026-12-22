@@ -8,6 +8,13 @@ export default defineConfig({
   platform: "node",
   target: "node24",
   noExternal: [/^@ttt\//],
+  // [VI] Thư viện CommonJS bị gộp vào (ví dụ web-push) gọi `require("tty")`; bản ESM không có sẵn `require` nên app
+  //      chết ngay khi khởi động. Dòng này cấp `require` thật của Node.
+  // [EN] Bundled CommonJS libraries (e.g. web-push) call `require("tty")`; ESM output has no `require`, so the app died
+  //      at start-up. This line provides Node's real one.
+  banner: {
+    js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
+  },
   sourcemap: true,
   clean: true,
 });

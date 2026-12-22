@@ -40,6 +40,20 @@
 }
 
 {$SITE_ADDRESS::80} {
+	# [VI] Link tạm mở ảnh/tệp: chỉ đọc, bắt buộc có chữ ký (kho tự kiểm chữ ký và hạn 5 phút). File do người dùng tải lên
+	#      nằm cùng tên miền với app nên CSP riêng cấm mọi script. Đặt trước để ghi đè CSP chung.
+	# [EN] Signed file links: read-only, signature required (the store checks it and its 5-minute expiry). User uploads
+	#      share the app's origin, so their own CSP forbids every script. Placed first to override the shared CSP.
+	@signed_file {
+		method GET HEAD
+		path /{$S3_BUCKET:ttt-files}/*
+		query X-Amz-Signature=*
+	}
+	header @signed_file {
+		defer
+		Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Cache-Control "private, no-store"
+	}
 	import noindex_headers
 	encode zstd gzip
 
@@ -62,6 +76,16 @@ Disallow: /
 		reverse_proxy {$LIVEKIT_UPSTREAM} {
 			import client_ip
 		}
+	}
+
+	handle @signed_file {
+		reverse_proxy {$STORAGE_UPSTREAM} {
+			header_up -Cookie
+			import client_ip
+		}
+	}
+	handle /{$S3_BUCKET:ttt-files}/* {
+		respond 404
 	}
 
 	handle {

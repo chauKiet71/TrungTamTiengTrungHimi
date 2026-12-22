@@ -38,6 +38,13 @@ export interface FileStore {
 /** [VI] Cấu hình S3. / [EN] S3 configuration. */
 export interface S3Config {
   endpoint: string;
+  /**
+   * [VI] Địa chỉ trình duyệt mở được, dùng để ký link tạm (chữ ký gồm cả tên máy). Trống thì dùng `endpoint`. Trên VPS
+   *      `endpoint` là địa chỉ nội bộ của Docker nên phải đặt; Caddy chuyển link này vào kho.
+   * [EN] The browser-reachable address used to sign links (the signature covers the host). Empty means `endpoint`. On
+   *      the VPS `endpoint` is Docker-internal, so this must be set; Caddy forwards these links to the store.
+   */
+  publicEndpoint?: string;
   region: string;
   bucket: string;
   accessKeyId: string;
@@ -50,12 +57,16 @@ export interface S3Config {
  * @req 9, 11
  */
 export function createS3FileStore(config: S3Config): FileStore {
-  const client = new S3Client({
-    endpoint: config.endpoint,
-    region: config.region,
-    forcePathStyle: true,
-    credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
-  });
+  const clientFor = (endpoint: string) =>
+    new S3Client({
+      endpoint,
+      region: config.region,
+      forcePathStyle: true,
+      credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+    });
+  const client = clientFor(config.endpoint);
+  // [VI] Ký link không gọi mạng nên chỉ cần địa chỉ đúng. / [EN] Signing makes no network call; only the address matters.
+  const signer = config.publicEndpoint ? clientFor(config.publicEndpoint) : client;
   const Bucket = config.bucket;
   return {
     async put(key, body, contentType) {
@@ -85,7 +96,7 @@ export function createS3FileStore(config: S3Config): FileStore {
     },
     signedUrl(key, { downloadName }) {
       return getSignedUrl(
-        client,
+        signer,
         new GetObjectCommand({
           Bucket,
           Key: key,

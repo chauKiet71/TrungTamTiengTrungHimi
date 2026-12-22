@@ -78,13 +78,16 @@ export function getChatKey(): Buffer {
 }
 
 /**
- * [VI] Kho file S3 của tiến trình, cấu hình từ S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY.
- * [EN] The process S3 file store, configured from S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY.
+ * [VI] Kho file S3 của tiến trình, cấu hình từ S3_ENDPOINT, S3_PUBLIC_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY,
+ *      S3_SECRET_KEY.
+ * [EN] The process S3 file store, configured from S3_ENDPOINT, S3_PUBLIC_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY,
+ *      S3_SECRET_KEY.
  * @req 9, 11
  */
 export function getFileStore(): FileStore {
   cache.files ??= createS3FileStore({
     endpoint: requireEnv("S3_ENDPOINT"),
+    publicEndpoint: process.env.S3_PUBLIC_ENDPOINT?.trim() || undefined,
     region: process.env.S3_REGION ?? "us-east-1",
     bucket: requireEnv("S3_BUCKET"),
     accessKeyId: requireEnv("S3_ACCESS_KEY"),

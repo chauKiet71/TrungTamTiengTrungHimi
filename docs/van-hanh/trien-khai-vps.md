@@ -34,6 +34,8 @@ Tài liệu cho người vận hành. Mọi lệnh chạy trên VPS, trong thư 
    - `PUBLIC_APP_URL`: địa chỉ `https://` của tên miền.
    - Gọi video (G4-01): `LIVEKIT_API_KEY` (chuỗi ngắn bất kỳ), `LIVEKIT_API_SECRET` (`openssl rand -hex 32`),
      `LIVEKIT_PUBLIC_URL=wss://<tên miền>`. Không cần đặt `LIVEKIT_URL`, compose tự trỏ vào LiveKit nội bộ.
+   - Thông báo đẩy (G4-06, để trống thì tắt): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (sinh bằng lệnh ghi trong
+     `.env.example`) và `VAPID_SUBJECT` (`mailto:` hoặc `https:`).
    - Các biến `BACKUP_*`.
    - `BACKUP_PASSWORD`: chuỗi ngẫu nhiên dài.
 5. **Ghi ra giấy hoặc trình quản lý mật khẩu offline** ba thứ: `BACKUP_PASSWORD`, `TWO_FACTOR_ENCRYPTION_KEY` và `CHAT_ENCRYPTION_KEY`. Ba khóa này không nằm trong bản sao lưu. Mất khóa chat thì tin đã che vẫn xem được nhưng không mở lại được bản gốc. Mất `BACKUP_PASSWORD` là mất mọi bản sao lưu.
@@ -103,6 +105,8 @@ Bước `migrate` tự áp migration mới trước khi app khởi động lại
 - Mọi phản hồi có `noindex`, và `robots.txt` chặn toàn site.
 - `X-Forwarded-For` luôn được ghi đè bằng IP kết nối thật, để giới hạn số lần sai mật khẩu đếm đúng người.
 - Postgres, Redis và kho file không mở cổng ra ngoài.
+- Ảnh và tệp mở qua `https://<tên miền>/<S3_BUCKET>/...`: Caddy chỉ chuyển request đọc có chữ ký vào kho, còn lại trả
+  404. Link sống 5 phút, và CSP riêng cấm chạy script trong file người dùng tải lên.
 
 ## 7. Giám sát (G1-15)
 

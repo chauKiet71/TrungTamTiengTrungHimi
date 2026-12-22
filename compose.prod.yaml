@@ -32,6 +32,9 @@ x-app-env: &app-env
   DATABASE_URL: postgresql://ttt_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-ttt}
   REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
   S3_ENDPOINT: http://storage:9000
+  # [VI] Link mở ảnh/tệp ký theo tên miền; Caddy chuyển vào kho nội bộ. / [EN] File links are signed for the public domain;
+  #      Caddy forwards them to the internal store.
+  S3_PUBLIC_ENDPOINT: ${PUBLIC_APP_URL:?set PUBLIC_APP_URL to https://<domain>}
   # [VI] G4-01: web gọi API LiveKit trong mạng nội bộ. / [EN] G4-01: the web app calls the LiveKit API internally.
   LIVEKIT_URL: http://livekit:7880
 
@@ -87,6 +90,19 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+    # [VI] Có kiểm tra sức khỏe thì `up --wait` mới báo lỗi khi app chết lúc khởi động.
+    # [EN] Without a health check, `up --wait` reports success even when the app dies at start-up.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('net').connect(3001,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     cpus: 0.5
     mem_limit: 384m
 
@@ -108,8 +124,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+    # [VI] App chết lúc khởi động thì thoát trong vài giây, không bao giờ qua lần kiểm tra đầu.
+    # [EN] An app dying at start-up exits within seconds and never passes the first check.
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f dist/index.js >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     cpus: 0.5
-    mem_limit: 384m
+    # [VI] Bộ quét ảnh (G5) một mình đã dùng khoảng 370 MB. / [EN] The image scanner (G5) alone takes about 370 MB.
+    mem_limit: 1g
 
   caddy:
     logging: *logging

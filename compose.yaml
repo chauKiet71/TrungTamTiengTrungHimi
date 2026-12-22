@@ -125,6 +125,8 @@ services:
       WEB_UPSTREAM: ${WEB_UPSTREAM:-host.docker.internal:3000}
       REALTIME_UPSTREAM: ${REALTIME_UPSTREAM:-host.docker.internal:3001}
       LIVEKIT_UPSTREAM: ${LIVEKIT_UPSTREAM:-livekit:7880}
+      STORAGE_UPSTREAM: storage:9000
+      S3_BUCKET: ${S3_BUCKET:-ttt-files}
     ports:
       - "${CADDY_HTTP_PORT:-8088}:80"
       - "${CADDY_HTTPS_PORT:-8443}:443"
