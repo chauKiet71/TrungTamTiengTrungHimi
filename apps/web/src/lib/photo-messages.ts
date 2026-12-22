@@ -68,9 +68,36 @@ export function noticeForPhotoFailure(reason: PhotoFailureReason): Notice {
 
 /** [VI] Lời báo khi xong (tham số `anh`). / [EN] Success notices (`anh` param). */
 export const PHOTO_DONE: Readonly<Record<string, string>> = {
-  "cho-duyet": "Đã gửi ảnh. Giáo vụ duyệt xong thì mọi người mới thấy ảnh mới.",
+  "cho-duyet":
+    "Đã gửi ảnh. Hệ thống kiểm tra tự động xong (thường vài phút) thì mọi người mới thấy ảnh mới.",
   "da-doi": "Đã đổi ảnh đại diện.",
   "da-go": "Đã gỡ ảnh đại diện.",
   "da-duyet": "Đã duyệt ảnh.",
   "tu-choi": "Đã từ chối ảnh. Người gửi sẽ thấy lý do.",
+};
+
+/**
+ * [VI] Tên loại phát hiện của bộ quét (G5-04), hiện trên trang duyệt ảnh. / [EN] Scanner finding labels (G5-04), shown
+ *      on the review page.
+ * @req 6.1, 6.3.6
+ */
+export const SCAN_FINDING_LABEL: Readonly<Record<string, string>> = {
+  phone: "Số điện thoại",
+  email: "Email",
+  handle: "Tên mạng xã hội",
+  link: "Đường link",
+  encoded: "Liên lạc mã hóa",
+  qr: "Mã QR",
+  file_name: "Tên file",
+  unreadable: "Khó đọc",
+};
+
+/**
+ * [VI] Vì sao ảnh vào hàng duyệt. / [EN] Why a photo is in the review queue.
+ * @req 6.1, 6.3.6
+ */
+export const SCAN_OUTCOME_LABEL: Readonly<Record<"hit" | "failed" | "manual", string>> = {
+  hit: "Bộ quét thấy thông tin liên lạc",
+  failed: "Bộ quét không đọc được ảnh",
+  manual: "Gửi trước khi có bộ quét",
 };

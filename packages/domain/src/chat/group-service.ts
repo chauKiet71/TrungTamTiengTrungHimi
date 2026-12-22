@@ -21,6 +21,7 @@
 import { allLiveClassRefs, classAccessFacts, classMemberRefs, enrollmentForMove } from "../classes";
 import { defineConsumer, PermanentError } from "../kernel/consumers";
 import type { DbClient, TxClient } from "../kernel/runtime";
+import { applyFileScanConsumer } from "./file-scan-service";
 import * as repo from "./repo";
 
 type Db = DbClient | TxClient;
@@ -253,4 +254,5 @@ export const CHAT_CONSUMERS = [
   groupOnEnrollmentRemoved,
   groupOnEnrollmentTransferred,
   groupOnEnrollmentResumed,
+  applyFileScanConsumer,
 ] as const;

@@ -265,9 +265,11 @@ enum PhotoStatus {
   REPLACED
 }
 
-/// [VI] Ảnh đại diện người dùng gửi lên (6.1, G2-09). Trước khi có OCR, ảnh mới chờ Chủ TT/Giáo vụ duyệt; mỗi người tối
+/// [VI] Ảnh đại diện người dùng gửi lên (6.1, G2-09). Từ G5-04 ảnh mới được quét OCR/QR: sạch thì tự duyệt, có phát
+///      hiện hoặc quét lỗi thì chờ Chủ TT/Giáo vụ duyệt (trước G5-04: mọi ảnh mới chờ duyệt tay); mỗi người tối
 ///      đa một ảnh chờ (index riêng trong migration). Duyệt thì ghi vào User.avatarPhotoId; từ chối hoặc bị thay thì xóa file.
-/// [EN] Avatars users submit (6.1, G2-09). Until OCR exists, new photos wait for owner/staff review; at most one pending
+/// [EN] Avatars users submit (6.1, G2-09). Since G5-04 new photos are OCR/QR scanned: clean ones are auto-approved, hits
+///      or failed scans wait for owner/staff review (before G5-04 every new photo waited); at most one pending
 ///      photo per user (partial index in the migration). Approval sets User.avatarPhotoId; rejected or replaced photos
 ///      lose their file.
 model ProfilePhoto {
@@ -281,6 +283,13 @@ model ProfilePhoto {
   reviewedAt   DateTime?   @db.Timestamptz(3)
   reviewedById String?     @db.Uuid
   rejectReason String?     @db.VarChar(200)
+  /// [VI] G5-04: kết quả quét OCR/QR. PENDING = đang quét (chưa ai thấy, chưa vào hàng duyệt); CLEAN = tự duyệt; HIT,
+  ///      FAILED = vào hàng duyệt. Null với ảnh tự duyệt của admin. `scanFindings` chỉ ghi loại phát hiện.
+  /// [EN] G5-04: the OCR/QR scan outcome. PENDING = scanning (nobody sees it, not in the review queue yet); CLEAN =
+  ///      auto-approved; HIT, FAILED = in the review queue. Null for admins' auto-approved photos. `scanFindings` holds
+  ///      finding kinds only.
+  scanStatus   ScanStatus?
+  scanFindings String[]    @default([])
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2337,6 +2346,11 @@ model Message {
   fileName       String?       @db.VarChar(200)
   fileMime       String?       @db.VarChar(100)
   fileSize       Int?
+  /// [VI] Kết quả quét tệp (G5-04): PENDING ẩn tệp với người khác tới khi quét xong; HIT/FAILED giữ ẩn chờ Chủ TT
+  ///      duyệt; CLEAN hiện. Tin chữ và tệp gửi trước G5-04 để null (hiện như cũ).
+  /// [EN] File scan state (G5-04): PENDING hides the file from others until scanned; HIT/FAILED keep it hidden for the
+  ///      owner's review; CLEAN shows it. Text messages and files sent before G5-04 stay null (shown as before).
+  fileScan       ScanStatus?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   /// [VI] Lần bị che lại do ghép nhiều tin (G3-08). / [EN] When re-masked by a multi-message join (G3-08).
   remaskedAt     DateTime?     @db.Timestamptz(3)
@@ -2387,4 +2401,44 @@ model ChatSuspension {
   createdBy User @relation("ChatSuspensionBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@index([userId, liftedAt])
+}
+
+// ───────────── scans: quét ảnh và file (G5) / image and file scanning (G5) ─────────────
+
+/// [VI] Kết quả quét một file (6.3.6). PENDING: đang chờ hoặc đang quét. CLEAN: không thấy liên lạc. HIT: thấy SĐT,
+///      email, ID, link hoặc mã QR, file bị ẩn chờ Chủ TT duyệt. FAILED: quét lỗi sau mọi lần thử, cũng chờ người duyệt.
+/// [EN] One file's scan outcome (6.3.6). PENDING: waiting or running. CLEAN: no contact found. HIT: a phone, email, ID,
+///      link or QR code was found, the file stays hidden for the owner's review. FAILED: every attempt failed; a human
+///      reviews it too.
+enum ScanStatus {
+  PENDING
+  CLEAN
+  HIT
+  FAILED
+}
+
+/// [VI] Yêu cầu quét một file (G5-01). Mỗi đối tượng (ảnh đại diện, sau này file chat) có đúng một yêu cầu. Worker hỏi
+///      bảng này để đẩy job vào hàng `scan` (`queuedAt`); job treo quá lâu thì được đẩy lại. `findings` chỉ có loại phát
+///      hiện (`phone`, `email`, `handle`, `link`, `qr`, `file_name`, `unreadable`), không chứa nội dung trích ra.
+/// [EN] A request to scan one file (G5-01). Each subject (an avatar, later a chat file) has exactly one request. The
+///      worker polls this table to push jobs onto the `scan` queue (`queuedAt`); a job stuck too long is pushed again.
+///      `findings` only holds kinds (`phone`, `email`, `handle`, `link`, `qr`, `file_name`, `unreadable`), never the
+///      extracted text.
+model ScanRequest {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  subjectType String     @db.VarChar(40)
+  subjectId   String     @db.Uuid
+  fileKey     String     @db.VarChar(200)
+  contentType String     @db.VarChar(120)
+  fileName    String?    @db.VarChar(255)
+  status      ScanStatus @default(PENDING)
+  findings    String[]   @default([])
+  attempts    Int        @default(0)
+  queuedAt    DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  scannedAt   DateTime?  @db.Timestamptz(3)
+  durationMs  Int?
+
+  @@unique([subjectType, subjectId])
+  @@index([status, queuedAt])
 }

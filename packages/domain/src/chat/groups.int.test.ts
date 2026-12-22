@@ -27,9 +27,10 @@ import { createMemoryFileStore } from "../kernel/file-store";
 import { getDb, transactionRunner, type DbClient } from "../kernel/runtime";
 import {
   attachmentLink,
+  applyFileScan,
   CHAT_CONSUMERS,
   conversationView,
-  mayAttach,
+  releaseChatFile,
   sendAttachment,
   mayJoinRoom,
   sendMessage,
@@ -229,6 +230,12 @@ describe.skipIf(!hasInfra)("class chat groups (integration)", () => {
       select: { id: true },
     });
     const ids = groups.map((row) => row.id);
+    const messageIds = (
+      await db.message.findMany({ where: { conversationId: { in: ids } }, select: { id: true } })
+    ).map((row) => row.id);
+    await db.scanRequest.deleteMany({
+      where: { subjectType: "chatMessage", subjectId: { in: messageIds } },
+    });
     await db.message.deleteMany({ where: { conversationId: { in: ids } } });
     await db.conversationMember.deleteMany({ where: { conversationId: { in: ids } } });
     await db.conversation.deleteMany({ where: { id: { in: ids } } });
@@ -390,7 +397,7 @@ describe.skipIf(!hasInfra)("class chat groups (integration)", () => {
     });
   });
 
-  it("teachers send images/files in class groups; students and 1-1 chats are text-only (G3-13)", async () => {
+  it("anyone sends images/files; files stay hidden until scanned, hits are held for the owner (G3-13, G5-04)", async () => {
     const files = createMemoryFileStore();
     const fileDeps = { ...deps, files };
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
@@ -402,44 +409,99 @@ describe.skipIf(!hasInfra)("class chat groups (integration)", () => {
     if (!sent.ok) throw new Error(JSON.stringify(sent));
     expect(sent.message.kind).toBe("IMAGE");
     expect(sent.message.file?.name).not.toContain("0912345678");
+    expect(sent.message.file?.state).toBe("checking");
     const row = await db.message.findUniqueOrThrow({ where: { id: sent.message.id } });
     expect(row.flags).toContain("PHONE_MASKED");
+    expect(row.fileScan).toBe("PENDING");
     expect(row.fileKey).toMatch(new RegExp(`^chat/${groupY}/`));
     expect(await db.outbox.count({ where: { type: "message.flagged", aggregateId: row.id } })).toBe(
       1,
     );
-
-    const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
-    const doc = await sendAttachment(fileDeps, teacherB, groupY, {
-      fileName: "de-cuong.pdf",
-      file: pdf,
+    // [VI] Yêu cầu quét giữ tên tệp gốc (bộ quét đọc cả tên). / [EN] The request keeps the original name.
+    const request = await db.scanRequest.findUniqueOrThrow({
+      where: { subjectType_subjectId: { subjectType: "chatMessage", subjectId: row.id } },
     });
-    expect(doc.ok && doc.message.kind).toBe("FILE");
+    expect(request).toMatchObject({ fileKey: row.fileKey, contentType: "image/png" });
+    expect(request.fileName).toContain("0912345678");
 
-    expect(await sendAttachment(fileDeps, s3, groupY, { fileName: "anh.png", file: png })).toEqual({
+    // [VI] Đang quét: người gửi mở được, HV khác chưa. / [EN] Scanning: the sender opens it, other students cannot.
+    expect((await attachmentLink(fileDeps, teacherB, row.id)).ok).toBe(true);
+    expect(await attachmentLink(fileDeps, s3, row.id)).toEqual({ ok: false, reason: "notFound" });
+    const checking = await conversationView(deps, s3, groupY);
+    expect(checking?.messages.find((item) => item.id === row.id)?.file?.state).toBe("checking");
+
+    // [VI] Quét trúng: giữ ẩn, cờ OCR_HIT, báo moderation. / [EN] Hit: held, OCR_HIT, moderation told.
+    const at = new Date();
+    expect(
+      await db.$transaction((tx) => applyFileScan(tx, { messageId: row.id, verdict: "hit", at })),
+    ).toBe(true);
+    expect(
+      await db.$transaction((tx) => applyFileScan(tx, { messageId: row.id, verdict: "clean", at })),
+    ).toBe(false);
+    const held = await db.message.findUniqueOrThrow({ where: { id: row.id } });
+    expect(held.fileScan).toBe("HIT");
+    expect(held.flags).toEqual(["PHONE_MASKED", "OCR_HIT"]);
+    const flagged = await db.outbox.findMany({
+      where: { type: "message.flagged", aggregateId: row.id },
+      orderBy: { seq: "asc" },
+    });
+    expect(flagged).toHaveLength(2);
+    expect(flagged[1]?.payload).toMatchObject({ ocrHit: true, senderUserId: teacherB.user.id });
+    expect(await attachmentLink(fileDeps, s3, row.id)).toEqual({ ok: false, reason: "notFound" });
+    expect((await attachmentLink(fileDeps, owner, row.id)).ok).toBe(true);
+
+    // [VI] Chỉ Chủ TT cho hiện tệp bị giữ. / [EN] Only the owner releases a held file.
+    expect(await releaseChatFile(deps, teacherB, row.id)).toEqual({
       ok: false,
-      reason: "textOnly",
+      reason: "forbidden",
     });
-    const group = await db.conversation.findUniqueOrThrow({ where: { id: groupY } });
-    expect(mayAttach({ ...group, kind: "DIRECT" }, teacherB)).toBe(false);
-    expect(mayAttach(group, s3)).toBe(false);
+    expect(await releaseChatFile(deps, owner, row.id)).toEqual({ ok: true });
+    expect(await releaseChatFile(deps, owner, row.id)).toEqual({ ok: false, reason: "notFound" });
+    expect((await attachmentLink(fileDeps, s3, row.id)).ok).toBe(true);
+    const audit = await db.auditLog.findFirst({
+      where: { action: "chat.fileReleased", resourceId: row.id },
+    });
+    expect(audit).not.toBeNull();
+
+    // [VI] HV cũng gửi được tệp (G5-04); quét sạch thì hiện. / [EN] Students attach too (G5-04); clean shows it.
+    const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
+    const doc = await sendAttachment(fileDeps, s3, groupY, { fileName: "de-cuong.pdf", file: pdf });
+    if (!doc.ok) throw new Error(JSON.stringify(doc));
+    expect(doc.message.kind).toBe("FILE");
+    expect(await attachmentLink(fileDeps, teacherB, doc.message.id)).toEqual({
+      ok: false,
+      reason: "notFound",
+    });
+    await db.$transaction((tx) =>
+      applyFileScan(tx, { messageId: doc.message.id, verdict: "clean", at }),
+    );
+    expect((await attachmentLink(fileDeps, teacherB, doc.message.id)).ok).toBe(true);
+    expect(
+      await db.outbox.count({ where: { type: "message.flagged", aggregateId: doc.message.id } }),
+    ).toBe(0);
+
+    // [VI] Quét lỗi: giữ ẩn, không tính vi phạm. / [EN] Failed scan: held, no violation.
+    const broken = await sendAttachment(fileDeps, s3, groupY, { fileName: "anh.png", file: png });
+    if (!broken.ok) throw new Error(JSON.stringify(broken));
+    await db.$transaction((tx) =>
+      applyFileScan(tx, { messageId: broken.message.id, verdict: "failed", at }),
+    );
+    const failed = await db.message.findUniqueOrThrow({ where: { id: broken.message.id } });
+    expect(failed).toMatchObject({ fileScan: "FAILED", flags: [] });
+    const view = await conversationView(deps, teacherB, groupY);
+    expect(view?.canAttach).toBe(true);
+    expect(view?.messages.find((item) => item.id === broken.message.id)?.file?.state).toBe("held");
+
     expect(
       await sendAttachment(fileDeps, teacherB, groupY, {
         fileName: "virus.exe",
         file: new Uint8Array([0x4d, 0x5a, 0, 0]),
       }),
     ).toEqual({ ok: false, reason: "file_type" });
-
-    const link = await attachmentLink(fileDeps, s3, sent.message.id);
-    expect(link.ok).toBe(true);
     expect(await attachmentLink(fileDeps, outsider, sent.message.id)).toEqual({
       ok: false,
       reason: "notFound",
     });
-    const view = await conversationView(deps, s3, groupY);
-    expect(view?.messages.find((item) => item.id === sent.message.id)?.file?.mime).toBe(
-      "image/png",
-    );
   });
 
   it("the daily sync creates missing groups for live classes and locks ended ones", async () => {

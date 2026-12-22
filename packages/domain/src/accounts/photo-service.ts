@@ -1,23 +1,26 @@
 /**
- * [VI] Ảnh đại diện (6.1, G2-09), trước khi có OCR:
- *      - Ai cũng gửi được ảnh của mình (JPG/PNG/WebP, tối đa 5 MB, xét loại theo nội dung). Ảnh của HV/GV chờ Chủ TT
- *        hoặc Giáo vụ duyệt; trong lúc chờ người khác vẫn thấy ảnh cũ (hoặc chữ cái đầu). Ảnh của admin được duyệt luôn.
+ * [VI] Ảnh đại diện (6.1, G2-09; G5-04 thay duyệt tay bằng bộ quét OCR/QR):
+ *      - Ai cũng gửi được ảnh của mình (JPG/PNG/WebP, tối đa 5 MB, xét loại theo nội dung). Ảnh của HV/GV được quét
+ *        (sự kiện `profilePhoto.submitted` → scans): sạch thì tự duyệt (`applyPhotoScan`), có số điện thoại, liên
+ *        lạc, mã QR hoặc quét lỗi thì chờ Chủ TT hoặc Giáo vụ duyệt; trong lúc quét và chờ, người khác vẫn thấy ảnh cũ
+ *        (hoặc chữ cái đầu). Ảnh của admin được duyệt luôn.
  *      - Gửi ảnh mới khi còn ảnh chờ thì ảnh chờ cũ bị thay (xóa file). Mỗi người tối đa 1 ảnh chờ (index DB).
  *      - Duyệt: ảnh thành ảnh đang dùng, ảnh cũ bị thay. Từ chối: cần lý do, xóa file, người gửi thấy lý do.
  *      - Xem ảnh chỉ qua link tạm 5 phút: ảnh đã duyệt đang dùng thì ai đăng nhập cũng xem được; ảnh chờ duyệt chỉ chủ
  *        ảnh và người duyệt xem được. Ảnh bị từ chối/bị thay không ai xem được nữa.
  *      Mọi thay đổi ghi audit (không ghi nội dung ảnh, không ghi lý do từ chối vào metadata).
- * [EN] Avatars (6.1, G2-09), before OCR exists:
- *      - Everyone may submit their own photo (JPG/PNG/WebP, up to 5 MB, content-sniffed). Student/teacher photos wait
- *        for owner or staff review; meanwhile others keep seeing the old photo (or initials). Admin photos are
- *        approved at once.
+ * [EN] Avatars (6.1, G2-09; G5-04 replaces manual review with the OCR/QR scanner):
+ *      - Everyone may submit their own photo (JPG/PNG/WebP, up to 5 MB, content-sniffed). Student/teacher photos are
+ *        scanned (`profilePhoto.submitted` → scans): clean ones are auto-approved (`applyPhotoScan`); a phone,
+ *        contact, QR code or failed scan waits for owner or staff review; meanwhile others keep seeing the old photo
+ *        (or initials). Admin photos are approved at once.
  *      - A new submission replaces a still-pending one (its file is deleted). At most one pending per user (DB index).
  *      - Approve: the photo becomes current and the old one is replaced. Reject: needs a reason, deletes the file, and
  *        the submitter sees the reason.
  *      - Photos are only served through 5-minute links: the approved current photo to any signed-in user; a pending
  *        photo only to its owner and reviewers. Rejected/replaced photos are never served.
  *      Every change is audited (no image data, no reject reason in metadata).
- * @req 6.1, 7, 9
+ * @req 6.1, 6.3.6, 7, 9
  * @see ADR-0002
  */
 import { randomUUID } from "node:crypto";
@@ -28,7 +31,7 @@ import { z } from "zod";
 import { emitEvent } from "../kernel/events";
 import { sniffScanType, SCAN_EXTENSION, type ScanType } from "../kernel/documents";
 import type { FileStore } from "../kernel/file-store";
-import type { DbClient, Transact } from "../kernel/runtime";
+import type { DbClient, Transact, TxClient } from "../kernel/runtime";
 import * as repo from "./repo";
 import { toActor, type SessionView } from "./views";
 
@@ -111,8 +114,11 @@ async function dropFile(deps: PhotoDeps, key: string): Promise<void> {
 export interface MyPhotoState {
   /** [VI] Ảnh đang dùng (người khác thấy). / [EN] The current photo (others see it). */
   currentPhotoId: string | null;
-  /** [VI] Ảnh đang chờ duyệt. / [EN] The photo awaiting review. */
-  pending: { id: string; createdAt: Date } | null;
+  /**
+   * [VI] Ảnh đang chờ: `checking` = bộ quét chưa xong (G5-04), ngược lại là chờ người duyệt.
+   * [EN] The waiting photo: `checking` = the scanner is not done yet (G5-04), otherwise it waits for a reviewer.
+   */
+  pending: { id: string; createdAt: Date; checking: boolean } | null;
   /** [VI] Lần bị từ chối gần nhất, chỉ khi chưa có ảnh nào mới hơn. / [EN] Latest rejection, when nothing newer exists. */
   rejected: { reason: string; at: Date } | null;
   /** [VI] Người này duyệt ảnh được (ảnh tự duyệt luôn). / [EN] This user reviews photos (own photo auto-approved). */
@@ -141,7 +147,9 @@ export async function myPhotoState(deps: PhotoDeps, session: SessionView): Promi
   const rejectedAt = rejected?.reviewedAt ?? null;
   return {
     currentPhotoId,
-    pending: pending ? { id: pending.id, createdAt: pending.createdAt } : null,
+    pending: pending
+      ? { id: pending.id, createdAt: pending.createdAt, checking: pending.scanStatus === "PENDING" }
+      : null,
     rejected:
       rejected && rejectedAt && rejectedAt.getTime() > newer
         ? { reason: rejected.rejectReason ?? "", at: rejectedAt }
@@ -186,7 +194,7 @@ export async function submitPhoto(
         contentType: checked.type,
         sizeBytes: file.byteLength,
         status: autoApprove ? "APPROVED" : "PENDING",
-        ...(autoApprove ? { reviewedAt: now, reviewedById: userId } : {}),
+        ...(autoApprove ? { reviewedAt: now, reviewedById: userId } : { scanStatus: "PENDING" }),
       });
       if (autoApprove) {
         const old = await replaceCurrent(tx, userId, row.id);
@@ -199,6 +207,16 @@ export async function submitPhoto(
         ip: input.ipAddress,
         metadata: { userId, sizeBytes: file.byteLength, self: true },
       });
+      // [VI] G5-04: ảnh HV/GV đi qua bộ quét. / [EN] G5-04: student/teacher photos go through the scanner.
+      if (!autoApprove) {
+        await emitEvent(tx, {
+          type: "profilePhoto.submitted",
+          aggregateId: row.id,
+          payload: { photoId: row.id, userId },
+          actor: { kind: "user", id: userId },
+          occurredAt: now,
+        });
+      }
       return row.id;
     });
     for (const old of dropped) await dropFile(deps, old);
@@ -271,6 +289,13 @@ export interface PendingPhotoView {
   id: string;
   createdAt: Date;
   sizeBytes: number;
+  /**
+   * [VI] Vì sao ảnh vào hàng duyệt (G5-04): bộ quét thấy liên lạc (`hit`, kèm loại), quét lỗi (`failed`), hoặc ảnh cũ
+   *      chưa từng quét (`manual`).
+   * [EN] Why the photo is in the queue (G5-04): the scanner found a contact (`hit`, with kinds), the scan failed
+   *      (`failed`), or an old photo never scanned (`manual`).
+   */
+  scan: { outcome: "hit" | "failed" | "manual"; findings: string[] };
   user: {
     id: string;
     displayName: string;
@@ -305,6 +330,11 @@ export async function pendingPhotoQueue(
       id: row.id,
       createdAt: row.createdAt,
       sizeBytes: row.sizeBytes,
+      scan: {
+        outcome:
+          row.scanStatus === "HIT" ? "hit" : row.scanStatus === "FAILED" ? "failed" : "manual",
+        findings: row.scanFindings,
+      },
       user: {
         id: row.user.id,
         displayName: row.user.displayName,
@@ -427,4 +457,90 @@ export async function photoLink(
     downloadName: `anh-dai-dien.${SCAN_EXTENSION[photo.contentType as ScanType]}`,
   });
   return { ok: true, url };
+}
+
+// ───────────── Bộ quét / Scanner (G5-04) ─────────────
+
+/** [VI] Thông tin file để quét một ảnh. / [EN] File details for scanning a photo. */
+export interface PhotoScanSource {
+  fileKey: string;
+  contentType: string;
+}
+
+/**
+ * [VI] File của một ảnh còn chờ quét, cho consumer của scans; ảnh đã bị thay, gỡ hoặc không cần quét thì null.
+ * [EN] The file of a photo still waiting for its scan, for the scans consumer; null when the photo was replaced,
+ *      removed or needs no scan.
+ * @req 6.1, 6.3.6
+ */
+export async function photoScanSource(
+  tx: TxClient,
+  photoId: string,
+): Promise<PhotoScanSource | null> {
+  const photo = await repo.findPhoto(tx, photoId);
+  if (photo?.status !== "PENDING" || photo.scanStatus !== "PENDING") return null;
+  return { fileKey: photo.fileKey, contentType: photo.contentType };
+}
+
+/** [VI] Ai ghi các thay đổi do bộ quét. / [EN] Who records scanner-driven changes. */
+const SCANNER_JOB = "scans.scan";
+
+/**
+ * [VI] Áp kết quả quét vào ảnh, trong transaction ghi kết quả quét của scans (G5-04):
+ *      - `clean`: duyệt tự động, ảnh thành ảnh đang dùng, ảnh cũ bị thay; ghi audit `avatar.approved` (người duyệt là
+ *        hệ thống) và phát `profilePhoto.reviewed` để báo người gửi.
+ *      - `hit`/`failed`: ảnh vẫn ẩn, vào hàng duyệt kèm loại phát hiện; ghi audit `avatar.flagged`.
+ *      Ảnh đã bị thay hoặc gỡ trong lúc quét thì bỏ qua. Trả khóa file cần xóa sau khi commit (ảnh cũ bị thay).
+ * [EN] Applies a scan outcome to a photo inside the scans outcome transaction (G5-04):
+ *      - `clean`: auto-approved, the photo becomes current and the old one is replaced; audits `avatar.approved` (the
+ *        system as reviewer) and emits `profilePhoto.reviewed` to tell the submitter.
+ *      - `hit`/`failed`: the photo stays hidden and joins the review queue with its finding kinds; audits
+ *        `avatar.flagged`.
+ *      A photo replaced or removed mid-scan is skipped. Returns the file keys to delete after commit (replaced photos).
+ * @req 6.1, 6.3.6
+ */
+export async function applyPhotoScan(
+  tx: TxClient,
+  input: { photoId: string; verdict: "clean" | "hit" | "failed"; findings: string[]; at: Date },
+): Promise<{ applied: boolean; releasedFileKeys: string[] }> {
+  const photo = await repo.findPhoto(tx, input.photoId);
+  if (photo?.status !== "PENDING" || photo.scanStatus !== "PENDING") {
+    return { applied: false, releasedFileKeys: [] };
+  }
+  const actor = { kind: "system" as const, job: SCANNER_JOB };
+  const scanned = await repo.setPhotoScan(tx, photo.id, {
+    scanStatus: input.verdict === "clean" ? "CLEAN" : input.verdict === "hit" ? "HIT" : "FAILED",
+    scanFindings: input.findings,
+  });
+  if (scanned === 0) return { applied: false, releasedFileKeys: [] };
+  if (input.verdict !== "clean") {
+    await recordAudit(tx, {
+      actor,
+      action: "avatar.flagged",
+      resource: { type: "ProfilePhoto", id: photo.id },
+      metadata: { userId: photo.userId, outcome: input.verdict, findings: input.findings },
+    });
+    return { applied: true, releasedFileKeys: [] };
+  }
+  await repo.setPhotoStatus(tx, {
+    id: photo.id,
+    from: "PENDING",
+    to: "APPROVED",
+    reviewedAt: input.at,
+  });
+  const old = await replaceCurrent(tx, photo.userId, photo.id);
+  await recordAudit(tx, {
+    actor,
+    action: "avatar.approved",
+    resource: { type: "ProfilePhoto", id: photo.id },
+    metadata: { userId: photo.userId, auto: true },
+  });
+  await emitEvent(tx, {
+    type: "profilePhoto.reviewed",
+    aggregateId: photo.id,
+    payload: { photoId: photo.id, userId: photo.userId, decision: "approved" },
+    actor: { kind: "system", id: SCANNER_JOB },
+    occurredAt: input.at,
+  });
+  return { applied: true, releasedFileKeys: old ? [old] : [] };
 }

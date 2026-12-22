@@ -11,8 +11,8 @@
  *      contract, their own pay) linking to the full profile. A later task adds "Notifications" here.
  * [VI] G4-06: thẻ "Thông báo trên thiết bị này" bật/tắt thông báo đẩy (chỉ hiện khi máy chủ đã có khóa VAPID).
  * [EN] G4-06: a "Notifications on this device" card toggling push (shown only once the server has VAPID keys).
- * [VI] G2-09: thẻ "Ảnh đại diện" (đổi ảnh, gỡ ảnh, báo đang chờ duyệt hoặc lý do bị từ chối).
- * [EN] G2-09: an "Avatar" card (change, remove, pending notice or the reject reason).
+ * [VI] G2-09: thẻ "Ảnh đại diện" (đổi ảnh, gỡ ảnh, báo đang kiểm tra tự động (G5-04), chờ duyệt hoặc lý do bị từ chối).
+ * [EN] G2-09: an "Avatar" card (change, remove, a being-scanned (G5-04) or pending notice, or the reject reason).
  * @req 3A, 3B, 3C, 6.1, 10
  */
 import { myPhotoState, photoRuntime, type MyPhotoState } from "@ttt/domain/accounts";
@@ -186,7 +186,9 @@ function PhotoCard({
             <Avatar name={name} size="lg" src={avatarSrc(photo.pending.id)} />
             <p className="flex items-start gap-1.5">
               <Hourglass className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-              Ảnh mới đang chờ Giáo vụ duyệt. Trong lúc chờ, mọi người vẫn thấy ảnh cũ.
+              {photo.pending.checking
+                ? "Ảnh mới đang được kiểm tra tự động, thường mất vài phút. Trong lúc chờ, mọi người vẫn thấy ảnh cũ."
+                : "Ảnh mới cần Giáo vụ xem lại trước khi dùng. Trong lúc chờ, mọi người vẫn thấy ảnh cũ."}
             </p>
           </div>
         ) : null}

@@ -1,10 +1,12 @@
 /**
  * [VI] Trang "Duyệt ảnh đại diện" (6.1, G2-09) cho Chủ TT và Giáo vụ: lưới ảnh chờ duyệt (cũ trước), mỗi ảnh to kèm ảnh
  *      đang dùng để so sánh, tên, vai trò, thời điểm gửi; nút Duyệt một chạm và Từ chối có lý do. Người khác nhận 404.
+ *      G5-04: ảnh sạch được bộ quét tự duyệt, trang chỉ còn ảnh bộ quét gắn cờ (kèm loại phát hiện) hoặc không đọc được.
  * [EN] The "Review avatars" page (6.1, G2-09) for owners and staff: a grid of pending photos (oldest first), each large
  *      with the current photo for comparison, name, role and submit time; one-tap Approve and Reject with a reason.
- *      Anyone else gets a 404.
- * @req 6.1, 7
+ *      Anyone else gets a 404. G5-04: the scanner auto-approves clean photos, so only flagged (with finding kinds) or
+ *      unreadable ones remain.
+ * @req 6.1, 6.3.6, 7
  */
 import { pendingPhotoQueue, photoRuntime, type PendingPhotoView } from "@ttt/domain/accounts";
 import { formatVnTimestamp, ROLE_LABEL_VI } from "@ttt/shared";
@@ -15,7 +17,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ReviewPhotoActions } from "@/components/photo/photo-controls";
-import { avatarSrc, PHOTO_DONE } from "@/lib/photo-messages";
+import {
+  avatarSrc,
+  PHOTO_DONE,
+  SCAN_FINDING_LABEL,
+  SCAN_OUTCOME_LABEL,
+} from "@/lib/photo-messages";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Duyệt ảnh đại diện" };
@@ -67,8 +74,9 @@ async function PhotoReviewScreen({ searchParams }: PageProps<"/quan-tri/duyet-an
       </Link>
       <h1 className="mt-2 font-heading text-3xl leading-tight">Duyệt ảnh đại diện</h1>
       <p className="mt-2 max-w-2xl text-muted">
-        Ảnh mới chỉ hiện cho mọi người sau khi được duyệt. Từ chối ảnh có số điện thoại, mã QR, tên
-        mạng xã hội hoặc nội dung không phù hợp.
+        Ảnh sạch được kiểm tra tự động và dùng ngay. Ở đây chỉ còn ảnh bộ quét nghi có thông tin
+        liên lạc hoặc không đọc được. Từ chối ảnh có số điện thoại, mã QR, tên mạng xã hội hoặc nội
+        dung không phù hợp.
       </p>
       {done ? (
         <div className="mt-5">
@@ -82,7 +90,9 @@ async function PhotoReviewScreen({ searchParams }: PageProps<"/quan-tri/duyet-an
             <ImageIcon className="size-6" aria-hidden />
           </span>
           <p className="mt-3 font-semibold">Không còn ảnh nào chờ duyệt.</p>
-          <p className="mt-1 text-sm text-muted">Ảnh mới gửi lên sẽ hiện ở đây.</p>
+          <p className="mt-1 text-sm text-muted">
+            Ảnh bộ quét nghi có thông tin liên lạc sẽ hiện ở đây.
+          </p>
         </div>
       ) : (
         <>
@@ -122,6 +132,18 @@ function PhotoCard({ item }: { item: PendingPhotoView }) {
           <p className="truncate font-semibold">{item.user.displayName}</p>
           <p className="text-sm text-muted tabular-nums">Gửi {formatVnTimestamp(item.createdAt)}</p>
         </div>
+      </div>
+      <div className="mt-3 rounded-ctl bg-warning-soft px-3 py-2 text-sm">
+        <p className="font-semibold">{SCAN_OUTCOME_LABEL[item.scan.outcome]}</p>
+        {item.scan.findings.length > 0 ? (
+          <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Bộ quét thấy">
+            {item.scan.findings.map((finding) => (
+              <li key={finding}>
+                <Badge tone="warning">{SCAN_FINDING_LABEL[finding] ?? finding}</Badge>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Vai trò">
         {item.user.roles.map((role) => (

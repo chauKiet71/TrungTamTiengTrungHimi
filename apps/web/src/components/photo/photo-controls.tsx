@@ -97,7 +97,7 @@ export function ChangePhotoForm({
             hint={
               autoApproved
                 ? "JPG, PNG hoặc WebP, tối đa 5 MB."
-                : "JPG, PNG hoặc WebP, tối đa 5 MB. Giáo vụ duyệt xong mọi người mới thấy."
+                : "JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh có số điện thoại, mã QR hay tên mạng xã hội sẽ không được dùng."
             }
             error={error}
           >

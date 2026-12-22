@@ -1,12 +1,13 @@
 /**
  * [VI] Chủ trung tâm giám sát chat (mục 6.1, 6.5, G3-12). Chỉ Chủ TT (policy `chat.readOthers`):
- *      - Trang "Tin nhắn bị gắn cờ": tin bị che SĐT/liên lạc, đáng ngờ, OCR trúng; kèm số vi phạm 7 ngày và trạng thái
+ *      - Trang "Tin nhắn bị gắn cờ": tin bị che SĐT/liên lạc, đáng ngờ, OCR trúng, tệp quét lỗi (G5-04); kèm số vi phạm 7 ngày và trạng thái
  *        tạm khóa của người gửi. Mỗi lần mở trang ghi audit.
  *      - Danh sách mọi cuộc trò chuyện (chỉ tên, không nội dung) để chọn đọc.
  *      - Đọc một cuộc trò chuyện bất kỳ (bản đã che, tên thật): mỗi lần đọc ghi audit.
  *      - Xem bản gốc của một tin (giải mã): mỗi lần xem ghi audit.
  * [EN] Owner oversight of chat (sections 6.1, 6.5, G3-12). Owner only (policy `chat.readOthers`):
- *      - The "flagged messages" page: messages masked for phones/contacts, suspicious, OCR hits; with the sender's
+ *      - The "flagged messages" page: messages masked for phones/contacts, suspicious, OCR hits, failed file scans
+ *        (G5-04); with the sender's
  *        7-day violation count and suspension state. Every page view is audited.
  *      - A list of every conversation (names only, no content) to pick from.
  *      - Reading any conversation (masked text, real names): every read is audited.
@@ -22,9 +23,11 @@ import * as repo from "./repo";
 import { CHAT_LIMITS, type ConversationKindId, type MessageFlagId } from "./rules";
 import {
   buildMessageViews,
+  fileStateOf,
   isChatId,
   type ChatDeps,
   type ConversationRow,
+  type FileState,
   type MessageView,
   type PageCursor,
 } from "./service";
@@ -70,6 +73,11 @@ export interface FlaggedRow {
   /** [VI] Bản đã che (cả khi đã thu hồi, để xem lại). / [EN] The masked text (even when recalled, for review). */
   text: string;
   flags: MessageFlagId[];
+  /**
+   * [VI] Tệp kèm và trạng thái quét (G5-04): `held` là tệp đang bị giữ, Chủ TT cho hiện được.
+   * [EN] The attachment and its scan state (G5-04): `held` files can be released by the owner.
+   */
+  file: { name: string; state: FileState } | null;
   createdAt: Date;
   recalled: boolean;
   moderation: ModerationFacts;
@@ -130,6 +138,7 @@ export async function flaggedOverview(
         senderName: names.get(row.senderId) ?? "—",
         text: row.body,
         flags: row.flags,
+        file: row.fileName ? { name: row.fileName, state: fileStateOf(row.fileScan) } : null,
         createdAt: row.createdAt,
         recalled: row.recalledAt !== null,
         moderation: facts.get(row.senderId) ?? { violations: 0, suspension: null },

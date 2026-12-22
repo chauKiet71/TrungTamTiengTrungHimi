@@ -17,7 +17,7 @@ import {
   type FlaggedRow,
 } from "@ttt/domain/chat";
 import { Badge, cx, NoticeBox, Pagination } from "@ttt/ui";
-import { BookOpen, Flag, MessagesSquare, ShieldAlert } from "lucide-react";
+import { BookOpen, FileText, Flag, MessagesSquare, ShieldAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,11 +25,14 @@ import { Suspense, type ReactNode } from "react";
 import {
   LiftButton,
   OwnerRecallButton,
+  ReleaseFileButton,
   SuspendButton,
   ViewOriginalButton,
 } from "@/components/chat/oversight-controls";
 import {
+  attachmentHref,
   CONVERSATION_KIND_LABEL,
+  FILE_STATE_TEXT,
   FLAG_LABEL,
   listTime,
   OVERSIGHT_DONE,
@@ -314,8 +317,24 @@ function FlaggedCard({ row, back, now }: { row: FlaggedRow; back: string; now: D
           row.recalled && "text-muted line-through",
         )}
       >
-        {row.text || "(tệp đính kèm)"}
+        {row.text || (row.file ? "" : "(tệp đính kèm)")}
       </p>
+      {row.file ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <a
+            href={attachmentHref(row.id)}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-2 rounded-ctl bg-surface-2 px-3 py-2 font-medium hover:underline"
+          >
+            <FileText className="size-4" aria-hidden />
+            {row.file.name}
+          </a>
+          {row.file.state === "ready" ? null : (
+            <Badge tone="warning">{FILE_STATE_TEXT[row.file.state]}</Badge>
+          )}
+        </div>
+      ) : null}
       <div className="mt-2 flex flex-wrap gap-1.5">
         {row.flags.map((flag) => (
           <Badge
@@ -336,6 +355,9 @@ function FlaggedCard({ row, back, now }: { row: FlaggedRow; back: string; now: D
           Đọc cuộc trò chuyện
         </Link>
         {row.recalled ? null : <OwnerRecallButton messageId={row.id} back={back} />}
+        {row.file?.state === "held" && !row.recalled ? (
+          <ReleaseFileButton messageId={row.id} back={back} />
+        ) : null}
         {suspension ? (
           <LiftButton userId={row.senderId} name={row.senderName} back={back} />
         ) : (

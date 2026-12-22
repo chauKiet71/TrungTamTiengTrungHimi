@@ -3,12 +3,12 @@
  *      `version`. Thêm sự kiện thì thêm vào đây và vào bảng danh mục của ADR-0003 trong cùng thay đổi.
  * [EN] The event contract catalog (ADR-0003). Consumers import from here, never from the emitting module. Keyed by
  *      `type`, then `version`. A new event goes here and into the ADR-0003 catalog table in the same change.
- * @req 3D, 3E, I.1, I.2, I.5, 4P, 6.1, 11
+ * @req 3D, 3E, I.1, I.2, I.5, 4P, 6.1, 6.3.6, 11
  * @see ADR-0003
  */
 import type { z } from "zod";
 import { ReservationExpiredV1 } from "./academic";
-import { ProfilePhotoReviewedV1 } from "./accounts";
+import { ProfilePhotoReviewedV1, ProfilePhotoSubmittedV1 } from "./accounts";
 import { CallEndedV1 } from "./calls";
 import { MessageFlaggedV1 } from "./chat";
 import {
@@ -25,6 +25,7 @@ import {
   EnrollmentTransferredV1,
 } from "./classes";
 import { HolidayConfirmedV1 } from "./holidays";
+import { ScanCompletedV1 } from "./scans";
 import { PaymentMatchedV1, PaymentOverpaidV1 } from "./payments";
 import { SessionCancelledV1, SessionRescheduledV1 } from "./schedule";
 import { BankAccountChangedV1, RefundPaidV1, TuitionPaymentRecordedV1 } from "./tuition";
@@ -32,6 +33,7 @@ import { BankAccountChangedV1, RefundPaidV1, TuitionPaymentRecordedV1 } from "./
 export { RESERVATION_EXPIRY_OUTCOMES } from "./academic";
 export { PHOTO_DECISIONS } from "./accounts";
 export { CALL_END_CAUSES } from "./calls";
+export { SCAN_FINDINGS, SCAN_SUBJECTS, SCAN_VERDICTS } from "./scans";
 export { ENROLLMENT_BILLINGS, ENROLLMENT_ORIGINS, ENROLLMENT_REMOVAL_REASONS } from "./classes";
 export { OVERPAYMENT_KINDS, PAYMENT_MATCHED_BY } from "./payments";
 export { SESSION_CHANGE_CAUSES } from "./schedule";
@@ -62,9 +64,11 @@ export const EVENT_CONTRACTS = {
   "payment.matched": { 1: PaymentMatchedV1 },
   "payment.overpaid": { 1: PaymentOverpaidV1 },
   "profilePhoto.reviewed": { 1: ProfilePhotoReviewedV1 },
+  "profilePhoto.submitted": { 1: ProfilePhotoSubmittedV1 },
   "holiday.confirmed": { 1: HolidayConfirmedV1 },
   "call.ended": { 1: CallEndedV1 },
   "message.flagged": { 1: MessageFlaggedV1 },
+  "scan.completed": { 1: ScanCompletedV1 },
 } as const;
 
 /** [VI] Tên một sự kiện. / [EN] An event name. */
@@ -92,9 +96,11 @@ export const CURRENT_VERSION = {
   "payment.matched": 1,
   "payment.overpaid": 1,
   "profilePhoto.reviewed": 1,
+  "profilePhoto.submitted": 1,
   "holiday.confirmed": 1,
   "call.ended": 1,
   "message.flagged": 1,
+  "scan.completed": 1,
 } as const satisfies { [T in EventType]: keyof (typeof EVENT_CONTRACTS)[T] };
 
 /** [VI] Payload của version đang phát. / [EN] The payload of the emitted version. */

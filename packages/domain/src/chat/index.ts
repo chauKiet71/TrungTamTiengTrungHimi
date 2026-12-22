@@ -16,6 +16,7 @@ export {
   chatSeenSince,
   conversationList,
   conversationView,
+  fileStateOf,
   isAdminSession,
   isChatId,
   markRead,
@@ -33,6 +34,7 @@ export {
   type ConversationRow,
   type ConversationSummary,
   type ConversationView,
+  type FileState,
   type MessageRow,
   type MessageView,
   type OpenResult,
@@ -42,10 +44,16 @@ export {
   type ViewerRole,
 } from "./service";
 
-// [VI] G3-13: ảnh/tệp trong nhóm lớp (chỉ GV). / [EN] G3-13: images/files in class groups (teachers only).
+// [VI] G3-13, G5-04: ảnh/tệp (ai gửi tin được đều gửi được, tệp qua bộ quét). / [EN] G3-13, G5-04: images/files
+//      (anyone who may send may attach; files go through the scanner).
+export {
+  applyFileScan,
+  applyFileScanConsumer,
+  releaseChatFile,
+  type ReleaseFileResult,
+} from "./file-scan-service";
 export {
   attachmentLink,
-  mayAttach,
   sendAttachment,
   type AttachResult,
   type AttachmentLinkResult,

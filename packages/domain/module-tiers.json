@@ -5,7 +5,7 @@
     ["students", "teachers", "schedule"],
     ["classes"],
     ["notifications", "attendance", "materials", "grades", "friendships"],
-    ["tuition", "moderation", "payroll", "calls", "leads"],
+    ["tuition", "moderation", "scans", "payroll", "calls", "leads"],
     ["payments", "academic", "invoicing", "chat", "imports"],
     ["reports"]
   ]

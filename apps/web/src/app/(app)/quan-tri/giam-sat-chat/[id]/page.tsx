@@ -6,17 +6,22 @@
  * @req 6.5, 7, 10
  */
 import { chatRuntime, oversightConversation } from "@ttt/domain/chat";
-import { buttonClass, cx, NoticeBox } from "@ttt/ui";
+import { Badge, buttonClass, cx, NoticeBox } from "@ttt/ui";
 import { ArrowLeft, ChevronUp, Eye, FileText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { OwnerRecallButton, ViewOriginalButton } from "@/components/chat/oversight-controls";
+import {
+  OwnerRecallButton,
+  ReleaseFileButton,
+  ViewOriginalButton,
+} from "@/components/chat/oversight-controls";
 import {
   attachmentHref,
   CONVERSATION_KIND_LABEL,
   dayLabel,
+  FILE_STATE_TEXT,
   messageTime,
   OVERSIGHT_DONE,
   OVERSIGHT_PAGE,
@@ -147,6 +152,9 @@ async function Reader({ params, searchParams }: PageProps<"/quan-tri/giam-sat-ch
                       {message.file.name}
                     </a>
                   ) : null}
+                  {message.file && message.file.state !== "ready" ? (
+                    <Badge tone="warning">{FILE_STATE_TEXT[message.file.state]}</Badge>
+                  ) : null}
                   {message.text ? (
                     <p
                       className={cx(
@@ -162,6 +170,9 @@ async function Reader({ params, searchParams }: PageProps<"/quan-tri/giam-sat-ch
                     {message.recalled ? null : (
                       <OwnerRecallButton messageId={message.id} back={here} />
                     )}
+                    {message.file?.state === "held" && !message.recalled ? (
+                      <ReleaseFileButton messageId={message.id} back={here} />
+                    ) : null}
                   </div>
                 </article>
               </li>

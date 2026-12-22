@@ -1,14 +1,22 @@
 /**
- * [VI] Ảnh và tệp trong chat (mục 4O, G3-13):
- *      - Chỉ GV gửi được ảnh/tệp, và chỉ trong nhóm lớp đang mở. HV, chat 1-1 và hộp thư Trung tâm chỉ văn bản
- *        (blocker "textOnly").
+ * [VI] Ảnh và tệp trong chat (mục 4O, G3-13, G5-04):
+ *      - G3-13 chỉ cho GV gửi trong nhóm lớp. Từ G5-04 (đã có bộ quét) ai gửi tin được ở đâu thì gửi ảnh/tệp được ở đó.
+ *      - Mỗi tệp tạo một yêu cầu quét OCR/QR (`scans.requestScan`, cùng transaction với tin). Trong lúc quét, chỉ người
+ *        gửi và Chủ TT mở được tệp; người khác thấy "đang kiểm tra". Kết quả về qua `scan.completed`
+ *        (`applyFileScan`): sạch thì hiện; có liên lạc thì gắn cờ OCR_HIT, phát `message.flagged` (tính vi phạm) và giữ
+ *        ẩn chờ Chủ TT duyệt; quét lỗi thì giữ ẩn chờ duyệt (không tính vi phạm). Chủ TT cho hiện tệp ở trang giám sát.
  *      - Kiểm tệp như tài liệu lớp (loại theo nội dung, ≤ 20 MB). Tên tệp và chú thích được che liên lạc (mục 6.1); bản gốc
  *        (chú thích + tên tệp gốc khi bị che) được mã hóa như tin văn bản. Tin bị gắn cờ thì phát `message.flagged`.
  *      - Ghi tệp lên kho S3 trước, rồi ghi tin trong một transaction; lỗi DB thì xóa tệp.
  *      - Link xem tệp là link tạm, chỉ cho thành viên (hoặc Chủ TT); tin đã thu hồi không mở được.
- * [EN] Images and files in chat (section 4O, G3-13):
- *      - Only teachers send images/files, and only in open class groups. Students, 1-1 chats and centre threads are
- *        text-only (blocker "textOnly").
+ * [EN] Images and files in chat (section 4O, G3-13, G5-04):
+ *      - G3-13 let only teachers attach, in class groups. From G5-04 (the scanner exists) anyone may attach wherever
+ *        they may send.
+ *      - Each file gets an OCR/QR scan request (`scans.requestScan`, in the message's transaction). While scanning,
+ *        only the sender and the owner can open it; others see "being checked". The outcome comes back through
+ *        `scan.completed` (`applyFileScan`): clean shows it; a contact flags OCR_HIT, emits `message.flagged` (a
+ *        violation) and keeps it hidden for the owner; a failed scan keeps it hidden for review (no violation). The
+ *        owner releases files on the oversight page.
  *      - Files are checked like class materials (content-sniffed, ≤ 20 MB). File names and captions are contact-masked
  *        (section 6.1); the original (caption + original file name when masked) is sealed like text. Flagged
  *        messages emit `message.flagged`.
@@ -24,6 +32,7 @@ import { toActor, type SessionView } from "../accounts";
 import { emitEvent, uuidv7 } from "../kernel/events";
 import type { FileStore } from "../kernel/file-store";
 import { checkMaterialFile, tidyFileName } from "../materials";
+import { requestScan } from "../scans";
 import * as repo from "./repo";
 import { CHAT_LIMITS, mergeFlags, type MessageFlagId, type SendBlocker } from "./rules";
 import {
@@ -34,7 +43,7 @@ import {
   toMessageView,
   viewerRole,
   type ChatDeps,
-  type ConversationRow,
+  fileStateOf,
   type MessageView,
 } from "./service";
 
@@ -53,18 +62,9 @@ export type AttachResult =
     };
 
 /**
- * [VI] Gửi ảnh/tệp được ở cuộc trò chuyện này không: nhóm lớp + người gửi là GV. / [EN] Whether attachments are allowed
- *      here: a class group and a teacher sender.
- * @req 4O
- */
-export function mayAttach(conversation: ConversationRow, session: SessionView): boolean {
-  return conversation.kind === "CLASS" && session.user.roles.includes("TEACHER");
-}
-
-/**
- * [VI] GV gửi một ảnh/tệp (kèm chú thích tùy chọn) vào nhóm lớp. Người khác, nơi khác: "textOnly".
- * [EN] A teacher sends one image/file (optional caption) to a class group. Anyone else, anywhere else: "textOnly".
- * @req 4O, 6.1, 6.5
+ * [VI] Gửi một ảnh/tệp (kèm chú thích tùy chọn); tệp ẩn với người khác tới khi quét xong.
+ * [EN] Sends one image/file (optional caption); the file stays hidden from others until scanned.
+ * @req 4O, 6.1, 6.3.6, 6.5
  */
 export async function sendAttachment(
   deps: ChatFileDeps,
@@ -80,7 +80,6 @@ export async function sendAttachment(
   if (!role) return { ok: false, reason: "notFound" };
   const state = await sendState(deps.db, session, conversation, role, now);
   if (!state.canSend) return { ok: false, reason: state.blocker ?? "notMember" };
-  if (!mayAttach(conversation, session)) return { ok: false, reason: "textOnly" };
 
   const caption = typeof input.caption === "string" ? input.caption.trim() : "";
   if (Array.from(caption).length > CHAT_LIMITS.bodyMax) return { ok: false, reason: "tooLong" };
@@ -110,7 +109,15 @@ export async function sendAttachment(
         fileName: guardedName.text.slice(0, 200),
         fileMime: checked.type,
         fileSize: bytes.byteLength,
+        fileScan: "PENDING",
         createdAt: now,
+      });
+      await requestScan(tx, {
+        subjectType: "chatMessage",
+        subjectId: id,
+        fileKey: key,
+        contentType: checked.type,
+        fileName: name,
       });
       await repo.touchConversation(tx, conversationId, now);
       await repo.markMemberRead(tx, conversationId, session.user.id, now);
@@ -156,8 +163,10 @@ export async function sendAttachment(
 export type AttachmentLinkResult = { ok: true; url: string } | { ok: false; reason: "notFound" };
 
 /**
- * [VI] Link tạm để xem/tải tệp của một tin: chỉ thành viên cuộc trò chuyện hoặc Chủ TT; tin đã thu hồi thì không.
- * [EN] A temporary link to view/download a message's file: members or the owner only; never for recalled messages.
+ * [VI] Link tạm để xem/tải tệp của một tin: chỉ thành viên cuộc trò chuyện hoặc Chủ TT; tin đã thu hồi thì không; tệp
+ *      đang quét hoặc bị giữ thì chỉ người gửi và Chủ TT.
+ * [EN] A temporary link to view/download a message's file: members or the owner only; never for recalled messages; a
+ *      file being scanned or held opens only for its sender and the owner.
  * @req 4O, 6.5
  */
 export async function attachmentLink(
@@ -174,6 +183,12 @@ export async function attachmentLink(
   const member = (await viewerRole(deps.db, session, conversation, now)) !== null;
   const owner = can(toActor(session, now), "chat.readOthers").allowed;
   if (!member && !owner) return { ok: false, reason: "notFound" };
+  // [VI] Tệp chưa quét xong hoặc bị giữ: chỉ người gửi và Chủ TT mở được (G5-04).
+  // [EN] A file not yet scanned or held: only the sender and the owner may open it (G5-04).
+  const shown = fileStateOf(message.fileScan) === "ready";
+  if (!shown && !owner && message.senderId !== session.user.id) {
+    return { ok: false, reason: "notFound" };
+  }
   const url = await deps.files.signedUrl(message.fileKey, {
     downloadName: message.fileName ?? "tep-dinh-kem",
   });

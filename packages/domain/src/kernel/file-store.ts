@@ -25,10 +25,12 @@ export interface FileStore {
   /** [VI] Xóa một file (dọn khi ghi DB thất bại). / [EN] Deletes one file (cleanup when the DB write fails). */
   delete(key: string): Promise<void>;
   /**
-   * [VI] Đọc nội dung một file ở máy chủ (G2-22 đọc lại file Excel đã tải lên); không có thì null.
-   * [EN] Reads a file on the server (G2-22 re-reads an uploaded Excel file); null when missing.
+   * [VI] Đọc nội dung một file ở máy chủ (G2-22 đọc lại file Excel đã tải lên, worker quét ảnh/file G5-01); không có thì
+   *      null. Có `maxBytes` thì đọc quá giới hạn sẽ báo lỗi.
+   * [EN] Reads a file on the server (G2-22 re-reads an uploaded Excel file, the G5-01 scanner); null when missing. With
+   *      `maxBytes`, reading past the limit fails.
    */
-  get(key: string): Promise<Uint8Array | null>;
+  get(key: string, maxBytes?: number): Promise<Uint8Array | null>;
   /** [VI] Link tạm để xem file. / [EN] Temporary link for viewing the file. */
   signedUrl(key: string, options: { downloadName: string }): Promise<string>;
 }
@@ -64,10 +66,18 @@ export function createS3FileStore(config: S3Config): FileStore {
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
-    async get(key) {
+    async get(key, maxBytes = Number.POSITIVE_INFINITY) {
       try {
-        const result = await client.send(new GetObjectCommand({ Bucket, Key: key }));
-        return result.Body ? await result.Body.transformToByteArray() : null;
+        const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        if ((out.ContentLength ?? 0) > maxBytes) {
+          await out.Body?.transformToByteArray().catch(() => undefined);
+          throw new Error(`[files] file quá lớn / file too large: ${String(out.ContentLength)}`);
+        }
+        const bytes = (await out.Body?.transformToByteArray()) ?? null;
+        if (bytes && bytes.byteLength > maxBytes) {
+          throw new Error(`[files] file quá lớn / file too large: ${String(bytes.byteLength)}`);
+        }
+        return bytes;
       } catch (error) {
         if (error instanceof NoSuchKey) return null;
         throw error;
@@ -107,8 +117,12 @@ export function createMemoryFileStore(): MemoryFileStore {
       objects.delete(key);
       return Promise.resolve();
     },
-    get(key) {
-      return Promise.resolve(objects.get(key)?.body ?? null);
+    get(key, maxBytes = Number.POSITIVE_INFINITY) {
+      const body = objects.get(key)?.body ?? null;
+      if (body && body.byteLength > maxBytes) {
+        return Promise.reject(new Error("[files] file quá lớn / file too large"));
+      }
+      return Promise.resolve(body);
     },
     signedUrl(key) {
       return Promise.resolve(`memory://${key}`);

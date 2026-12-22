@@ -23,9 +23,15 @@ const contracts = Object.entries(EVENT_CONTRACTS).flatMap(([type, versions]) =>
   ),
 );
 
-/** [VI] Bỏ lớp tùy chọn. / [EN] Peels the optional wrapper. */
-const unwrap = (field: z.ZodType): z.ZodType =>
-  field instanceof z.ZodOptional ? unwrap(field.unwrap() as z.ZodType) : field;
+/**
+ * [VI] Bỏ lớp tùy chọn và lớp mảng (mảng enum như `findings[]`, `flags[]` vẫn hợp lệ). / [EN] Peels optional and array
+ *      wrappers (enum arrays such as `findings[]`, `flags[]` stay allowed).
+ */
+const unwrap = (field: z.ZodType): z.ZodType => {
+  if (field instanceof z.ZodOptional) return unwrap(field.unwrap() as z.ZodType);
+  if (field instanceof z.ZodArray) return unwrap(field.element as z.ZodType);
+  return field;
+};
 
 const ALLOWED = [z.ZodUUID, z.ZodISODate, z.ZodISODateTime, z.ZodEnum, z.ZodNumber, z.ZodBoolean];
 

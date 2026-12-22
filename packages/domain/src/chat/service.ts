@@ -244,9 +244,29 @@ export interface MessageView {
   /** [VI] Tin của mình bị che (hiện cảnh báo). / [EN] Own message was masked (show the warning). */
   maskedWarning: boolean;
   createdAt: Date;
-  file: { name: string; mime: string; size: number } | null;
+  /**
+   * [VI] Tệp kèm. `state` (G5-04): `ready` mở được; `checking` đang quét, người khác chưa mở được; `held` bộ quét gắn
+   *      cờ hoặc không đọc được, chờ Chủ TT duyệt.
+   * [EN] The attachment. `state` (G5-04): `ready` opens; `checking` is being scanned and others cannot open it yet;
+   *      `held` was flagged or unreadable and waits for the owner.
+   */
+  file: { name: string; mime: string; size: number; state: FileState } | null;
   /** [VI] Mình tự thu hồi được. / [EN] I can recall it myself. */
   canRecall: boolean;
+}
+
+/** [VI] Trạng thái tệp kèm với người xem (G5-04). / [EN] An attachment's state for viewers (G5-04). */
+export type FileState = "ready" | "checking" | "held";
+
+/**
+ * [VI] Trạng thái tệp theo kết quả quét; tệp gửi trước bộ quét (null) hiện như cũ. / [EN] File state from the scan;
+ *      files sent before the scanner (null) show as before.
+ * @req 6.3.6
+ */
+export function fileStateOf(scan: MessageRow["fileScan"]): FileState {
+  if (scan === "PENDING") return "checking";
+  if (scan === "HIT" || scan === "FAILED") return "held";
+  return "ready";
 }
 
 /**
@@ -277,7 +297,12 @@ export function toMessageView(
     createdAt: row.createdAt,
     file:
       !recalled && row.fileName && row.fileMime && row.fileSize
-        ? { name: row.fileName, mime: row.fileMime, size: row.fileSize }
+        ? {
+            name: row.fileName,
+            mime: row.fileMime,
+            size: row.fileSize,
+            state: fileStateOf(row.fileScan),
+          }
         : null,
     canRecall: mine && !recalled && ownRecallOpen(row.createdAt, options.now),
   };
@@ -381,7 +406,11 @@ export interface ConversationView {
   seenUpTo: Date | null;
   /** [VI] Bạn của cặp 1-1 (để mở hồ sơ, chặn). / [EN] The 1-1 counterpart. */
   otherUserId: string | null;
-  /** [VI] Được gửi ảnh/file ở đây (G3-13). / [EN] Images/files may be sent here (G3-13). */
+  /**
+   * [VI] Được gửi ảnh/file ở đây: G3-13 chỉ GV ở nhóm lớp; từ G5-04 ai gửi tin được thì gửi tệp được (tệp qua bộ quét).
+   * [EN] Images/files may be sent here: G3-13 allowed teachers in class groups only; from G5-04 anyone who may send
+   *      may attach (files go through the scanner).
+   */
   canAttach: boolean;
 }
 
@@ -489,8 +518,7 @@ export async function conversationView(
     blocker: state.blocker,
     seenUpTo: await seenUpTo(deps.db, conversation, me, role),
     otherUserId: otherOf(conversation, me),
-    canAttach:
-      state.canSend && conversation.kind === "CLASS" && session.user.roles.includes("TEACHER"),
+    canAttach: state.canSend,
   };
 }
 

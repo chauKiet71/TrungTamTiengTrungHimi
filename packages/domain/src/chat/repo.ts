@@ -3,6 +3,7 @@
  * [EN] Queries of the chat module (G3-06..G3-13). Only services and tests call this file.
  * @req 4O, 6.5
  */
+import type { ScanStatus } from "@ttt/db";
 import type { ModuleDb } from "../kernel/runtime";
 import type { MessageFlagId } from "./rules";
 
@@ -208,6 +209,7 @@ const MESSAGE_SELECT = {
   fileName: true,
   fileMime: true,
   fileSize: true,
+  fileScan: true,
   createdAt: true,
   remaskedAt: true,
   recalledAt: true,
@@ -230,10 +232,27 @@ export function insertMessage(
     fileName?: string | null;
     fileMime?: string | null;
     fileSize?: number | null;
+    fileScan?: "PENDING" | null;
     createdAt: Date;
   },
 ) {
   return db.message.create({ data, select: MESSAGE_SELECT });
+}
+
+/**
+ * [VI] Đổi trạng thái quét tệp có điều kiện (chỉ khi đang ở `from`), có thể thêm một cờ. Trả số dòng đổi (0 hoặc 1).
+ * [EN] Moves a file's scan state conditionally (only from `from`), optionally adding a flag. Returns rows changed (0/1).
+ */
+export async function setFileScan(
+  db: ChatDb,
+  id: string,
+  change: { from: ScanStatus[]; to: ScanStatus; flags?: MessageFlagId[] },
+): Promise<number> {
+  const { count } = await db.message.updateMany({
+    where: { id, fileScan: { in: change.from } },
+    data: { fileScan: change.to, ...(change.flags ? { flags: change.flags } : {}) },
+  });
+  return count;
 }
 
 /** [VI] Một tin theo id. / [EN] One message by id. */
@@ -349,11 +368,11 @@ export async function recallMessage(
 
 /** [VI] Tin bị gắn cờ, mới nhất trước. / [EN] Flagged messages, newest first. */
 export function flaggedMessages(db: ChatDb, take: number, skip: number) {
-  const where = {
-    flags: {
-      hasSome: ["PHONE_MASKED", "CONTACT_MASKED", "SUSPICIOUS", "OCR_HIT"] as MessageFlagId[],
-    },
-  };
+  const flagged: MessageFlagId[] = ["PHONE_MASKED", "CONTACT_MASKED", "SUSPICIOUS", "OCR_HIT"];
+  const held: ScanStatus[] = ["HIT", "FAILED"];
+  // [VI] Tệp quét lỗi (G5-04) cũng vào đây để Chủ TT duyệt, dù không có cờ. / [EN] Files whose scan failed (G5-04)
+  //      come here too for the owner's review, flag or not.
+  const where = { OR: [{ flags: { hasSome: flagged } }, { fileScan: { in: held } }] };
   return Promise.all([
     db.message.findMany({
       where,
