@@ -1,0 +1,39 @@
+# [VI] Bản chạy thử trên Instabox, chồng lên bản VPS. Chỉ nhập dữ liệu giả:
+#        docker compose -f compose.yaml -f compose.prod.yaml -f infra/demo/compose.instabox.yaml up -d --build --wait
+#      Instabox chỉ mở cổng web qua proxy HTTPS của họ, nên tắt gọi video và sao lưu, Caddy chỉ nghe HTTP trong máy.
+#      Cần thêm DEMO_HOST (tên miền Instabox cấp, không có https://) trong .env.
+# [EN] Demo on Instabox, layered on the VPS setup. Fake data only (command above). Instabox only exposes web ports
+#      through its own HTTPS proxy, so video calls and backups are off and Caddy only listens on local HTTP.
+#      Needs DEMO_HOST (the Instabox host name, without https://) in .env.
+# @req 9, 10 — ADR-0001
+services:
+  web:
+    environment:
+      LIVEKIT_API_KEY: ""
+      LIVEKIT_API_SECRET: ""
+      LIVEKIT_URL: ""
+      LIVEKIT_PUBLIC_URL: ""
+
+  worker:
+    environment:
+      # [VI] Chứng chỉ do Instabox giữ. / [EN] Instabox owns the certificate.
+      HEALTH_TLS_HOST: ${DEMO_HOST:?set DEMO_HOST}
+      HEALTH_TLS_ADDRESS: ${DEMO_HOST}:443
+      # [VI] Tác vụ đóng cuộc gọi cần LiveKit trả lời, dù web đã tắt gọi. / [EN] The call-close job needs LiveKit to
+      #      answer, even though calls are off in web.
+      LIVEKIT_PUBLIC_URL: wss://${DEMO_HOST}
+
+  caddy:
+    environment:
+      SITE_ADDRESS: ":80"
+      DEMO_HOST: ${DEMO_HOST}
+    ports: !override
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./infra/demo/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  # [VI] Chạy nội bộ, không mở cổng nào. / [EN] Internal only, publishes no port.
+  livekit:
+    ports: !override []
+  backup:
+    profiles: [off]

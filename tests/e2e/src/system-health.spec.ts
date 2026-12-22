@@ -39,7 +39,7 @@ test.describe("tình trạng hệ thống / system health", () => {
     ).toBeVisible();
 
     const items = page.getByRole("region", { name: "Các mục theo dõi" }).getByRole("listitem");
-    await expect(items).toHaveCount(13);
+    await expect(items).toHaveCount(14);
     for (const label of [
       "Sao lưu đêm qua",
       "Chứng chỉ HTTPS",
@@ -48,6 +48,7 @@ test.describe("tình trạng hệ thống / system health", () => {
       "Sự kiện xử lý lỗi",
       "Nhắc học phí",
       "Chuyển khoản SePay",
+      "Hóa đơn điện tử",
     ]) {
       await expect(items.filter({ hasText: label })).toHaveCount(1);
     }

@@ -1,0 +1,106 @@
+# [VI] Bản Caddy cho Instabox: chép từ infra/caddy/Caddyfile, chỉ khác khối client_ip.
+# [EN] Caddy for Instabox: a copy of infra/caddy/Caddyfile, only the client_ip block differs.
+# [VI] Caddy: cổng ra ngoài duy nhất. Dev nghe :80 trong container (máy: 8088). VPS đặt SITE_ADDRESS là tên miền để Caddy tự lấy HTTPS.
+#      Mọi phản hồi, kể cả lỗi 502, đều có X-Robots-Tag noindex. /robots.txt chặn toàn site (mục 9).
+# [EN] Caddy: the only public entry. Dev listens on :80 in the container (host: 8088). On the VPS, SITE_ADDRESS is the domain so Caddy gets HTTPS.
+#      Every response, errors included, carries X-Robots-Tag noindex. /robots.txt blocks the whole site (section 9).
+# @req 9, 10 — ADR-0001
+
+{
+	admin off
+}
+
+(noindex_headers) {
+	header {
+		# [VI] defer: ghi đè cả header do app trả về. / [EN] defer: also override headers set by the app.
+		defer
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		# [VI] HSTS: trình duyệt chỉ dùng HTTPS trong 1 năm (chỉ có tác dụng khi chạy HTTPS, review G1-07).
+		# [EN] HSTS: browsers stick to HTTPS for 1 year (only takes effect over HTTPS, G1-07 review).
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# [VI] CSP: chỉ tải mã, kiểu, ảnh, font từ chính trang. Next cần 'unsafe-inline' cho script nhúng (nonce sẽ tắt
+		#      prerender tĩnh). LiveKit (G4-01) đi qua /rtc cùng tên miền nên không cần thêm nguồn.
+		# [EN] CSP: code, styles, images and fonts from this site only. Next needs 'unsafe-inline' for its inline scripts
+		#      (nonces would disable static prerendering). LiveKit (G4-01) rides /rtc on this origin, so no extra source is needed.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+# [VI] Proxy của Instabox tự ghi X-Forwarded-For (bỏ giá trị người dùng gửi) và đổi Host thành 127.0.0.1. Cổng này chỉ mở
+#      trong máy nên tin được header đó. Trả lại Host công khai để chữ ký link ảnh và kiểm tra Origin đúng.
+# [EN] The Instabox proxy writes X-Forwarded-For itself (dropping what users send) and rewrites Host to 127.0.0.1. This
+#      port is local only, so that header is trusted. Restore the public Host for signed links and Origin checks.
+(client_ip) {
+	header_up Host {$DEMO_HOST}
+	header_up X-Forwarded-Host {$DEMO_HOST}
+	header_up X-Forwarded-Proto https
+	header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+	header_up X-Real-IP {http.request.header.X-Forwarded-For}
+}
+
+{$SITE_ADDRESS::80} {
+	# [VI] Link tạm mở ảnh/tệp: chỉ đọc, bắt buộc có chữ ký (kho tự kiểm chữ ký và hạn 5 phút). File do người dùng tải lên
+	#      nằm cùng tên miền với app nên CSP riêng cấm mọi script. Đặt trước để ghi đè CSP chung.
+	# [EN] Signed file links: read-only, signature required (the store checks it and its 5-minute expiry). User uploads
+	#      share the app's origin, so their own CSP forbids every script. Placed first to override the shared CSP.
+	@signed_file {
+		method GET HEAD
+		path /{$S3_BUCKET:ttt-files}/*
+		query X-Amz-Signature=*
+	}
+	header @signed_file {
+		defer
+		Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Cache-Control "private, no-store"
+	}
+	import noindex_headers
+	encode zstd gzip
+
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+
+	# [VI] Socket.IO đi tới apps/realtime. / [EN] Socket.IO goes to apps/realtime.
+	handle /socket.io/* {
+		reverse_proxy {$REALTIME_UPSTREAM} {
+			import client_ip
+		}
+	}
+
+	# [VI] Tín hiệu gọi video (wss) đi tới LiveKit (G4-01). Cùng tên miền nên CSP 'self' là đủ.
+	# [EN] Video call signalling (wss) goes to LiveKit (G4-01). Same origin, so CSP 'self' covers it.
+	handle /rtc* {
+		reverse_proxy {$LIVEKIT_UPSTREAM} {
+			import client_ip
+		}
+	}
+
+	handle @signed_file {
+		reverse_proxy {$STORAGE_UPSTREAM} {
+			header_up -Cookie
+			import client_ip
+		}
+	}
+	handle /{$S3_BUCKET:ttt-files}/* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy {$WEB_UPSTREAM} {
+			import client_ip
+		}
+	}
+
+	handle_errors {
+		import noindex_headers
+		respond "{err.status_code} {err.status_text}"
+	}
+}
