@@ -1,0 +1,22 @@
+# [VI] Gọi video cho bản thử qua LiveKit Cloud, chồng thêm lên compose.instabox.yaml. Cần LIVEKIT_CLOUD_HOST
+#      (<dự án>.livekit.cloud), LIVEKIT_API_KEY, LIVEKIT_API_SECRET trong .env; nhập bằng infra/demo/nhap-livekit.sh.
+# [EN] Video calls for the demo through LiveKit Cloud, layered on compose.instabox.yaml. Needs LIVEKIT_CLOUD_HOST
+#      (<project>.livekit.cloud), LIVEKIT_API_KEY and LIVEKIT_API_SECRET in .env; enter them with nhap-livekit.sh.
+# @req 4P, 10 — ADR-0001
+x-livekit-cloud: &livekit-cloud
+  LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+  LIVEKIT_URL: https://${LIVEKIT_CLOUD_HOST:?set LIVEKIT_CLOUD_HOST}
+  LIVEKIT_PUBLIC_URL: wss://${LIVEKIT_CLOUD_HOST}
+
+services:
+  web:
+    environment: *livekit-cloud
+  worker:
+    environment: *livekit-cloud
+  caddy:
+    environment:
+      # [VI] Trình duyệt nối thẳng tới LiveKit Cloud. / [EN] Browsers connect straight to LiveKit Cloud.
+      CSP_CONNECT_EXTRA: "wss://*.livekit.cloud https://*.livekit.cloud"
+  livekit:
+    profiles: [off]
