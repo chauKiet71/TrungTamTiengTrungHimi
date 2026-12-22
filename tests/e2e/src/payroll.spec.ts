@@ -32,8 +32,9 @@ test.describe("lương giáo viên / teacher pay", () => {
   const suffix = String(randomInt(1000, 9999));
   const teacherName = `Cô Lương ${suffix}`;
   const className = `Lớp lương ${suffix}`;
-  // [VI] Tháng cũ ngẫu nhiên để không đụng dữ liệu khác. / [EN] A random old month so no other data is touched.
-  const year = 1990 + randomInt(0, 30);
+  // [VI] Tháng cũ ngẫu nhiên để không đụng dữ liệu khác; trang chỉ nhận từ năm 2000.
+  // [EN] A random old month so no other data is touched; the page only accepts 2000 onwards.
+  const year = 2000 + randomInt(0, 20);
   const monthNo = randomInt(1, 13);
   const monthStart = new Date(Date.UTC(year, monthNo - 1, 1));
   const key = `${String(year)}-${String(monthNo).padStart(2, "0")}`;

@@ -194,8 +194,10 @@ test.describe("chuyển khoản học phí / tuition transfer", () => {
       where: { id: chargeId },
       data: { paidVnd: 2_400_000, status: "PAID" },
     });
+    // [VI] Ghi thẳng DB nên không có tín hiệu realtime; đang nối realtime thì trang chỉ hỏi lại mỗi 30 giây (G4-08).
+    // [EN] A direct DB write sends no realtime signal; while connected the page re-checks every 30 seconds (G4-08).
     await expect(page.getByTestId("transfer-paid")).toContainText("Đã nhận đủ tiền đợt này", {
-      timeout: 15_000,
+      timeout: 45_000,
     });
   });
 });
