@@ -22,6 +22,7 @@
       "dependsOn": ["^generate", "generate"]
     },
     "generate": {
+      "dependsOn": ["^generate"],
       "inputs": ["prisma/schema.prisma", "prisma.config.ts"],
       "outputs": ["src/generated/**"]
     },
